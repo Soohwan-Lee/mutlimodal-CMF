@@ -101,7 +101,7 @@ class RetrievalIndex:
         self, query: str, query_words: list[str], scores: Mapping[str, float]
     ) -> QueryExpansion:
         evidence = sorted(scores.items(), key=lambda result: (-result[1], result[0]))[:3]
-        weights: Counter[str] = Counter()
+        weights: dict[str, float] = defaultdict(float)
         support: dict[str, list[str]] = defaultdict(list)
         for specimen_id, score in evidence:
             for term in self._word_sets[specimen_id]:
