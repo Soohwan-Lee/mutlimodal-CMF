@@ -1,0 +1,79 @@
+# M3-HCI Pilot Study & Evaluation Protocol (`Track A · Ind` & `Track B · Grp`)
+
+Turnkey study protocol for running controlled local pilot sessions with `python3 -m cmf.webapp`, collecting independent photo-grounded benchmark queries, and aggregating privacy-safe telemetry with `cmf.analyze_sessions`.
+
+---
+
+## 1. Independent Query Collection (Retrieval Ablation First)
+
+Before comparing dense or multimodal rankers (frozen `EmbeddingGemma 2`, `Ollama` embeddings, `rrf_all`) against `raw` BM25:
+
+1. Start the local studio:
+   ```sh
+   python3 -m cmf.webapp --open
+   ```
+2. Open **`독립 질의 수집`** in the top bar (do not copy sentences from catalog cards; write naturally from inspected specimen photos).
+3. Record balanced positive (`relevant_ids`) and negative/confusable (`avoid_ids`) IDs; entries append to `~/Desktop/CMF-private/sessions/independent_queries.jsonl` (`0o600`).
+4. Run offline evaluation (`Recall@20`, `nDCG@5`, `avoid_violation@5`, `p50/p95` ms):
+   ```sh
+   python3 -m cmf.benchmark --queries "$HOME/Desktop/CMF-private/sessions/independent_queries.jsonl"
+   ```
+
+---
+
+## 2. Counterbalanced Experimental Designs
+
+### Track A · Individual Intent Studio (`Ind`, Within-Subjects 3 × 3 Latin Square)
+
+Compare `diagnostic_pair` (single-facet diagnostic contrast + post-choice hypothesis gate) vs. `free_compare` vs. `list` across standardized brief scenarios `S1`, `S2`, `S3`:
+
+| Participant Block | Session 1 | Session 2 | Session 3 |
+|---|---|---|---|
+| **Group 1 (`P1, P4, ...`)** | `S1 · diagnostic_pair` | `S2 · free_compare` | `S3 · list` |
+| **Group 2 (`P2, P5, ...`)** | `S2 · free_compare` | `S3 · list` | `S1 · diagnostic_pair` |
+| **Group 3 (`P3, P6, ...`)** | `S3 · list` | `S1 · diagnostic_pair` | `S2 · free_compare` |
+
+### Track B · Team Shared Criteria Studio (`Grp`, 3-Condition Team Study)
+
+Compare `blind_reveal_diagnostic_rules` (full pipeline) vs. `blind_reveal` vs. `shared_board` across teams of 2–4 cross-functional members (CMF / ID / PM).
+
+---
+
+## 3. Standardized Korean CMF Brief Scenarios (Non-Proprietary Prompts)
+
+1. **`S1` · 가전 손잡이 (부정어 + 온감 경계):**
+   *"차분하고 고급스럽게, 병원 기구처럼 차갑지 않은 손잡이 마감"*
+2. **`S2` · 뷰티 패키지 (촉감 vs 광택 트레이드오프):**
+   *"손에 감기는 보송하고 따뜻한 무광이지만 번들거리거나 싸구려 고무처럼 보이지 않게"*
+3. **`S3` · 리빙 오브제 (이해관계자 간 어휘 다의성):**
+   *"공간에 자연스럽게 스며드는 담백하고 절제된 표면이지만 밋밋한 플라스틱 인상 회피"*
+
+---
+
+## 4. Facilitator Checklist & Timing
+
+- **Pre-Session (3 min):**
+  - Run `python3 -m cmf.webapp --open` (`http://127.0.0.1:8765/`). Verify catalog telemetry shows `190` specimens, `190` verified photos, `172` INPUT joins.
+  - Keep physical/tactile unverified note visible; remind participants to queue uncertain tactile checks (`실물 확인 대기열`).
+- **Track A Core Session (15–18 min / brief):**
+  1. Enter raw brief in `원문 브리프`, review auto-split negations (`부정 표현 자동 분리`), optionally attach a local-only reference photo.
+  2. Complete at least **2 contrast pair judgments** with reason + `(x, y)` photo focus pins before reviewing the unlocked AI hypothesis (`승인` / `수정 저장` / `거절`).
+  3. Curate `긍정 사례` & `제외 반례`, export `.md` / `.json` brief.
+  4. **Transfer check (5 min):** Generate score-hidden pairs (`새 검증 쌍 생성`), record `self`, `partner`, and optional `self_retest` judgments, and save `세션 회고` (`restored` / `discovered` / `mixed`).
+- **Track B Core Session (25–30 min / team):**
+  1. Setup team brief, constraints, and 2–4 members.
+  2. **Blind Step 2:** Each member privately switches active viewer pill, records interpretation + picks + peer predictions (`confidence` %) without seeing peers.
+  3. **Reveal & Rules (Steps 3–4):** Execute simultaneous reveal (`동시 공개 및 정렬 진단`), review `2×2` mismatch cards & Brier score, promote `AI 초안 → 팀 기준 승인` conditional rules (`v1 → v2`), and explicitly inspect surfaced `규칙 경계 반례 (Rule-Breakers)`.
+  4. **Blind Transfer (Step 5):** Generate unseen holdout specimens, collect independent judgments (`scores/peers` hidden), then trigger `독립 심사 집계 공개` and export Team Decision Record `.md` / `.json`.
+
+---
+
+## 5. Post-Pilot Analysis Command (`cmf.analyze_sessions`)
+
+Aggregate condition-level numeric & categorical metrics (zero raw participant text or PII emitted):
+
+```sh
+python3 -m cmf.analyze_sessions \
+  --sessions-dir "$HOME/Desktop/CMF-private/sessions" \
+  --csv-out "$HOME/Desktop/CMF-private/results/261212/pilot-summary.csv"
+```
