@@ -48,8 +48,8 @@
 | 구분 | Track A · 개인 의도 스튜디오 (`Ind`) | Track B · 팀 공동 기준 스튜디오 (`Grp`) |
 |---|---|---|
 | **핵심 목표** | 막연한 개인 취향을 타인이 이해하고 재현할 수 있는 명시적 CMF 브리프로 구체화 | 숨은 팀 불일치를 드러내고 조건부 규칙을 합의해 도구 제거 후에도 일관 적용 |
-| **시스템 개입** | 부정어 분리 RRF · 물리 클러스터 중복 제거(`190→182`) · 단일속성 대비쌍 · **QBC 가설 위원회(`hypothesis_committee`, 첫 선택 전 잠금)** · **64d 시각 RRF 및 인용 잠금 RAG(`cmf/rag.py`)** | 멀티 기기 전용 초대 링크(`403` 격리·4초 동기화) · 동시 공개 · 2×2 진단(어휘 + `BGE-M3`) · **NLP 범위/속성 충돌·어휘 브리지** · Hit/Jaccard/Brier |
-| **사람의 통제** | 사진 포커스 핀 `(x, y)` · **참고사진 업로드 검색** · 가설·반론(Devil's Advocate) `승인/수정/거절` · 원클릭 필터 · **Undo 스택** | `AI 초안 → 팀 승인` 규칙(`v1→v2`) · **다원적 소수의견 보존 감사** · `scope` 가중 **경계 반례(Rule-Breaker)** · 정렬 궤적 추적 |
+| **시스템 개입** | 부정어 분리 RRF · 물리 클러스터 중복 제거(`190→182`) · 단일속성 대비쌍 · **QBC 가설 위원회(`hypothesis_committee`, 첫 선택 전 잠금)** · **64d/EG2 시각 RRF 및 인용 잠금 RAG(`cmf/rag.py`)** · **UX v2.1** (3단계 여정 바·카테고리 필터·다음 단계 리본) | 멀티 기기 전용 초대 링크(`403` 격리·4초 동기화) · 동시 공개 · 2×2 진단(어휘 + `BGE-M3`) · **NLP 범위/속성 충돌·어휘 브리지** · Hit/Jaccard/Brier |
+| **사람의 통제** | 사진 포커스 핀 `(x, y)` · **드래그·붙여넣기 참고사진** · **`1`/`2` 대비 단축키** · 가설·반론(Devil's Advocate) `승인/수정/거절` · 원클릭 필터 · **Undo 스택** | `AI 초안 → 팀 승인` 규칙(`v1→v2`) · **다원적 소수의견 보존 감사** · `scope` 가중 **경계 반례(Rule-Breaker)** · 정렬 궤적 추적 |
 | **전이 검증 & 산출물** | 점수 숨김 미공개 경계 쌍(본인/타인/재검사 일치율) + `.md` / `.json` 브리프 | 점수 숨김 독립 심사 + 쌍별 일치율 + 카탈로그 `auto_constraint_audit` + `.md` / `.json` 결정 기록 |
 
 > **두 트랙의 연결:** Track A로 각 디자이너가 자신의 긍정·반례 경계를 먼저 구체화한 뒤 팀 회의에 참여하면 논의가 선명해지고, Track B에서 발견된 팀 경계 반례(Rule-Breaker)는 다시 개인 대비 기준으로 환류됩니다.
@@ -69,7 +69,7 @@
 - 응답 수 `1 → 10명` 집계 시 Top-1이 **`10.8% → 64.5%`**로 상승하며, 원문을 키워드로 축약하면 세트 내 Gap이 **`.041 → .023`**으로 하락합니다.
 
 ### 2. 로컬 텍스트 및 동결 Dense + BM25 하이브리드 LOPO (`112명 · 4,032질의 · set_macro`)
-- Apple M3 Pro (MPS, 동결 영샷, `k_rrf = 60`, 5세트 동일 가중 평균). 자동 확장은 비교(`43.4%`)·소재/색상(`36.2%`)·부정(`13.1%`) 질의를 훼손해 Top-5가 `-1.21%p` 하락한 반면, BM25와 밀집 임베딩을 RRF로 결합하면 Top-5가 **`+10.48%p`** 상승합니다.
+- Apple M3 Pro (MPS, 동결 영샷, `k_rrf = 60`, 5세트 동일 가중 평균). 자동 확장은 비교(`43.4%`)·소재/색상(`36.2%`)·부정(`13.1%`) 질의를 훼손해 Top-5가 `-1.21%p` 하락한 반면, `BGE-M3 + BM25 RRF`는 Top-5 **`+10.48%p`**, Apache 2.0 `google/embeddinggemma-2` (`768d`, 270M 텍스트)는 **`68.76%` (`+15.64%p`)**를 달성합니다.
 
 | 방법 (`set_macro` · within-set LOPO) | 차원 | Top-1 | Top-5 | Top-10 | MRR | nDCG@10 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -78,34 +78,47 @@
 | `BM-K/KoSimCSE-roberta` (Dense) | 768 | 22.30% | 54.69% | 73.27% | .3780 | .4496 |
 | `BM25 + KoSimCSE-roberta` (**RRF**) | 768 | 27.67% | 61.66% | 77.97% | .4317 | .5041 |
 | `BAAI/bge-m3` (Dense) | 1024 | 27.64% | 61.17% | 77.41% | .4326 | .5033 |
-| **`BM25 + BAAI/bge-m3` (RRF)** | **1024** | **29.66%** | **63.60%** | **79.41%** | **.4515** | **.5234** |
+| `BM25 + BAAI/bge-m3` (**RRF**) | 1024 | 29.66% | 63.60% | 79.41% | .4515 | .5234 |
+| `google/embeddinggemma-2` (MRL 256d) | 256 | 32.90% | 67.02% | 82.22% | .4844 | .5567 |
+| **`google/embeddinggemma-2` (동결 768d)** | **768** | **33.96%** | **68.76%** | **82.90%** | **.4974** | **.5688** |
 
-> *해석 범위 주의:* 위 표는 선행 180종·4,032응답 코퍼스의 참가자 홀드아웃(within-set LOPO) 결과입니다. **2025 신규 190종 카탈로그**에서의 `EmbeddingGemma 2`(텍스트·사진·결합) 및 `BGE-M3` 비교는 상단 **`독립 질의 수집`**으로 독립 인간 질의셋(`independent_queries.jsonl`)을 축적한 뒤 `cmf.benchmark`로 별도 측정합니다.
+> *해석 범위 주의:* 위 표는 선행 180종·4,032응답 코퍼스의 참가자 홀드아웃(within-set LOPO) 결과입니다(`BM25+EG2 768d` 단순 1:1 RRF는 약한 BM25가 섞여 `66.44%`로 하락). 2025 신규 190종 카탈로그의 인간 독립 질의셋(`independent_queries.jsonl`) 평가는 상단 **`질의 수집`**으로 수집 후 `cmf.benchmark`로 별도 측정합니다.
 
 ### 3. 2025 신규 카탈로그 검수 및 경화 (`190종`)
-- **멀티모달 완전성:** `190/190` 감성 원문(`가전 62 · 뷰티 62 · 생활 66`) 및 `190/190` 검증 워크북 사진 확보, 64차원 광학/질감 시각 인덱스(`cmf-visual-64d`) 및 1088차원 `BGE-M3 + Visual` 멀티모달 캐시 구축 완료.
+- **멀티모달 완전성:** `190/190` 감성 원문(`가전 62 · 뷰티 62 · 생활 66`) 및 `190/190` 검증 워크북 사진 확보, 64차원 광학/질감 시각 인덱스(`cmf-visual-64d`), `EmbeddingGemma 2` `128–768d` 비전 캐시 및 멀티모달 결합 인덱스 구축 완료.
 - **엄격한 속성 조인:** NFKC·대소문자 코드 일치 **`172/190`**만 `INPUT.csv` 조인을 허용하고 **`18건`**(상충 14·누락 3·미연결 1)은 격리합니다.
-- **물리 클러스터 중복 제거:** 정규화 코드 + 사진 SHA-256 Union-Find로 카테고리 간 중복 **`8쌍`**을 **`182개 실물 클러스터`**로 통합해 검색·대비쌍·고정 분할(`116/38/36`)에 일관 적용합니다.
+- **물리 클러스터 중복 제거:** 정규화 코드 + 사진 SHA-256 Union-Find로 카테고리 간 중복 **`8쌍`**을 **`182개 실물 클러스터`**로 통합해 검색·대비쌍·고정 분할(`116/38/36` 카탈로그 · `110/36/36` 크로스모달)에 일관 적용합니다.
 
-### 4. NLP 어휘 모호성 감사 · 홀드아웃 Matryoshka 어댑터 · QBC 시뮬레이션
+### 4. NLP 어휘 모호성 · 3종 엄격 미지 분할 5시드 & 실제 백본 LoRA · QBC
 
 <p align="center">
-  <img src="docs/assets/experiments-charts.svg" alt="Matryoshka 어댑터 홀드아웃 검색, 학습 곡선, 어휘 모호성 감사 및 QBC 시뮬레이션" width="100%" />
+  <img src="docs/assets/experiments-charts.svg" alt="3종 엄격 미지 분할 평가, v1 vs v2 학습 동역학, 어휘 모호성 감사 및 QBC 시뮬레이션" width="100%" />
 </p>
 
 - **4,032응답 어휘 모호성 감사 (`cmf.nlp_alignment` · `342`어휘 · `BAAI/bge-m3`):** 추상 감성어일수록 여러 시편에 흩어집니다(**`질감`** `167`종 · `H_norm = .9606`, **`촉감`** `135` · `.9155`) 반면, 물리 지시어는 좁은 시편에 접지됩니다(**`오렌지`** `7` · `.3482`, **`우드`** `11` · `.4277`, **`헤어라인`** `11` · `.4254`). 이는 Track B **어휘-지시대상 브리지**의 실증 근거입니다.
-- **참가자 홀드아웃 Matryoshka InfoNCE 어댑터 (`cmf.adapters.finetune`, Apple MPS):** 순수 PyTorch `ContrastiveProjectionAdapter`를 `66`명(`2,376`쌍) 학습 → `23`명 검증(`best_val_top5 = 0.6192`) → **미지 테스트 `23`명(`828`질의, `set_macro`)**으로 평가했습니다. *방법론 구분:* `adapt-cached`는 Set 1–3 **미지 참가자 일반화**를 검증하며, `google/embeddinggemma-2`용 클러스터 분리 LoRA(`110/36/36` 물리 클러스터, `116` 트리플렛)는 2스텝 그래디언트 드라이런(`grad_verified = true`, 학습 파라미터 `2,048`) 검증을 마쳤으며 `HF_TOKEN` 설정 후 본 학습을 실행합니다.
+- **학습 감사 & 3분할 5시드 부트스트랩 + 상위층 트랜스포머 백본 LoRA (`cmf.adapters.finetune`, Apple MPS):**
+  - *3대 결함 수정 (`v1 → v2`):* 초기 35초 MLP의 InfoNCE `0.35` 로짓 스케일·시편 중심점 샘플링(`(u_i, v_j)` 개별 쌍 대신 사용)·`fp16` 정밀도 결함을 모두 수정해 Epoch 2 이후 과적합 급락을 제거했습니다(`v2` E7 `60.02%` 정점 후 E16까지 안정 유지).
+  - *3종 엄격 미지 분할 (`5`시드 `2025..2029` · `5,000`쌍 부트스트랩 & 상위 `8`층 `float32`-over-`bf16` 백본 LoRA):*
 
-| 방법 (`set_macro` · 미지 테스트 참가자 23명 · 828질의) | 차원 | Top-1 | Top-5 | Top-10 | MRR | nDCG@10 |
-|---|---:|---:|---:|---:|---:|---:|
-| 원문 BM25 | — | 25.14% | 55.67% | 72.15% | .3996 | .4629 |
-| 동결 `BAAI/bge-m3` | 1024 | 30.42% | 63.06% | 80.78% | .4572 | .5313 |
-| 어댑터 `BGE-M3` MRL (**8배 압축**) | 128 | 28.97% | 67.14% | 82.86% | .4571 | .5376 |
-| 어댑터 `BGE-M3` MRL | 512 | 30.36% | 67.83% | 82.94% | .4649 | .5437 |
-| 어댑터 `BGE-M3` MRL | 1024 | 29.83% | **68.00%** | 82.58% | .4629 | .5412 |
-| **`BM25 + 어댑터 BGE-M3` (RRF)** | **1024** | **31.49%** | 67.31% | **85.65%** | **.4780** | **.5608** |
+| 엄격 미지 분할 (질의 수) | BM25 | 동결 BGE | `BGE v2 + RRF` (5시드 ± SD) | 동결 EG2 768d | 실제 트랜스포머 백본 LoRA (`MPS`) |
+|---|---:|---:|---:|---:|---|
+| **미지 참가자** (`828질의`) | 55.67% | 63.06% | **68.67±1.06%** (`p=.0002`, nDCG `.5624`) | 72.44% | **`EG2 LoRA`**: **Top-1 `39.22%`** (`+4.66%p, p=.0002`), nDCG `.6181`, 256d Top-5 **`73.44%`** |
+| **미지 시편** (`784질의`) | 56.47% | 63.10% | **70.06±0.51%** (`p=.0004`, nDCG `.5706`) | 70.78% | 정적 MLP는 EG2 Top-1을 낮춰(`38.19→32.92%`) 백본 LoRA 필요성 입증 |
+| **완전 미지** (`161질의`) | 59.43% | 66.57% | 74.04±0.69% (`Dense 76.20±2.01%`) | 75.43% | **`BGE LoRA 1024d`**: **Top-5 `75.14%`** (`p=.0008`), Top-1 `39.71%`, RRF nDCG **`.6250`** |
 
 - **오프라인 QBC 가설 위원회 시뮬레이션 (`cmf.committee`):** `182` 물리 클러스터(`127학습/55평가`, `5` 잠재 페르소나, `5`클릭, 구조 속성 효용 기준)에서 `hypothesis_committee` 평균 Kendall $\tau$가 **`0.8944`**(5클릭 **`0.9998`**)로 `random_pair`(`0.8284`)·`single_facet`(`0.7835`)를 상회합니다 *(오프라인 시뮬레이션이며 인간 파일럿 검증은 추후 진행)*.
+
+### 5. 2025 카탈로그 순수 비전 · 영샷 크로스모달 · 크로스모달 백본 LoRA
+
+<p align="center">
+  <img src="docs/assets/multimodal-deepdive.svg" alt="2025 카탈로그 순수 비전 분류, 영샷 크로스모달 검색, 트랜스포머 백본 LoRA 결과" width="100%" />
+</p>
+
+| 멀티모달 검증 | 범위 및 조건 | 학습 전 / 기준선 | `EmbeddingGemma 2` / LoRA 후 | 핵심 인사이트 |
+|---|---|---|---|---|
+| **순수 비전 k-NN** (텍스트 0%) | `182` 클러스터 (`4`개 속성 축) | `64d` 시각특성 `57.05%` (외관 `35.81%`) | **EG2 Vision 768d `68.00%`** (외관 **`56.08%`**) | 외관느낌 **`+20.27%p`** 도약 · 복제 쌍 탐지 **`87.5%`** (`14/16`) |
+| **영샷 크로스모달** (`감성→사진`) | `182` 클러스터 (`128–768d` MRL) | 무작위 `0.55%` R@1 (`Med Rank 91.5`) | **EG2 768d `45.60%` R@1 · `73.63%` R@5 · `80.22%` R@10** | 무작위 **`83배`** (`중앙순위 2.0위`) · 256d `41.76% / 70.33%` |
+| **크로스모달 백본 LoRA** | 미지 `36`종 (`110/36/36`, `299,008`개 `0.068%`, `341.5초`) | 동결 `768d`: `55.56%` R@1 · `86.11%` R@5 · MRR `.6719` | **LoRA `768d`: `75.00%` R@1 · `94.44%` R@5 · `100.0%` R@10 · MRR `.8454`** | 부트스트랩 MRR `p=.0004`, Wilcoxon `p=.0090`; `512d` **`77.78%` R@1 / `.8630` MRR** |
 
 ---
 
@@ -119,12 +132,21 @@ python3 -m cmf.webapp --open
 ```
 `http://127.0.0.1:8765/` 로컬 고정 바인딩으로 열리며, 기본 카탈로그(`~/Desktop/CMF-private/raw/2025`)의 검증 사진 190건을 온디맨드 로딩합니다(`--no-workbook`으로 텍스트 전용 실행 가능).
 
-### 2. 멀티모달 참고사진 RAG + Track B 의미 진단 동시 실행 (선택적 ML 환경)
+### 2. 멀티모달 RAG · EmbeddingGemma 2 · Ollama 연동 실행 (선택적 ML 환경)
 ```sh
+# A) BGE-M3 + Visual 1088d RAG + Track B 의미 진단 동시 연동
 python -m cmf.webapp --open \
   --embedding-cache "mm=$HOME/Desktop/CMF-private/cache/embeddings/catalog-bge-m3-visual-multimodal.json"
+
+# B) 오프라인 EmbeddingGemma 2 (Apache 2.0) 격리 환경 (.venv-eg2, LoRA 및 텍스트+사진 추론)
+HF_HUB_OFFLINE=1 "$HOME/Desktop/CMF-private/.venv-eg2/bin/python" -m cmf.webapp --open \
+  --embedding-cache "eg2=$HOME/Desktop/CMF-private/cache/embeddings/catalog-eg2-text-768.json"
+
+# C) 일반 로컬 셸 Ollama 추론 연동 (추론 전용 · PyTorch LoRA는 HF 가중치 사용)
+ollama pull embeddinggemma-2:440m-bf16-text-vision
+python3 -m cmf.webapp --open --ollama-model embeddinggemma-2:440m-bf16-text-vision
 ```
-`1088d` `BGE-M3 + Visual` 캐시 하나만 지정하면 Track A의 멀티모달 RRF·**시편 인용 잠금 참고사진 RAG**(`catalog-visual-cmf-image.json` 자동 탐지)와 **가설 위원회**(`?condition=hypothesis_committee`)가 켜지고, Track B의 `BAAI/bge-m3` 주장/어휘 의미 진단도 모델 중복 로드 없이 자동 연결됩니다.
+UX v2.1은 3단계 여정 안내, 브리프 입력창 참고 사진 드래그·붙여넣기, 카테고리(`전체·가전·뷰티·생활`) 즉시 필터, 상황별 다음 단계 1줄 리본, 연구자 옵션 `<details>` 접기, 1:1 대비 `1`/`2` 단축키를 기본 제공합니다.
 
 ### 3. 파일럿 실험 잠금 모드 (`docs/pilot-protocol.md`)
 ```sh
@@ -133,7 +155,7 @@ python3 -m cmf.webapp --study-lock --open
 실험 진행 중 조건·검색 모드 임의 변경을 차단하고, Track B 2단계에서 멀티 기기 블라인드 참여용 구성원별 토큰 링크를 발급합니다.
 
 <details>
-<summary><strong>전체 CLI 파이프라인 및 평가 명령어 보기 (10종)</strong></summary>
+<summary><strong>전체 CLI 파이프라인 및 평가 명령어 보기 (12종)</strong></summary>
 
 | 작업 | 명령어 | 설명 |
 |---|---|---|
@@ -142,13 +164,13 @@ python3 -m cmf.webapp --study-lock --open
 | **LOPO 평가** | `python3 -m cmf.evaluation lopo --scope within-set` | 참가자 홀드아웃 `set_macro`, `by_set`, 5,000회 부트스트랩 |
 | **오류 내보내기** | `python3 -m cmf.evaluation errors --scope within-set --top 25 --export-cases "$HOME/Desktop/CMF-private/results/261212/cases.csv"` | 시편별 오류 요약 및 저장소 밖 블라인드 코딩 CSV 생성 |
 | **카탈로그 벤치마크** | `python3 -m cmf.benchmark --queries "<저장소 밖>/independent_queries.jsonl"` | `Recall@20`, `nDCG@5`, `avoid_violation@5`, `p50/p95` ms 지연 |
-| **밀집·멀티모달** | `python3 -m cmf.adapters.multimodal check`<br>`python3 -m cmf.adapters.multimodal index --backend visual_cmf --out "<vis>.json"` · `fuse` · `lopo-eval` | MPS/HF/Ollama 점검, `64d` 시각·`1088d` 멀티모달 인덱스 생성, Dense LOPO 절제 비교 |
+| **밀집·멀티모달** | `python3 -m cmf.adapters.multimodal check` · `index` · `vision-audit` · `lopo-eval` | MPS/HF/Ollama 점검, `64d` & `EG2` 인덱스 생성, 순수 비전/크로스모달 및 LOPO 비교 |
 | **NLP & QBC 시뮬** | `python3 -m cmf.nlp_alignment ambiguity-audit`<br>`python3 -m cmf.committee simulate` | 4,032응답 어휘 모호성 감사(`BGE-M3`) 및 182클러스터 QBC 가설 시뮬레이션 실행 |
-| **MRL / LoRA 학습** | `python -m cmf.adapters.finetune adapt-cached --lopo-cache "<bge-lopo>.json"`<br>`python -m cmf.adapters.finetune lora-embeddinggemma2 --dry-run` | 참가자 홀드아웃 Matryoshka 어댑터(`128–1024d`) 학습·평가 및 순수 PyTorch LoRA 드라이런 |
+| **MRL / LoRA 학습** | `python -m cmf.adapters.finetune adapt-cached --split-mode double_unseen --seeds 2025,2026,2027,2028,2029`<br>`python -m cmf.adapters.finetune lora-backbone --last-n-layers 8`<br>`python -m cmf.adapters.finetune lora-embeddinggemma2 --epochs 3` | 5시드 MRL v2(`5,000`회 부트스트랩) 및 상위층 `float32`-over-`bfloat16` 트랜스포머 백본 LoRA 학습(텍스트·크로스모달) |
 | **파일럿 집계** | `python3 -m cmf.analyze_sessions --csv-out "$HOME/Desktop/CMF-private/results/261212/pilot-summary.csv"` | Track A/B 조건별 익명 통계(`latency_ms`, 포커스 핀, Jaccard/Brier, 전이) |
-| **시각화 보고서** | `python3 -m cmf.report --svg-dir docs/assets --lang both --html "$HOME/Desktop/CMF-private/results/261212/cmf-visual-report.html"` | 국/영문 SVG 6종 + CSP 적용 오프라인 HTML 종합 보고서 생성 |
+| **시각화 보고서** | `python3 -m cmf.report --svg-dir docs/assets --lang both --html "$HOME/Desktop/CMF-private/results/261213/cmf-visual-report.html"` | 국/영문 SVG 10종(5종×2언어) + CSP 적용 `0o600` 오프라인 HTML 종합 보고서 생성 |
 | **터미널 데모** | `python3 -m cmf.studio individual` · `python3 -m cmf.studio group` | CLI 검색·비교 및 오프라인 HTML 비교표 ([`STUDIO.md`](STUDIO.md)) |
-| **전체 테스트** | `python3 -m unittest discover -s tests` | 전 모듈 단위·로컬 HTTP 통합 테스트 실행 |
+| **전체 테스트** | `python3 -m unittest discover -s tests` | stdlib 전체 테스트 실행 (+ `.venv-eg2`로 ML/LoRA 테스트 실행) |
 
 </details>
 
@@ -187,7 +209,7 @@ mutlimodal-CMF/
 │   ├── adapters/           # 선택적 visual_cmf / Transformers / Ollama / EmbeddingGemma 2 / 순수 PyTorch LoRA+MRL
 │   ├── studio.py           # CLI 검색·비교 데모 & 오프라인 HTML 비교표
 │   ├── gallery.py          # CSP 적용 오프라인 HTML 접촉 시트 생성기
-│   ├── report.py           # 재현 가능한 국/영문 SVG 6종 & 오프라인 HTML 종합 보고서
+│   ├── report.py           # 재현 가능한 국/영문 SVG 10종 & 오프라인 HTML 종합 보고서
 │   └── static/             # Zero-JS-dep 웹 스튜디오 UI (index.html, styles.css, app.js)
 ├── docs/
 │   ├── pilot-protocol.md   # Track A/B 파일럿 실험 진행·역균형·독립 질의 수집 가이드
