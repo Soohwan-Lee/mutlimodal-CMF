@@ -16,6 +16,7 @@ from cmf.ingest import load_catalog, load_response_sets, load_responses
 Response = tuple[str, str, str]
 Ranking = Sequence[tuple[str, float]]
 Metrics = dict[str, float]
+GroupScores = defaultdict[str, defaultdict[str, list[Metrics]]]
 
 DEFAULT_RESPONSES = Path.home() / "Desktop/github/smartCMF-quantitative/data/responses_long.csv"
 DEFAULT_CATALOG = Path.home() / "Desktop/CMF-private/raw/2025"
@@ -101,14 +102,14 @@ def evaluate_lopo(
     participants = sorted(by_participant)
     Random(42).shuffle(participants)
     folds = participants[:max_folds]
-    fold_scores = {method: [] for method in METHODS}
+    fold_scores: dict[str, list[Metrics]] = {method: [] for method in METHODS}
     candidate_counts = set()
     evaluated_queries = 0
     missing_targets = 0
     for participant in folds:
         documents = _training_documents(by_participant, {participant})
         indices = {}
-        scores = {method: [] for method in METHODS}
+        scores: dict[str, list[Metrics]] = {method: [] for method in METHODS}
         for target, query in by_participant[participant]:
             evaluated_queries += 1
             if target not in documents:
@@ -167,7 +168,7 @@ def evaluate_groups(
     for participant in sorted(queries):
         cohorts[tuple(sorted(queries[participant]))].append(participant)
 
-    scores = defaultdict(lambda: defaultdict(list))
+    scores: GroupScores = defaultdict(lambda: defaultdict(list))
     rng = Random(42)
     teams = 0
     candidate_counts = set()
@@ -190,7 +191,7 @@ def evaluate_groups(
             candidate_counts.add(len(documents))
             index = RetrievalIndex(documents)
             ranking_cache = {}
-            team_scores = defaultdict(lambda: defaultdict(list))
+            team_scores: GroupScores = defaultdict(lambda: defaultdict(list))
             for trial in range(trials_per_team):
                 first, second, third = rng.sample(eligible, 3)
                 shuffled_team = team[trial % 3:] + team[:trial % 3]
