@@ -2904,6 +2904,52 @@ button.chip:hover {
 }
 
 /* ==========================================================================
+   Study lock, Hypothesis apply bar, and Multi-device invite links
+   ========================================================================== */
+
+.hyp__apply {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--slate-tint);
+  border: 1px solid rgba(27, 73, 101, 0.22);
+}
+
+.invite-strip {
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  border: 1px dashed var(--line-strong);
+  background: var(--canvas);
+}
+
+.invite-strip__rows {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.invite-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.invite-row__url {
+  font-size: 0.72rem;
+  color: var(--stone);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
    Responsive
    ========================================================================== */
 

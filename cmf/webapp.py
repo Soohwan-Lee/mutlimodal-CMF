@@ -1,7 +1,7 @@
 """Local stdlib HTTP server for CMF Intent Studio (Track A) and Shared Criteria Studio (Track B)."""
 
 import argparse
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
@@ -9,13 +9,14 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import secrets
 import threading
 import time
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 import webbrowser
 
-from cmf.adapters.multimodal import register_cached_ranker
+from cmf.adapters.multimodal import OllamaEmbeddingBackend, register_cached_ranker
 from cmf.evidence import EvidenceCard, discover_default_workbook, load_evidence_cards
 from cmf.retrieval import CMFSearchEngine, select_diagnostic_pairs
 from cmf.sessions import (
@@ -84,6 +85,8 @@ class StudioContext:
     dataset_hash: str
     engine_version: str
     lock: threading.Lock
+    study_lock: bool = False
+    text_encoder: Callable[[Sequence[str]], Sequence[Sequence[float]]] | None = None
 
     def ind_view(
         self,
@@ -134,9 +137,15 @@ class StudioContext:
         }
 
     def grp_view(
-        self, session: dict[str, Any], *, viewer_id: str | None = None
+        self,
+        session: dict[str, Any],
+        *,
+        viewer_id: str | None = None,
+        auth_role: str = "facilitator",
     ) -> dict[str, Any]:
-        payload = serialize_grp_for_viewer(session, self.cards, viewer_id=viewer_id)
+        payload = serialize_grp_for_viewer(
+            session, self.cards, viewer_id=viewer_id, auth_role=auth_role
+        )
         referenced_ids: set[str] = set()
         for sub in payload["submissions"].values():
             referenced_ids.update(sub.get("personal_picks", ()))
@@ -160,6 +169,29 @@ class StudioContext:
         return payload
 
 
+def _build_safe_ollama_encoder(
+    model: str | None,
+) -> Callable[[Sequence[str]], Sequence[Sequence[float]]] | None:
+    if not model or not model.strip():
+        return None
+    backend = OllamaEmbeddingBackend(model.strip(), timeout=15.0)
+    cache: dict[str, list[float]] = {}
+
+    def _encode(texts: Sequence[str]) -> Sequence[Sequence[float]]:
+        missing = [t for t in texts if t not in cache]
+        if missing:
+            try:
+                vecs = backend.encode_texts(missing)
+                if len(vecs) == len(missing):
+                    for txt, vec in zip(missing, vecs):
+                        cache[txt] = vec
+            except (OSError, ValueError):
+                return ()
+        return [cache[t] for t in texts if t in cache]
+
+    return _encode
+
+
 def build_context(
     catalog_dir: Path,
     *,
@@ -168,6 +200,7 @@ def build_context(
     embedding_caches: tuple[str, ...] = (),
     ollama_model: str | None = None,
     matryoshka_dim: int | None = None,
+    study_lock: bool = False,
 ) -> StudioContext:
     cards = load_evidence_cards(catalog_dir.expanduser(), workbook_path=workbook_path)
     engine = CMFSearchEngine(cards)
@@ -193,6 +226,8 @@ def build_context(
         dataset_hash=dataset_hash,
         engine_version=engine_version,
         lock=threading.Lock(),
+        study_lock=bool(study_lock),
+        text_encoder=_build_safe_ollama_encoder(ollama_model),
     )
 
 
@@ -347,11 +382,14 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
             self._send_error_json(HTTPStatus.NOT_FOUND, "Unknown endpoint")
         except KeyError as exc:
             self._send_error_json(HTTPStatus.NOT_FOUND, str(exc))
+        except PermissionError as exc:
+            self._send_error_json(HTTPStatus.FORBIDDEN, str(exc))
         except ValueError as exc:
             self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
+        query = parse_qs(parsed.query)
         parts = [unquote(seg) for seg in parsed.path.strip("/").split("/") if seg]
         try:
             body = self._read_json_body()
@@ -370,13 +408,30 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                 self._handle_ind_post(parts[3:], body)
                 return
             if len(parts) >= 3 and parts[:2] == ["api", "grp"] and parts[2] == "sessions":
-                self._handle_grp_post(parts[3:], body)
+                self._handle_grp_post(parts[3:], body, query)
                 return
             self._send_error_json(HTTPStatus.NOT_FOUND, "Unknown endpoint")
         except KeyError as exc:
             self._send_error_json(HTTPStatus.NOT_FOUND, str(exc))
+        except PermissionError as exc:
+            self._send_error_json(HTTPStatus.FORBIDDEN, str(exc))
         except (ValueError, json.JSONDecodeError) as exc:
             self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
+
+    def _resolve_grp_auth(
+        self, session: Mapping[str, Any], query: Mapping[str, list[str]]
+    ) -> tuple[str, str | None]:
+        token = (self.headers.get("X-CMF-Token") or query.get("token", [""])[0]).strip()
+        if not token:
+            return ("facilitator", None)
+        fac_tok = str(session.get("facilitator_token") or "")
+        if fac_tok and secrets.compare_digest(token, fac_tok):
+            return ("facilitator", None)
+        member_tokens: Mapping[str, str] = session.get("member_tokens", {})
+        for mid, mtok in member_tokens.items():
+            if mtok and secrets.compare_digest(token, str(mtok)):
+                return ("member", str(mid))
+        raise PermissionError("Invalid session token.")
 
     def _handle_meta(self) -> None:
         cards = self.context.cards
@@ -395,6 +450,7 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                 ),
                 "dataset_hash": self.context.dataset_hash,
                 "engine_version": self.context.engine_version,
+                "study_lock": self.context.study_lock,
                 "retrieval_modes": list(self.context.engine.available_modes()),
                 "ind_conditions": ["list", "free_compare", "diagnostic_pair"],
                 "grp_conditions": [
@@ -528,6 +584,7 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                     retrieval_mode=str(body.get("retrieval_mode", "raw")),
                     raw_brief=str(body.get("raw_brief", "")),
                     use_feedback_rerank=bool(body.get("use_feedback_rerank", True)),
+                    study_locked=bool(self.context.study_lock or body.get("study_locked", False)),
                 )
                 search_dict = None
                 pairs = None
@@ -561,6 +618,12 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
         with self.context.lock:
             session = self.context.store.load_state("ind", sid)
             if endpoint == "search":
+                is_locked = bool(self.context.study_lock or session.get("study_locked"))
+                if is_locked:
+                    if "condition" in body and str(body["condition"]) != str(session.get("condition")):
+                        raise ValueError("Study lock is active: condition cannot be changed.")
+                    if "retrieval_mode" in body and str(body["retrieval_mode"]) != str(session.get("retrieval_mode")):
+                        raise ValueError("Study lock is active: retrieval_mode cannot be changed.")
                 if "raw_brief" in body:
                     session["raw_brief"] = str(body["raw_brief"]).strip()
                 if "keep_terms" in body:
@@ -623,7 +686,17 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                     specimen_id=str(specimen_id) if specimen_id else None,
                     term=str(term) if term else None,
                     reason=reason,
+                    facet=str(body["facet"]) if body.get("facet") is not None else None,
+                    value=str(body["value"]) if body.get("value") is not None else None,
+                    keep_value=str(body["keep_value"]) if body.get("keep_value") is not None else None,
+                    avoid_value=str(body["avoid_value"]) if body.get("avoid_value") is not None else None,
                 )
+                search_dict = None
+                pairs = None
+                if action in ("apply_pair_facet", "set_keep_facet", "set_avoid_facet") and (
+                    str(session.get("raw_brief", "")).strip() or session.get("keep_terms")
+                ):
+                    search_dict, pairs = self._run_ind_search(session)
                 self.context.store.save_state("ind", session)
                 self.context.store.append_event(
                     session_id=sid,
@@ -633,11 +706,14 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                     actor_id="user",
                     candidates_shown=session.get("last_search_candidate_ids", ()),
                     selected_ids=[str(specimen_id)] if specimen_id else (),
-                    reason=reason or str(term or ""),
+                    reason=reason or str(term or body.get("facet") or ""),
                     visibility_scope="private",
                     approval_state="user_authored",
                 )
-                self._send_json(HTTPStatus.OK, self.context.ind_view(session))
+                self._send_json(
+                    HTTPStatus.OK,
+                    self.context.ind_view(session, search_payload=search_dict, diagnostic_pairs=pairs),
+                )
                 return
 
             if endpoint == "judge-pair":
@@ -646,6 +722,7 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                 pairs = select_diagnostic_pairs(self.context.cards, [first_id, second_id], max_pairs=1)
                 computed_hyp = pairs[0].hypothesis_text if pairs else ""
                 computed_warn = pairs[0].confounds_warning if pairs else ""
+                computed_diff = pairs[0].differing_facets if pairs else {}
                 judgment = record_ind_pair_judgment(
                     session,
                     first_id=first_id,
@@ -656,7 +733,12 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                     visual_focus_point=body.get("visual_focus_point"),
                     ai_hypothesis=str(body.get("ai_hypothesis") or computed_hyp),
                     confounds_warning=str(body.get("confounds_warning") or computed_warn),
+                    differing_facets=computed_diff,
                 )
+                search_dict = None
+                next_pairs = None
+                if str(session.get("raw_brief", "")).strip() or session.get("keep_terms"):
+                    search_dict, next_pairs = self._run_ind_search(session)
                 self.context.store.save_state("ind", session)
                 self.context.store.append_event(
                     session_id=sid,
@@ -673,7 +755,12 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                 )
                 self._send_json(
                     HTTPStatus.OK,
-                    {"judgment": judgment, "view": self.context.ind_view(session)},
+                    {
+                        "judgment": judgment,
+                        "view": self.context.ind_view(
+                            session, search_payload=search_dict, diagnostic_pairs=next_pairs
+                        ),
+                    },
                 )
                 return
 
@@ -788,8 +875,14 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
         viewer = query.get("viewer", [None])[0]
         with self.context.lock:
             session = self.context.store.load_state("grp", sid)
+            auth_role, locked_member = self._resolve_grp_auth(session, query)
+            if auth_role == "member":
+                viewer = locked_member
             if len(rest) == 1:
-                self._send_json(HTTPStatus.OK, self.context.grp_view(session, viewer_id=viewer))
+                self._send_json(
+                    HTTPStatus.OK,
+                    self.context.grp_view(session, viewer_id=viewer, auth_role=auth_role),
+                )
                 return
             if len(rest) == 2 and rest[1] == "export":
                 fmt = query.get("format", ["json"])[0]
@@ -810,7 +903,9 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                 return
         self._send_error_json(HTTPStatus.NOT_FOUND, "Unknown group endpoint")
 
-    def _handle_grp_post(self, rest: list[str], body: dict[str, Any]) -> None:
+    def _handle_grp_post(
+        self, rest: list[str], body: dict[str, Any], query: Mapping[str, list[str]] = {}
+    ) -> None:
         if not rest:
             with self.context.lock:
                 session = create_grp_session(
@@ -818,6 +913,7 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                     required_constraints=body.get("required_constraints", ()),
                     members=body.get("members"),
                     condition=str(body.get("condition", "blind_reveal_diagnostic_rules")),
+                    study_locked=bool(self.context.study_lock or body.get("study_locked", False)),
                 )
                 self.context.store.save_state("grp", session)
                 self.context.store.append_event(
@@ -841,8 +937,11 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
 
         with self.context.lock:
             session = self.context.store.load_state("grp", sid)
+            auth_role, locked_member = self._resolve_grp_auth(session, query)
             if endpoint == "submit":
                 member_id = str(body.get("member_id", ""))
+                if auth_role == "member" and member_id != locked_member:
+                    raise PermissionError("Token is restricted to another member.")
                 sub = submit_grp_member(
                     session,
                     member_id=member_id,
@@ -865,12 +964,19 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                     visibility_scope="private",
                     approval_state="user_authored",
                 )
-                self._send_json(HTTPStatus.OK, self.context.grp_view(session, viewer_id=member_id))
+                self._send_json(
+                    HTTPStatus.OK,
+                    self.context.grp_view(session, viewer_id=member_id, auth_role=auth_role),
+                )
                 return
 
             if endpoint == "reveal":
+                if auth_role == "member":
+                    raise PermissionError("Simultaneous reveal is restricted to the facilitator.")
                 t0 = time.perf_counter()
-                reveal_grp_session(session, self.context.cards)
+                reveal_grp_session(
+                    session, self.context.cards, text_encoder=self.context.text_encoder
+                )
                 latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
                 self.context.store.save_state("grp", session)
                 self.context.store.append_event(
@@ -887,13 +993,15 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                         "latency_ms": latency_ms,
                     },
                 )
-                view = self.context.grp_view(session)
+                view = self.context.grp_view(session, auth_role=auth_role)
                 view["reveal_latency_ms"] = latency_ms
                 self._send_json(HTTPStatus.OK, view)
                 return
 
             if endpoint == "confirm-diagnosis":
                 member_id = str(body.get("member_id", ""))
+                if auth_role == "member" and member_id != locked_member:
+                    raise PermissionError("Token is restricted to another member.")
                 item = confirm_grp_diagnosis(
                     session,
                     diagnosis_id=str(body.get("diagnosis_id", "")),
@@ -913,7 +1021,10 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                     approval_state=str(body.get("status", "user_approved")),
                     payload={"diagnosis_id": item["diagnosis_id"]},
                 )
-                self._send_json(HTTPStatus.OK, self.context.grp_view(session))
+                self._send_json(
+                    HTTPStatus.OK,
+                    self.context.grp_view(session, viewer_id=locked_member, auth_role=auth_role),
+                )
                 return
 
             if endpoint == "rules":
@@ -923,6 +1034,9 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                         session, self.context.cards, str(body.get("diagnosis_id", ""))
                     )
                 elif action == "upsert":
+                    author = str(body.get("author", locked_member or "team"))
+                    if auth_role == "member" and author != locked_member:
+                        raise PermissionError("Token is restricted to another member.")
                     rule = upsert_grp_rule(
                         session,
                         rule_id=body.get("rule_id"),
@@ -934,7 +1048,7 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                         counterexample_ids=body.get("counterexample_ids", ()),
                         deferred_reason=str(body.get("deferred_reason", "")),
                         status=str(body.get("status", "ai_draft")),
-                        author=str(body.get("author", "team")),
+                        author=author,
                     )
                 else:
                     raise ValueError(f"Unsupported rules action: {action}")
@@ -953,11 +1067,16 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                     ),
                     payload={"rule_id": rule["rule_id"], "version": rule["version"]},
                 )
-                self._send_json(HTTPStatus.OK, self.context.grp_view(session))
+                self._send_json(
+                    HTTPStatus.OK,
+                    self.context.grp_view(session, viewer_id=locked_member, auth_role=auth_role),
+                )
                 return
 
             if endpoint == "physical-check":
-                actor_id = str(body.get("actor_id", "team"))
+                actor_id = str(body.get("actor_id", locked_member or "team"))
+                if auth_role == "member" and actor_id != locked_member:
+                    raise PermissionError("Token is restricted to another member.")
                 add_grp_physical_check(
                     session,
                     specimen_id=str(body.get("specimen_id", "")),
@@ -976,12 +1095,17 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                     visibility_scope="shared",
                     approval_state="user_authored",
                 )
-                self._send_json(HTTPStatus.OK, self.context.grp_view(session))
+                self._send_json(
+                    HTTPStatus.OK,
+                    self.context.grp_view(session, viewer_id=locked_member, auth_role=auth_role),
+                )
                 return
 
             if endpoint == "transfer":
                 action = str(body.get("action", "generate"))
-                viewer_id: str | None = None
+                viewer_id: str | None = locked_member
+                if action in ("generate", "reveal_transfer") and auth_role == "member":
+                    raise PermissionError("Transfer control is restricted to the facilitator.")
                 if action == "generate":
                     create_grp_transfer_trials(
                         session, self.context.cards, count=max(1, min(8, int(body.get("count", 4))))
@@ -989,6 +1113,8 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                     self.context.store.save_state("grp", session)
                 elif action == "judge":
                     member_id = str(body.get("member_id", ""))
+                    if auth_role == "member" and member_id != locked_member:
+                        raise PermissionError("Token is restricted to another member.")
                     viewer_id = member_id
                     trial = record_grp_transfer_judgment(
                         session,
@@ -1026,7 +1152,10 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                     )
                 else:
                     raise ValueError(f"Unsupported transfer action: {action}")
-                self._send_json(HTTPStatus.OK, self.context.grp_view(session, viewer_id=viewer_id))
+                self._send_json(
+                    HTTPStatus.OK,
+                    self.context.grp_view(session, viewer_id=viewer_id, auth_role=auth_role),
+                )
                 return
 
         self._send_error_json(HTTPStatus.NOT_FOUND, "Unknown group endpoint")
@@ -1048,6 +1177,7 @@ def create_server(
     embedding_caches: tuple[str, ...] = (),
     ollama_model: str | None = None,
     matryoshka_dim: int | None = None,
+    study_lock: bool = False,
 ) -> tuple[ThreadingHTTPServer, StudioContext]:
     resolved_catalog = catalog_dir.expanduser()
     resolved_wb = (
@@ -1062,6 +1192,7 @@ def create_server(
         embedding_caches=embedding_caches,
         ollama_model=ollama_model,
         matryoshka_dim=matryoshka_dim,
+        study_lock=study_lock,
     )
     handler = partial(CMFRequestHandler, context=context)
     server = _QuietThreadingHTTPServer((host, port), handler)
@@ -1082,6 +1213,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--ollama-model", help="Optional Ollama model override for cached dense modes")
     parser.add_argument("--matryoshka-dim", type=int, help="Optional Matryoshka truncation dim")
+    parser.add_argument(
+        "--study-lock",
+        action="store_true",
+        help="Lock experiment condition and retrieval mode across sessions during pilot runs",
+    )
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--open", action="store_true", help="Open studio URL in local browser")
@@ -1098,6 +1234,7 @@ def main(argv: list[str] | None = None) -> int:
             embedding_caches=tuple(args.embedding_cache),
             ollama_model=args.ollama_model,
             matryoshka_dim=args.matryoshka_dim,
+            study_lock=args.study_lock,
         )
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"{exc}\n")

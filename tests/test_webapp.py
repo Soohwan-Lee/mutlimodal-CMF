@@ -334,6 +334,101 @@ class WebAppTests(unittest.TestCase):
         _, _, md_bytes = self._request(f"/api/grp/sessions/{sid}/export?format=md")
         self.assertIn("뷰티:1", md_bytes.decode("utf-8"))
 
+    def test_study_lock_hypothesis_filter_and_member_token_isolation(self):
+        self.context.study_lock = True
+        _, _, meta = self._request("/api/meta")
+        self.assertTrue(meta["study_lock"])
+
+        _, _, created = self._request(
+            "/api/ind/sessions",
+            method="POST",
+            body={"condition": "diagnostic_pair", "retrieval_mode": "raw", "raw_brief": "차분한 금속"},
+        )
+        sid = created["session"]["session_id"]
+        self.assertTrue(created["session"]["study_locked"])
+
+        with self.assertRaises(HTTPError) as locked_err:
+            self._request(
+                f"/api/ind/sessions/{sid}/search",
+                method="POST",
+                body={"raw_brief": "차분한 금속", "condition": "list"},
+            )
+        self.assertEqual(locked_err.exception.code, 400)
+
+        # Judge pair returns differing_facets & refreshes search; apply_pair_facet sets filters
+        _, _, judged = self._request(
+            f"/api/ind/sessions/{sid}/judge-pair",
+            method="POST",
+            body={"first_id": "가전:1", "second_id": "가전:2", "choice": "A", "reason": "무광 선호"},
+        )
+        self.assertIn("외관느낌", judged["judgment"]["differing_facets"])
+        self.assertIsNotNone(judged["view"]["search"])
+
+        _, _, applied = self._request(
+            f"/api/ind/sessions/{sid}/action",
+            method="POST",
+            body={"action": "apply_pair_facet", "facet": "외관느낌", "keep_value": "무광", "avoid_value": "유광"},
+        )
+        self.assertEqual(applied["session"]["keep_facets"], {"외관느낌": "무광"})
+        self.assertEqual(applied["session"]["avoid_facets"], {"외관느낌": "유광"})
+        self.context.study_lock = False
+
+        # Multi-device member token isolation in Track B
+        _, _, grp = self._request(
+            "/api/grp/sessions",
+            method="POST",
+            body={
+                "project_brief": "손잡이",
+                "members": [
+                    {"member_id": "M1", "display_name": "A"},
+                    {"member_id": "M2", "display_name": "B"},
+                ],
+            },
+        )
+        gsid = grp["session_id"]
+        m1_tok = grp["member_tokens"]["M1"]
+        m2_tok = grp["member_tokens"]["M2"]
+
+        self._request(
+            f"/api/grp/sessions/{gsid}/submit",
+            method="POST",
+            headers={"X-CMF-Token": m1_tok},
+            body={"member_id": "M1", "brief_text": "무광", "project_fit_picks": ["가전:1"]},
+        )
+        # Member token locks viewer_id regardless of ?viewer= param and hides tokens
+        _, _, m2_view = self._request(
+            f"/api/grp/sessions/{gsid}?viewer=M1", headers={"X-CMF-Token": m2_tok}
+        )
+        self.assertEqual(m2_view["auth_role"], "member")
+        self.assertEqual(m2_view["viewer_id"], "M2")
+        self.assertNotIn("member_tokens", m2_view)
+        self.assertEqual(m2_view["submissions"], {})
+
+        # Cross-member submit and facilitator-only reveal return 403
+        with self.assertRaises(HTTPError) as impersonate_err:
+            self._request(
+                f"/api/grp/sessions/{gsid}/submit",
+                method="POST",
+                headers={"X-CMF-Token": m2_tok},
+                body={"member_id": "M1", "brief_text": "위조", "project_fit_picks": ["가전:2"]},
+            )
+        self.assertEqual(impersonate_err.exception.code, 403)
+
+        self._request(
+            f"/api/grp/sessions/{gsid}/submit",
+            method="POST",
+            headers={"X-CMF-Token": m2_tok},
+            body={"member_id": "M2", "brief_text": "유광", "project_fit_picks": ["가전:2"]},
+        )
+        with self.assertRaises(HTTPError) as reveal_err:
+            self._request(
+                f"/api/grp/sessions/{gsid}/reveal",
+                method="POST",
+                headers={"X-CMF-Token": m2_tok},
+                body={},
+            )
+        self.assertEqual(reveal_err.exception.code, 403)
+
 
 if __name__ == "__main__":
     unittest.main()

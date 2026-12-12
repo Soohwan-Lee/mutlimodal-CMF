@@ -1,18 +1,25 @@
 """Session persistence, M2 event telemetry, and Individual/Group criteria engines."""
 
 from collections import Counter, defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
 import json
+import math
 import os
 from pathlib import Path
 from random import Random
+import re
+import secrets
 import unicodedata
 from uuid import uuid4
 
 from cmf.evidence import EvidenceCard
 from cmf.generation import _words
-from cmf.retrieval import select_diagnostic_pairs
+from cmf.retrieval import (
+    evaluate_constraints,
+    parse_negated_clauses,
+    select_diagnostic_pairs,
+)
 from cmf.splits import git_head_short
 
 
@@ -251,6 +258,7 @@ def create_ind_session(
     retrieval_mode: str = "raw",
     raw_brief: str = "",
     use_feedback_rerank: bool = True,
+    study_locked: bool = False,
 ) -> dict[str, object]:
     if condition not in IND_CONDITIONS:
         raise ValueError(f"Unsupported individual condition: {condition}")
@@ -263,6 +271,7 @@ def create_ind_session(
         "condition": condition,
         "retrieval_mode": retrieval_mode,
         "use_feedback_rerank": use_feedback_rerank,
+        "study_locked": bool(study_locked),
         "raw_brief": raw_brief.strip(),
         "keep_terms": [],
         "avoid_terms": [],
@@ -289,8 +298,12 @@ def apply_ind_action(
     specimen_id: str | None = None,
     term: str | None = None,
     reason: str = "",
+    facet: str | None = None,
+    value: str | None = None,
+    keep_value: str | None = None,
+    avoid_value: str | None = None,
 ) -> dict[str, object]:
-    """Mutate an individual session with undo support for pins, rejects, terms, and queues."""
+    """Mutate an individual session with undo support for pins, rejects, terms, facets, and queues."""
     _push_ind_undo(session)
     pinned: list[str] = session["pinned_ids"]  # type: ignore[assignment]
     rejected: list[str] = session["rejected_ids"]  # type: ignore[assignment]
@@ -298,6 +311,8 @@ def apply_ind_action(
     queue: list[dict[str, str]] = session["physical_check_queue"]  # type: ignore[assignment]
     keep_terms: list[str] = session["keep_terms"]  # type: ignore[assignment]
     avoid_terms: list[str] = session["avoid_terms"]  # type: ignore[assignment]
+    keep_facets: dict[str, str] = session.setdefault("keep_facets", {})  # type: ignore[assignment]
+    avoid_facets: dict[str, str] = session.setdefault("avoid_facets", {})  # type: ignore[assignment]
 
     if action == "pin":
         if not specimen_id:
@@ -374,6 +389,34 @@ def apply_ind_action(
         pinned.clear()
         rejected.clear()
         notes.clear()
+    elif action == "set_keep_facet":
+        clean_facet = (facet or "").strip()
+        if not clean_facet:
+            raise ValueError("set_keep_facet requires facet")
+        clean_val = (value or "").strip()
+        if clean_val:
+            keep_facets[clean_facet] = clean_val
+        else:
+            keep_facets.pop(clean_facet, None)
+    elif action == "set_avoid_facet":
+        clean_facet = (facet or "").strip()
+        if not clean_facet:
+            raise ValueError("set_avoid_facet requires facet")
+        clean_val = (value or "").strip()
+        if clean_val:
+            avoid_facets[clean_facet] = clean_val
+        else:
+            avoid_facets.pop(clean_facet, None)
+    elif action == "apply_pair_facet":
+        clean_facet = (facet or "").strip()
+        if not clean_facet:
+            raise ValueError("apply_pair_facet requires facet")
+        clean_keep = (keep_value or "").strip()
+        clean_avoid = (avoid_value or "").strip()
+        if clean_keep:
+            keep_facets[clean_facet] = clean_keep
+        if clean_avoid:
+            avoid_facets[clean_facet] = clean_avoid
     else:
         session["undo_stack"].pop()  # type: ignore[union-attr]
         raise ValueError(f"Unsupported action: {action}")
@@ -393,6 +436,7 @@ def record_ind_pair_judgment(
     visual_focus_point: Mapping[str, object] | None = None,
     ai_hypothesis: str = "",
     confounds_warning: str = "",
+    differing_facets: Mapping[str, Sequence[str]] | None = None,
 ) -> dict[str, object]:
     if choice not in PAIR_CHOICES:
         raise ValueError(f"Invalid pair choice: {choice}")
@@ -457,6 +501,10 @@ def record_ind_pair_judgment(
         "hypothesis_revealed_after_choice": True,
         "ai_hypothesis": ai_hypothesis,
         "confounds_warning": confounds_warning,
+        "differing_facets": {
+            str(k): [str(v) for v in vals]
+            for k, vals in (differing_facets or {}).items()
+        },
         "hypothesis_status": "ai_proposed",
         "edited_hypothesis": "",
         "timestamp": _utc_now(),
@@ -507,6 +555,23 @@ def undo_ind_session(session: dict[str, object]) -> bool:
     return True
 
 
+def _dedup_cluster_ids(
+    specimen_ids: Sequence[str], cards: Mapping[str, EvidenceCard]
+) -> list[str]:
+    seen_clusters: set[str] = set()
+    kept: list[str] = []
+    for sid in specimen_ids:
+        card = cards.get(sid)
+        if card is None:
+            continue
+        cid = card.physical_cluster_id or sid
+        if cid in seen_clusters:
+            continue
+        seen_clusters.add(cid)
+        kept.append(sid)
+    return kept
+
+
 def create_ind_transfer_trials(
     session: dict[str, object],
     cards: Mapping[str, EvidenceCard],
@@ -514,25 +579,60 @@ def create_ind_transfer_trials(
     count: int = 4,
     seed: int = 42,
 ) -> list[dict[str, object]]:
-    """Generate unseen specimen pairs (scores hidden) for post-scaffolding transfer checks."""
-    seen = set(session["pinned_ids"]) | set(session["rejected_ids"])  # type: ignore[arg-type]
+    """Generate unseen specimen pairs (prioritizing boundary pairs, scores hidden) for transfer checks."""
+    seen: set[str] = set(session["pinned_ids"]) | set(session["rejected_ids"])  # type: ignore[arg-type]
     for item in session["pair_judgments"]:  # type: ignore[attr-defined]
         seen.add(item["first_id"])
         seen.add(item["second_id"])
-    pool = sorted(sid for sid in cards if sid not in seen)
-    if len(pool) < 2:
-        pool = sorted(cards)
-    rng = Random(f"{session['session_id']}-{seed}")
-    rng.shuffle(pool)
+    for trial in session.get("transfer_trials", ()):  # type: ignore[attr-defined]
+        seen.add(str(trial["first_id"]))
+        seen.add(str(trial["second_id"]))
+
+    unseen_pool = _dedup_cluster_ids(sorted(sid for sid in cards if sid not in seen), cards)
+    if len(unseen_pool) < 2:
+        unseen_pool = _dedup_cluster_ids(sorted(cards), cards)
+
+    rng = Random(f"{session['session_id']}-{seed}-{len(session.get('transfer_trials', ()))}")
+    rng.shuffle(unseen_pool)
+
+    # Prioritize unseen boundary pairs with single-facet isolation (hard negatives), then remaining unseen.
+    boundary_candidates = select_diagnostic_pairs(
+        cards,
+        unseen_pool,
+        max_pairs=max(count * 3, 6),
+        pool_limit=min(48, len(unseen_pool)),
+    )
+    used_in_batch: set[str] = set()
+    selected: list[tuple[str, str, str, int]] = []
+    for pair in boundary_candidates:
+        if len(selected) >= count:
+            break
+        if not pair.differing_facets:
+            continue
+        if pair.first_id in used_in_batch or pair.second_id in used_in_batch:
+            continue
+        used_in_batch.add(pair.first_id)
+        used_in_batch.add(pair.second_id)
+        strategy = "boundary_single_facet" if pair.single_facet_focus else "boundary_multi_facet"
+        selected.append((pair.first_id, pair.second_id, strategy, len(pair.differing_facets)))
+
+    remaining = [sid for sid in unseen_pool if sid not in used_in_batch]
+    idx = 0
+    while len(selected) < count and idx + 1 < len(remaining):
+        selected.append((remaining[idx], remaining[idx + 1], "random_unseen", 0))
+        idx += 2
 
     trials: list[dict[str, object]] = []
-    for idx in range(0, min(len(pool) - 1, count * 2), 2):
+    base_idx = len(session["transfer_trials"])  # type: ignore[arg-type]
+    for offset, (first_id, second_id, strategy, diff_count) in enumerate(selected, 1):
         trials.append(
             {
-                "trial_id": f"T-{len(session['transfer_trials']) + len(trials) + 1:02d}",  # type: ignore[arg-type]
-                "first_id": pool[idx],
-                "second_id": pool[idx + 1],
+                "trial_id": f"T-{base_idx + offset:02d}",
+                "first_id": first_id,
+                "second_id": second_id,
                 "hidden_scores": True,
+                "sampling_strategy": strategy,
+                "differing_facet_count": diff_count,
                 "judgments": {},
             }
         )
@@ -711,6 +811,7 @@ def create_grp_session(
     required_constraints: Sequence[str] = (),
     members: Sequence[Mapping[str, str]] | None = None,
     condition: str = "blind_reveal_diagnostic_rules",
+    study_locked: bool = False,
 ) -> dict[str, object]:
     if condition not in GRP_CONDITIONS:
         raise ValueError(f"Unsupported group condition: {condition}")
@@ -742,9 +843,14 @@ def create_grp_session(
         "created_at": now,
         "updated_at": now,
         "condition": condition,
+        "study_locked": bool(study_locked),
         "project_brief": project_brief.strip(),
         "required_constraints": [c.strip() for c in required_constraints if c.strip()],
         "members": member_list,
+        "facilitator_token": secrets.token_urlsafe(12),
+        "member_tokens": {
+            m["member_id"]: secrets.token_urlsafe(12) for m in member_list
+        },
         "submissions": {},
         "revealed": False,
         "diagnosis_items": [],
@@ -811,6 +917,9 @@ def compute_peer_prediction_metrics(session: Mapping[str, object]) -> dict[str, 
             conf = max(0.0, min(1.0, float(pred.get("confidence", 0.5))))
             hit = 1.0 if (predicted & actual) else 0.0
             brier = (conf - hit) ** 2
+            jaccard = _jaccard(predicted, actual)
+            exact_match = 1.0 if (predicted == actual and bool(actual)) else 0.0
+            jaccard_brier = (conf - jaccard) ** 2
             rows.append(
                 {
                     "predictor_id": predictor_id,
@@ -820,34 +929,94 @@ def compute_peer_prediction_metrics(session: Mapping[str, object]) -> dict[str, 
                     "confidence": conf,
                     "hit": hit,
                     "brier_score": brier,
+                    "jaccard": round(jaccard, 4),
+                    "exact_match": exact_match,
+                    "jaccard_brier": round(jaccard_brier, 4),
                 }
             )
     if not rows:
-        return {"total_predictions": 0, "hit_rate": None, "mean_brier": None, "per_prediction": []}
+        return {
+            "total_predictions": 0,
+            "hit_rate": None,
+            "mean_brier": None,
+            "mean_jaccard": None,
+            "exact_match_rate": None,
+            "mean_jaccard_brier": None,
+            "per_prediction": [],
+        }
     return {
         "total_predictions": len(rows),
         "hit_rate": sum(float(r["hit"]) for r in rows) / len(rows),
         "mean_brier": sum(float(r["brier_score"]) for r in rows) / len(rows),
+        "mean_jaccard": sum(float(r["jaccard"]) for r in rows) / len(rows),
+        "exact_match_rate": sum(float(r["exact_match"]) for r in rows) / len(rows),
+        "mean_jaccard_brier": sum(float(r["jaccard_brier"]) for r in rows) / len(rows),
         "per_prediction": rows,
     }
 
 
+def _cosine_sim(left: Sequence[float], right: Sequence[float]) -> float:
+    if len(left) != len(right) or not left:
+        return 0.0
+    dot = 0.0
+    l_sq = 0.0
+    r_sq = 0.0
+    for a, b in zip(left, right):
+        fa = float(a)
+        fb = float(b)
+        dot += fa * fb
+        l_sq += fa * fa
+        r_sq += fb * fb
+    if l_sq <= 0.0 or r_sq <= 0.0:
+        return 0.0
+    return dot / (math.sqrt(l_sq) * math.sqrt(r_sq))
+
+
 def diagnose_group_alignment(
-    session: Mapping[str, object], cards: Mapping[str, EvidenceCard]
+    session: Mapping[str, object],
+    cards: Mapping[str, EvidenceCard],
+    *,
+    text_encoder: Callable[[Sequence[str]], Sequence[Sequence[float]]] | None = None,
 ) -> list[dict[str, object]]:
     """Detect false agreement, false disagreement, and reason divergence between pairs."""
     submissions: Mapping[str, Mapping[str, object]] = session.get("submissions", {})  # type: ignore[assignment]
     member_ids = [m["member_id"] for m in session["members"] if m["member_id"] in submissions]  # type: ignore[attr-defined]
     items: list[dict[str, object]] = []
 
+    encoded_texts: dict[str, Sequence[float]] = {}
+    if text_encoder is not None and len(member_ids) >= 2:
+        unique_texts: list[str] = []
+        seen_txt: set[str] = set()
+        for mid in member_ids:
+            sub = submissions[mid]
+            brief = str(sub.get("brief_text", "")).strip()
+            if brief and brief not in seen_txt:
+                seen_txt.add(brief)
+                unique_texts.append(brief)
+            for reason_val in (sub.get("reasons", {}) or {}).values():  # type: ignore[union-attr]
+                clean_r = str(reason_val).strip()
+                if clean_r and clean_r not in seen_txt:
+                    seen_txt.add(clean_r)
+                    unique_texts.append(clean_r)
+        if unique_texts:
+            vectors = text_encoder(unique_texts)
+            if len(vectors) == len(unique_texts):
+                encoded_texts = dict(zip(unique_texts, vectors))
+
     for idx in range(len(member_ids)):
         for jdx in range(idx + 1, len(member_ids)):
             m1, m2 = member_ids[idx], member_ids[jdx]
             s1, s2 = submissions[m1], submissions[m2]
+            brief1 = str(s1.get("brief_text", "")).strip()
+            brief2 = str(s2.get("brief_text", "")).strip()
             lex_sim = _jaccard(
-                _token_and_bigram_set(str(s1.get("brief_text", ""))),
-                _token_and_bigram_set(str(s2.get("brief_text", ""))),
+                _token_and_bigram_set(brief1),
+                _token_and_bigram_set(brief2),
             )
+            sem_sim: float | None = None
+            if brief1 in encoded_texts and brief2 in encoded_texts:
+                sem_sim = _cosine_sim(encoded_texts[brief1], encoded_texts[brief2])
+
             p1 = set(s1.get("project_fit_picks", ()))  # type: ignore[arg-type]
             p2 = set(s2.get("project_fit_picks", ()))  # type: ignore[arg-type]
             pick_jaccard = _jaccard(p1, p2)
@@ -862,28 +1031,54 @@ def diagnose_group_alignment(
             ]
             reason_sim = sum(reason_sims) / len(reason_sims) if reason_sims else 1.0
 
-            if (p1 or p2) and lex_sim >= 0.30 and pick_jaccard < 0.34:
+            sem_reason_sims = [
+                _cosine_sim(encoded_texts[reasons1[sid].strip()], encoded_texts[reasons2[sid].strip()])
+                for sid in shared_picks
+                if sid in reasons1
+                and sid in reasons2
+                and reasons1[sid].strip() in encoded_texts
+                and reasons2[sid].strip() in encoded_texts
+            ]
+            sem_reason_sim: float | None = (
+                sum(sem_reason_sims) / len(sem_reason_sims) if sem_reason_sims else None
+            )
+
+            words_same = (lex_sim >= 0.30) or (sem_sim is not None and sem_sim >= 0.72)
+            picks_same = pick_jaccard >= 0.34
+            reasons_different = bool(
+                shared_picks
+                and reason_sims
+                and reason_sim < 0.25
+                and (sem_reason_sim is None or sem_reason_sim < 0.68)
+            )
+            sim_desc = (
+                f"어휘 {lex_sim:.2f}, 의미 {sem_sim:.2f}"
+                if sem_sim is not None
+                else f"어휘 유사도 {lex_sim:.2f}"
+            )
+
+            if (p1 or p2) and words_same and not picks_same:
                 kind = "same_words_different_picks"
                 summary = (
-                    f"{m1}와 {m2}의 언어 표현은 유사하나(어휘 유사도 {lex_sim:.2f}), "
+                    f"{m1}와 {m2}의 언어 표현은 유사하나({sim_desc}), "
                     f"선택한 적합 시편이 갈립니다(일치도 {pick_jaccard:.2f})."
                 )
-            elif shared_picks and reason_sims and reason_sim < 0.25:
+            elif reasons_different:
                 kind = "same_picks_different_reasons"
                 summary = (
                     f"{m1}와 {m2}가 공통 시편({', '.join(shared_picks)})을 골랐으나 "
                     f"선택 이유가 다릅니다(이유 유사도 {reason_sim:.2f})."
                 )
-            elif (p1 or p2) and lex_sim < 0.30 and pick_jaccard >= 0.34:
+            elif (p1 or p2) and not words_same and picks_same:
                 kind = "different_words_same_picks"
                 summary = (
-                    f"{m1}와 {m2}의 표현은 다르지만(어휘 유사도 {lex_sim:.2f}), "
+                    f"{m1}와 {m2}의 표현은 다르지만({sim_desc}), "
                     f"같은 시편을 지목했습니다(일치도 {pick_jaccard:.2f})."
                 )
             else:
                 kind = "aligned"
                 summary = (
-                    f"{m1}와 {m2}의 브리프 표현(유사도 {lex_sim:.2f})과 "
+                    f"{m1}와 {m2}의 브리프 표현({sim_desc})과 "
                     f"선택 시편(일치도 {pick_jaccard:.2f})이 대체로 일치합니다."
                 )
 
@@ -895,9 +1090,16 @@ def diagnose_group_alignment(
                     "member_a": m1,
                     "member_b": m2,
                     "divergence_type": kind,
+                    "similarity_method": (
+                        "semantic_embedding" if (sem_sim is not None or sem_reason_sim is not None) else "lexical_jaccard"
+                    ),
                     "lexical_similarity": round(lex_sim, 4),
+                    "semantic_similarity": round(sem_sim, 4) if sem_sim is not None else None,
                     "pick_jaccard": round(pick_jaccard, 4),
                     "reason_similarity": round(reason_sim, 4),
+                    "semantic_reason_similarity": (
+                        round(sem_reason_sim, 4) if sem_reason_sim is not None else None
+                    ),
                     "shared_picks": shared_picks,
                     "only_a_picks": sorted(p1 - p2),
                     "only_b_picks": sorted(p2 - p1),
@@ -911,12 +1113,17 @@ def diagnose_group_alignment(
 
 
 def reveal_grp_session(
-    session: dict[str, object], cards: Mapping[str, EvidenceCard]
+    session: dict[str, object],
+    cards: Mapping[str, EvidenceCard],
+    *,
+    text_encoder: Callable[[Sequence[str]], Sequence[Sequence[float]]] | None = None,
 ) -> dict[str, object]:
     if len(session["submissions"]) < 2:  # type: ignore[arg-type]
         raise ValueError("Simultaneous reveal requires at least two member submissions.")
     session["revealed"] = True
-    session["diagnosis_items"] = diagnose_group_alignment(session, cards)
+    session["diagnosis_items"] = diagnose_group_alignment(
+        session, cards, text_encoder=text_encoder
+    )
     session["peer_prediction_metrics"] = compute_peer_prediction_metrics(session)
     session["updated_at"] = _utc_now()
     return session
@@ -1002,10 +1209,15 @@ def upsert_grp_rule(
     return entry
 
 
+_GENERIC_SCOPES = frozenset({"", "공통 적용", "적용 부위/맥락 지정 필요", "전체", "공통"})
+_GENERIC_SCOPES_NORM = frozenset(_norm(s) for s in _GENERIC_SCOPES)
+_CATALOG_CATEGORIES = ("가전", "뷰티", "생활")
+
+
 def evaluate_rules(
     cards: Mapping[str, EvidenceCard], rules: Sequence[Mapping[str, object]]
 ) -> dict[str, object]:
-    """Rank specimens against team-approved rules and intentionally surface rule-breakers."""
+    """Rank specimens against team-approved rules with scope weighting and rule-breaker surfacing."""
     approved = [r for r in rules if r.get("status") == "team_approved"]
     if not approved:
         return {
@@ -1019,11 +1231,14 @@ def evaluate_rules(
 
     for sid in sorted(cards):
         card = cards[sid]
+        card_meta_norm = _norm(card.metadata_text())
         haystack = _norm(f"{card.affective_text} {card.metadata_text()}")
         matched_rules: list[str] = []
         violated_rules: list[str] = []
         matched_kws: list[str] = []
         violated_kws: list[str] = []
+        scope_matched_rules: list[str] = []
+        scope_unverified_rules: list[str] = []
         net_score = 0.0
 
         for rule in approved:
@@ -1033,19 +1248,41 @@ def evaluate_rules(
             pos = set(rule.get("positive_ids", ()))  # type: ignore[arg-type]
             ce = set(rule.get("counterexample_ids", ()))  # type: ignore[arg-type]
 
+            rule_scope = str(rule.get("scope", "")).strip()
+            scoped_categories = [cat for cat in _CATALOG_CATEGORIES if cat in rule_scope]
+            if (
+                scoped_categories
+                and card.category not in scoped_categories
+                and sid not in pos
+                and sid not in ce
+            ):
+                continue
+
             inc_hits = [kw for kw in inc if _norm(kw) in haystack]
             exc_hits = [kw for kw in exc if _norm(kw) in haystack]
             is_pos = sid in pos
             is_ce = sid in ce
 
-            if inc_hits or is_pos:
+            pos_hit = bool(inc_hits or is_pos)
+            neg_hit = bool(exc_hits or is_ce)
+
+            if pos_hit:
                 matched_rules.append(rid)
                 matched_kws.extend(inc_hits)
                 net_score += len(inc_hits) + (1.5 if is_pos else 0.0)
-            if exc_hits or is_ce:
+            if neg_hit:
                 violated_rules.append(rid)
                 violated_kws.extend(exc_hits)
                 net_score -= 1.5 * len(exc_hits) + (2.0 if is_ce else 0.0)
+
+            if (pos_hit or neg_hit) and _norm(rule_scope) not in _GENERIC_SCOPES_NORM:
+                scope_tokens = [tok for tok in _words(rule_scope) if len(tok) >= 2]
+                if scope_tokens and any(tok in card_meta_norm for tok in scope_tokens):
+                    scope_matched_rules.append(rid)
+                    if pos_hit:
+                        net_score += 0.5
+                else:
+                    scope_unverified_rules.append(rid)
 
         if matched_rules or violated_rules:
             ranked.append(
@@ -1056,6 +1293,8 @@ def evaluate_rules(
                     "violated_rules": violated_rules,
                     "matched_keywords": list(dict.fromkeys(matched_kws)),
                     "violated_keywords": list(dict.fromkeys(violated_kws)),
+                    "scope_matched_rules": list(dict.fromkeys(scope_matched_rules)),
+                    "scope_unverified_rules": list(dict.fromkeys(scope_unverified_rules)),
                     "card": card.to_public_dict(),
                 }
             )
@@ -1067,6 +1306,8 @@ def evaluate_rules(
                     "violated_rules": violated_rules,
                     "matched_keywords": list(dict.fromkeys(matched_kws)),
                     "violated_keywords": list(dict.fromkeys(violated_kws)),
+                    "scope_matched_rules": list(dict.fromkeys(scope_matched_rules)),
+                    "scope_unverified_rules": list(dict.fromkeys(scope_unverified_rules)),
                     "reason": (
                         f"규칙({', '.join(matched_rules)})의 긍정 조건과 일치하지만 "
                         f"예외/제외 조건({', '.join(violated_rules)})에 걸리는 경계 반례입니다."
@@ -1084,6 +1325,42 @@ def evaluate_rules(
     }
 
 
+def _audit_grp_trial_constraints(
+    card: EvidenceCard, session: Mapping[str, object]
+) -> dict[str, object]:
+    """Compare specimen metadata against required constraints and team-approved rules."""
+    avoid_terms: list[str] = []
+    for raw_c in session.get("required_constraints", ()):  # type: ignore[attr-defined]
+        text = str(raw_c).strip()
+        if not text:
+            continue
+        rewritten = re.sub(r"\s*(?:인상|느낌)?\s*(?:회피|금지|불가)\s*$", " 피하고", text)
+        for clause in (text, rewritten):
+            for term in parse_negated_clauses(clause).avoid_terms:
+                if term not in avoid_terms:
+                    avoid_terms.append(term)
+    check = evaluate_constraints(card, avoid_terms=avoid_terms)
+    rule_eval = evaluate_rules({card.specimen_id: card}, session.get("rules", ()))  # type: ignore[arg-type]
+    matched_rules: list[str] = []
+    violated_rules: list[str] = []
+    for item in rule_eval["rule_ranked_candidates"]:
+        matched_rules.extend(item.get("matched_rules", ()))
+        violated_rules.extend(item.get("violated_rules", ()))
+    if check.status == "violated" or violated_rules:
+        auto_status = "violated"
+    elif check.unknown:
+        auto_status = "unknown"
+    else:
+        auto_status = "ok"
+    return {
+        "status": auto_status,
+        "violated_terms": list(check.violated),
+        "violated_rules": list(dict.fromkeys(violated_rules)),
+        "matched_rules": list(dict.fromkeys(matched_rules)),
+        "unknown_fields": list(check.unknown),
+    }
+
+
 def create_grp_transfer_trials(
     session: dict[str, object],
     cards: Mapping[str, EvidenceCard],
@@ -1098,18 +1375,51 @@ def create_grp_transfer_trials(
     for rule in session["rules"]:  # type: ignore[attr-defined]
         seen.update(rule.get("positive_ids", ()))
         seen.update(rule.get("counterexample_ids", ()))
+    for existing in session.get("transfer_trials", ()):  # type: ignore[attr-defined]
+        seen.add(str(existing["specimen_id"]))
 
-    pool = sorted(sid for sid in cards if sid not in seen) or sorted(cards)
-    rng = Random(f"{session['session_id']}-{seed}")
-    rng.shuffle(pool)
+    unseen_pool = _dedup_cluster_ids(sorted(sid for sid in cards if sid not in seen), cards)
+    if not unseen_pool:
+        unseen_pool = _dedup_cluster_ids(sorted(cards), cards)
+
+    unseen_cards = {sid: cards[sid] for sid in unseen_pool}
+    rule_eval = evaluate_rules(unseen_cards, session.get("rules", ()))  # type: ignore[arg-type]
+    selected: list[tuple[str, str]] = []
+    picked_ids: set[str] = set()
+
+    for breaker in rule_eval["rule_breakers"]:
+        if len(selected) >= count:
+            break
+        sid = str(breaker["specimen_id"])
+        if sid in unseen_cards and sid not in picked_ids:
+            picked_ids.add(sid)
+            selected.append((sid, "rule_breaker"))
+
+    for cand in rule_eval["rule_ranked_candidates"]:
+        if len(selected) >= count:
+            break
+        sid = str(cand["specimen_id"])
+        if sid in unseen_cards and sid not in picked_ids:
+            picked_ids.add(sid)
+            selected.append((sid, "rule_matched"))
+
+    remaining = [sid for sid in unseen_pool if sid not in picked_ids]
+    rng = Random(f"{session['session_id']}-{seed}-{len(session.get('transfer_trials', ()))}")
+    rng.shuffle(remaining)
+    for sid in remaining:
+        if len(selected) >= count:
+            break
+        selected.append((sid, "random_unseen"))
 
     trials: list[dict[str, object]] = []
-    for sid in pool[:count]:
+    base_idx = len(session["transfer_trials"])  # type: ignore[arg-type]
+    for offset, (sid, strategy) in enumerate(selected, 1):
         trials.append(
             {
-                "trial_id": f"GT-{len(session['transfer_trials']) + len(trials) + 1:02d}",  # type: ignore[arg-type]
+                "trial_id": f"GT-{base_idx + offset:02d}",
                 "specimen_id": sid,
                 "hidden_scores_and_peer_views": True,
+                "sampling_strategy": strategy,
                 "judgments": {},
             }
         )
@@ -1147,17 +1457,30 @@ def record_grp_transfer_judgment(
     raise KeyError(f"Group transfer trial not found: {trial_id}")
 
 
-def evaluate_transfer_agreement(session: Mapping[str, object]) -> dict[str, object]:
+def evaluate_transfer_agreement(
+    session: Mapping[str, object],
+    *,
+    cards: Mapping[str, EvidenceCard] | None = None,
+) -> dict[str, object]:
     trials: list[dict[str, object]] = session.get("transfer_trials", [])  # type: ignore[assignment]
     pair_agreements: list[float] = []
     constraint_flags: list[float] = []
     per_specimen: list[dict[str, object]] = []
+    auto_violations = 0
 
     for trial in trials:
         judgments: Mapping[str, Mapping[str, object]] = trial.get("judgments", {})  # type: ignore[assignment]
         members = sorted(judgments)
         for member_id in members:
             constraint_flags.append(1.0 if judgments[member_id].get("constraints_met") else 0.0)
+        sid = str(trial["specimen_id"])
+        audit = (
+            _audit_grp_trial_constraints(cards[sid], session)
+            if (cards is not None and sid in cards)
+            else None
+        )
+        if audit and audit["status"] == "violated":
+            auto_violations += 1
         if len(members) < 2:
             continue
         pair_hits: list[float] = []
@@ -1167,15 +1490,16 @@ def evaluate_transfer_agreement(session: Mapping[str, object]) -> dict[str, obje
                 pair_hits.append(1.0 if same else 0.0)
         pair_agreements.extend(pair_hits)
         counts = Counter(str(judgments[m]["decision"]) for m in members)
-        per_specimen.append(
-            {
-                "trial_id": trial["trial_id"],
-                "specimen_id": trial["specimen_id"],
-                "judgments_count": len(members),
-                "decisions": dict(counts),
-                "pairwise_agreement": sum(pair_hits) / len(pair_hits),
-            }
-        )
+        entry: dict[str, object] = {
+            "trial_id": trial["trial_id"],
+            "specimen_id": sid,
+            "judgments_count": len(members),
+            "decisions": dict(counts),
+            "pairwise_agreement": sum(pair_hits) / len(pair_hits),
+        }
+        if audit is not None:
+            entry["auto_constraint_audit"] = audit
+        per_specimen.append(entry)
 
     return {
         "specimens_total": len(trials),
@@ -1186,6 +1510,7 @@ def evaluate_transfer_agreement(session: Mapping[str, object]) -> dict[str, obje
         "constraint_satisfaction_rate": (
             sum(constraint_flags) / len(constraint_flags) if constraint_flags else None
         ),
+        "auto_violation_count": auto_violations if cards is not None else None,
         "per_specimen": per_specimen,
     }
 
@@ -1224,8 +1549,11 @@ def serialize_grp_for_viewer(
     cards: Mapping[str, EvidenceCard],
     *,
     viewer_id: str | None = None,
+    auth_role: str = "facilitator",
 ) -> dict[str, object]:
     """Serialize group session while enforcing blind privacy before simultaneous reveals."""
+    if auth_role not in ("facilitator", "member"):
+        raise ValueError(f"Unsupported auth_role: {auth_role}")
     revealed = bool(session.get("revealed"))
     transfer_revealed = bool(session.get("transfer_revealed"))
     submissions: Mapping[str, Mapping[str, object]] = session.get("submissions", {})  # type: ignore[assignment]
@@ -1248,8 +1576,14 @@ def serialize_grp_for_viewer(
 
     raw_trials: list[dict[str, object]] = list(session.get("transfer_trials", ()))  # type: ignore[arg-type]
     if transfer_revealed:
-        visible_trials = raw_trials
-        transfer_metrics = evaluate_transfer_agreement(session)
+        visible_trials = []
+        for trial in raw_trials:
+            sid = str(trial["specimen_id"])
+            item = dict(trial)
+            if sid in cards:
+                item["auto_constraint_audit"] = _audit_grp_trial_constraints(cards[sid], session)
+            visible_trials.append(item)
+        transfer_metrics = evaluate_transfer_agreement(session, cards=cards)
     else:
         visible_trials = []
         for trial in raw_trials:
@@ -1267,15 +1601,18 @@ def serialize_grp_for_viewer(
             "paired_specimens": 0,
             "pairwise_agreement_rate": None,
             "constraint_satisfaction_rate": None,
+            "auto_violation_count": None,
             "per_specimen": [],
         }
 
-    return {
+    payload: dict[str, object] = {
         "session_id": session["session_id"],
         "track": "grp",
         "created_at": session["created_at"],
         "updated_at": session["updated_at"],
         "condition": session["condition"],
+        "study_locked": bool(session.get("study_locked", False)),
+        "auth_role": auth_role,
         "project_brief": session["project_brief"],
         "required_constraints": list(session.get("required_constraints", [])),  # type: ignore[arg-type]
         "members": list(session["members"]),  # type: ignore[arg-type]
@@ -1292,6 +1629,12 @@ def serialize_grp_for_viewer(
         "transfer_trials": visible_trials,
         "transfer_metrics": transfer_metrics,
     }
+    if auth_role == "facilitator":
+        if "member_tokens" in session:
+            payload["member_tokens"] = dict(session["member_tokens"])  # type: ignore[arg-type]
+        if "facilitator_token" in session:
+            payload["facilitator_token"] = str(session["facilitator_token"])
+    return payload
 
 
 def export_decision_record_dict(
@@ -1319,7 +1662,7 @@ def export_decision_record_dict(
             for b in rule_eval["rule_breakers"]
         ],
         "physical_check_queue": list(session.get("physical_check_queue", [])),  # type: ignore[arg-type]
-        "transfer_metrics": evaluate_transfer_agreement(session),
+        "transfer_metrics": evaluate_transfer_agreement(session, cards=cards),
         "exported_at": _utc_now(),
     }
 
@@ -1340,7 +1683,9 @@ def export_decision_record_markdown(
     peer = data["peer_prediction_metrics"]
     lines.append(
         f"- 상호 예측 건수: {peer.get('total_predictions', 0)}, 적중률: {peer.get('hit_rate')}, "
-        f"평균 Brier 점수: {peer.get('mean_brier')}"
+        f"평균 Brier 점수: {peer.get('mean_brier')}, "
+        f"평균 Jaccard: {peer.get('mean_jaccard')}, "
+        f"Jaccard Brier: {peer.get('mean_jaccard_brier')}"
     )
     for diag in data["diagnosis_items"]:
         lines.append(

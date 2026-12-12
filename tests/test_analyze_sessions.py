@@ -195,6 +195,8 @@ class AnalyzeSessionsTests(unittest.TestCase):
             self.assertEqual(ov_grp["transfer_revealed_count"], 1)
             self.assertEqual(ov_grp["total_peer_predictions"], 2)
             self.assertEqual(ov_grp["mean_peer_hit_rate"], 1.0)
+            self.assertEqual(ov_grp["mean_peer_jaccard"], 1.0)
+            self.assertIn("mean_peer_jaccard_brier", ov_grp)
             self.assertEqual(ov_grp["max_rule_version_depth"], 2)
             self.assertEqual(ov_grp["transfer"]["mean_pairwise_agreement_rate"], 1.0)
             self.assertEqual(ov_grp["reveal_latency_ms"]["p50"], 4.2)

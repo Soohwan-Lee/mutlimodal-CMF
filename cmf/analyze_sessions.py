@@ -206,6 +206,9 @@ def _aggregate_grp_bucket(records: Sequence[tuple[dict[str, Any], list[dict[str,
             "total_peer_predictions": 0,
             "mean_peer_hit_rate": None,
             "mean_peer_brier": None,
+            "mean_peer_jaccard": None,
+            "mean_peer_exact_match_rate": None,
+            "mean_peer_jaccard_brier": None,
             "divergence_types": {
                 "same_words_different_picks": 0,
                 "different_words_same_picks": 0,
@@ -229,6 +232,9 @@ def _aggregate_grp_bucket(records: Sequence[tuple[dict[str, Any], list[dict[str,
     total_peer_preds = 0
     hit_rates: list[float] = []
     briers: list[float] = []
+    jaccards: list[float] = []
+    exact_matches: list[float] = []
+    jaccard_briers: list[float] = []
     div_counts: Counter[str] = Counter()
     rule_counts: list[float] = []
     approved_rule_counts: list[float] = []
@@ -250,6 +256,12 @@ def _aggregate_grp_bucket(records: Sequence[tuple[dict[str, Any], list[dict[str,
             hit_rates.append(float(peer["hit_rate"]))
         if isinstance(peer.get("mean_brier"), (int, float)):
             briers.append(float(peer["mean_brier"]))
+        if isinstance(peer.get("mean_jaccard"), (int, float)):
+            jaccards.append(float(peer["mean_jaccard"]))
+        if isinstance(peer.get("exact_match_rate"), (int, float)):
+            exact_matches.append(float(peer["exact_match_rate"]))
+        if isinstance(peer.get("mean_jaccard_brier"), (int, float)):
+            jaccard_briers.append(float(peer["mean_jaccard_brier"]))
 
         for diag in state.get("diagnosis_items", ()):
             div_counts[str(diag.get("divergence_type", "aligned"))] += 1
@@ -284,6 +296,9 @@ def _aggregate_grp_bucket(records: Sequence[tuple[dict[str, Any], list[dict[str,
         "total_peer_predictions": total_peer_preds,
         "mean_peer_hit_rate": _mean_or_none(hit_rates),
         "mean_peer_brier": _mean_or_none(briers),
+        "mean_peer_jaccard": _mean_or_none(jaccards),
+        "mean_peer_exact_match_rate": _mean_or_none(exact_matches),
+        "mean_peer_jaccard_brier": _mean_or_none(jaccard_briers),
         "divergence_types": {
             "same_words_different_picks": div_counts["same_words_different_picks"],
             "different_words_same_picks": div_counts["different_words_same_picks"],

@@ -268,6 +268,132 @@ class SessionTests(unittest.TestCase):
         self.assertIn("뷰티:1", md)
         self.assertIn("R-01 v2", md)
 
+    def test_stage2_pair_facet_boundary_transfer_scope_and_semantic_diagnosis(self):
+        # 1. apply_pair_facet + boundary-prioritized transfer + cluster dedup
+        rich_cards = {
+            **self.cards,
+            "생활:2": _card("생활:2", "은은한 유광 직물 질감", 외관느낌="유광", 소재유형="직물"),
+            "생활:3": _card("생활:3", "은은한 무광 가죽 질감", 외관느낌="무광", 소재유형="가죽"),
+        }
+        sess = create_ind_session(raw_brief="은은한 표면", study_locked=True)
+        self.assertTrue(sess["study_locked"])
+        apply_ind_action(
+            sess,
+            action="apply_pair_facet",
+            facet="외관느낌",
+            keep_value="무광",
+            avoid_value="유광",
+        )
+        self.assertEqual(sess["keep_facets"], {"외관느낌": "무광"})
+        self.assertEqual(sess["avoid_facets"], {"외관느낌": "유광"})
+        self.assertTrue(undo_ind_session(sess))
+        self.assertEqual(sess["keep_facets"], {})
+        self.assertEqual(sess["avoid_facets"], {})
+
+        trials = create_ind_transfer_trials(sess, rich_cards, count=2)
+        self.assertTrue(trials)
+        self.assertEqual(trials[0]["sampling_strategy"], "boundary_single_facet")
+
+        # 2. Option A scope-aware rule evaluation: explicit category exclusion vs part scope
+        scoped_cards = {
+            **self.cards,
+            "가전:3": _card(
+                "가전:3",
+                "차분한 무광 금속 표면",
+                외관느낌="무광",
+                소재유형="금속",
+                제품파트별="손잡이",
+            ),
+        }
+        part_rule = {
+            "rule_id": "R-PART",
+            "status": "team_approved",
+            "scope": "손잡이",
+            "include_keywords": ["무광", "금속"],
+            "exclude_keywords": ["차가운"],
+            "positive_ids": [],
+            "counterexample_ids": [],
+        }
+        part_eval = evaluate_rules(scoped_cards, [part_rule])
+        scores = {c["specimen_id"]: c for c in part_eval["rule_ranked_candidates"]}
+        self.assertGreater(scores["가전:3"]["rule_score"], scores["가전:1"]["rule_score"])
+        self.assertEqual(scores["가전:3"]["scope_matched_rules"], ["R-PART"])
+        self.assertEqual(scores["가전:1"]["scope_unverified_rules"], ["R-PART"])
+        self.assertTrue(any(b["specimen_id"] == "뷰티:1" for b in part_eval["rule_breakers"]))
+
+        cat_rule = {
+            "rule_id": "R-CAT",
+            "status": "team_approved",
+            "scope": "가전 전용",
+            "include_keywords": ["무광"],
+            "exclude_keywords": ["차가운"],
+            "positive_ids": [],
+            "counterexample_ids": [],
+        }
+        cat_eval = evaluate_rules(scoped_cards, [cat_rule])
+        self.assertFalse(any(b["specimen_id"] == "뷰티:1" for b in cat_eval["rule_breakers"]))
+
+        # 3. Mock semantic encoder catches Korean synonym false agreement (lexical < 0.30, cosine >= 0.72)
+        grp = create_grp_session(
+            project_brief="손잡이",
+            required_constraints=["차가운 인상 회피"],
+            members=[
+                {"member_id": "M1", "display_name": "A", "role": "CMF"},
+                {"member_id": "M2", "display_name": "B", "role": "ID"},
+            ],
+        )
+        self.assertIn("member_tokens", grp)
+        submit_grp_member(
+            grp,
+            member_id="M1",
+            brief_text="차분한 무광",
+            project_fit_picks=["가전:1"],
+            peer_predictions={"M2": {"predicted_picks": ["가전:1", "가전:2"], "confidence": 0.5}},
+        )
+        submit_grp_member(
+            grp,
+            member_id="M2",
+            brief_text="정적인 매트",
+            project_fit_picks=["가전:2"],
+        )
+
+        def mock_encoder(texts):
+            # Map both synonyms to identical normalized direction
+            return [[1.0, 0.0] if t in ("차분한 무광", "정적인 매트") else [0.0, 1.0] for t in texts]
+
+        reveal_grp_session(grp, scoped_cards, text_encoder=mock_encoder)
+        diag = grp["diagnosis_items"][0]
+        self.assertEqual(diag["similarity_method"], "semantic_embedding")
+        self.assertEqual(diag["divergence_type"], "same_words_different_picks")
+        self.assertEqual(grp["peer_prediction_metrics"]["mean_jaccard"], 0.5)
+        self.assertAlmostEqual(grp["peer_prediction_metrics"]["mean_jaccard_brier"], 0.0)
+
+        # Verify member serialization strips tokens while facilitator retains them
+        fac_view = serialize_grp_for_viewer(grp, scoped_cards, auth_role="facilitator")
+        mem_view = serialize_grp_for_viewer(grp, scoped_cards, viewer_id="M1", auth_role="member")
+        self.assertIn("member_tokens", fac_view)
+        self.assertNotIn("member_tokens", mem_view)
+        self.assertNotIn("facilitator_token", mem_view)
+
+        # Boundary group transfer + auto constraint audit
+        upsert_grp_rule(
+            grp,
+            scope="손잡이",
+            statement="무광 금속 우선, 차가운 제외",
+            include_keywords=["무광", "금속"],
+            exclude_keywords=["차가운"],
+            status="team_approved",
+        )
+        gt = create_grp_transfer_trials(grp, scoped_cards, count=2)
+        self.assertEqual(gt[0]["specimen_id"], "뷰티:1")
+        self.assertEqual(gt[0]["sampling_strategy"], "rule_breaker")
+        record_grp_transfer_judgment(grp, trial_id=str(gt[0]["trial_id"]), member_id="M1", decision="reject", constraints_met=False)
+        record_grp_transfer_judgment(grp, trial_id=str(gt[0]["trial_id"]), member_id="M2", decision="reject", constraints_met=False)
+        reveal_grp_transfer(grp)
+        audited = serialize_grp_for_viewer(grp, scoped_cards, auth_role="member", viewer_id="M1")
+        self.assertEqual(audited["transfer_trials"][0]["auto_constraint_audit"]["status"], "violated")
+        self.assertEqual(audited["transfer_metrics"]["auto_violation_count"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
