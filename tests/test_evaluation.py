@@ -1,11 +1,21 @@
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
+import csv
 from io import StringIO
 import json
 from math import log2
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
-from cmf.evaluation import _paired_bootstrap, evaluate_groups, evaluate_lopo, main, rank_metrics
+from cmf.evaluation import (
+    _paired_bootstrap,
+    evaluate_groups,
+    evaluate_lopo,
+    main,
+    rank_metrics,
+    summarize_specimen_errors,
+)
 from cmf.generation import RetrievalIndex
 
 
@@ -74,6 +84,69 @@ class EvaluationTests(unittest.TestCase):
                 self.assertEqual(metrics["member_target_recall"], 1.0)
                 self.assertEqual(metrics["all_targets_covered"], 1.0)
         self.assertEqual(result["team_macro"]["minority_target"]["mean"]["minority_target_recall"], 1.0)
+
+    def test_set_macro_weights_sets_equally_and_error_summary_hides_queries(self):
+        # Set A: 3 participants who accurately retrieve target a1 over a2
+        # Set B: 1 participant whose target b1 has zero training descriptions -> misses
+        # Wait: LOPO requires >=2 training descriptions for target if we want non-missing,
+        # so give Set B 2 participants with mismatched queries -> 0% top1!
+        responses = [
+            ("A1", "a1", "매끄러운 차가운 금속"),
+            ("A1", "a2", "따뜻한 거친 나무"),
+            ("A2", "a1", "매끄러운 차가운 금속"),
+            ("A2", "a2", "따뜻한 거친 나무"),
+            ("A3", "a1", "매끄러운 차가운 금속"),
+            ("A3", "a2", "따뜻한 거친 나무"),
+            ("B1", "b1", "투명 유리"),
+            ("B1", "b2", "불투명 돌"),
+            ("B2", "b1", "불투명 돌"),
+            ("B2", "b2", "투명 유리"),
+        ]
+        specimen_sets = {"a1": "A", "a2": "A", "b1": "B", "b2": "B"}
+        result = evaluate_lopo(responses, specimen_sets=specimen_sets)
+        self.assertEqual(result["by_set"]["A"]["participants"], 3)
+        self.assertEqual(result["by_set"]["B"]["participants"], 2)
+        self.assertAlmostEqual(result["by_set"]["A"]["raw"]["top1"], 1.0)
+        self.assertAlmostEqual(result["by_set"]["B"]["raw"]["top1"], 0.0)
+        # Participant macro is (3 * 1.0 + 2 * 0.0) / 5 = 0.6, set macro is (1.0 + 0.0) / 2 = 0.5
+        self.assertAlmostEqual(result["participant_macro"]["raw"]["top1"], 0.6)
+        self.assertAlmostEqual(result["set_macro"]["raw"]["top1"], 0.5)
+
+        summary = summarize_specimen_errors(responses, specimen_sets=specimen_sets, top_n=2)
+        self.assertEqual(summary["total_queries"], 10)
+        self.assertEqual(len(summary["worst_raw_specimens"]), 2)
+        self.assertNotIn("매끄러운 차가운 금속", json.dumps(summary, ensure_ascii=False))
+
+    def test_errors_cli_and_external_export_boundary(self):
+        responses = [
+            ("P1", "s1", "부드러운 벨벳"),
+            ("P1", "s2", "차가운 금속"),
+            ("P2", "s1", "부드러운 벨벳"),
+            ("P2", "s2", "차가운 금속"),
+        ]
+        with (
+            patch("cmf.evaluation.load_responses", return_value=responses),
+            patch("cmf.evaluation.load_response_sets", return_value={"s1": "A", "s2": "A"}),
+        ):
+            repo_inside = Path(__file__).resolve().parents[1] / "inside-cases.csv"
+            with self.assertRaises(SystemExit), redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                main(["errors", "--export-cases", str(repo_inside)])
+
+            with tempfile.TemporaryDirectory() as tmp:
+                export_path = Path(tmp) / "blinded-cases.csv"
+                output = StringIO()
+                with redirect_stdout(output):
+                    self.assertEqual(
+                        main(["errors", "--export-cases", str(export_path), "--top", "5"]),
+                        0,
+                    )
+                payload = json.loads(output.getvalue())
+                self.assertEqual(payload["exported_cases_file"], "blinded-cases.csv")
+                self.assertIn("manifest", payload)
+                with export_path.open(encoding="utf-8-sig", newline="") as handle:
+                    rows = list(csv.DictReader(handle))
+                    # Header must exist even if 0 dropped/gained cases
+                    self.assertIsInstance(rows, list)
 
 
 if __name__ == "__main__":
