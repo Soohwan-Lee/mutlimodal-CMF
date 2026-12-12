@@ -1,1894 +1,3036 @@
+/*
+ * Multimodal CMF Studio — local client.
+ * Vanilla ES2020, no external dependencies. All DOM text goes through
+ * textContent (via h()); every handler is bound with addEventListener /
+ * event delegation (CSP: script-src 'self', no inline handlers).
+ */
 (() => {
   "use strict";
 
-  const state = {
-    meta: null,
-    ind: {
-      sessionId: null,
-      session: null,
-      search: null,
-      diagnosticPairs: [],
-      referencedCards: {},
-      transferMetrics: null,
-      tray: "candidates",
-      staleOrder: false,
-      localDraft: {
-        keep_terms: [],
-        avoid_terms: [],
-        unsure_notes: [],
-        keep_facets: {},
-        avoid_facets: {},
-      },
-      freeCompareSelection: [],
-      focusPoint: null,
-      refPhotoUrl: null,
-    },
-    grp: {
-      sessionId: null,
-      view: null,
-      activeViewer: null,
-      draftPersonal: [],
-      draftProject: [],
-      draftReasons: {},
-      pickerItems: [],
-    },
-  };
+  // =========================================================================
+  // 1. Core utilities
+  // =========================================================================
 
-  function el(tag, attrs = {}, children = []) {
-    const node = document.createElement(tag);
-    for (const [key, val] of Object.entries(attrs)) {
-      if (val === null || val === undefined || val === false) continue;
-      if (key === "className") {
-        node.className = val;
-      } else if (key === "dataset") {
-        for (const [dk, dv] of Object.entries(val)) node.dataset[dk] = String(dv);
-      } else if (key.startsWith("on") && typeof val === "function") {
-        node.addEventListener(key.slice(2).toLowerCase(), val);
-      } else if (key === "value") {
-        node.value = val;
-      } else if (key === "checked") {
-        node.checked = Boolean(val);
-      } else if (key === "disabled") {
-        node.disabled = Boolean(val);
-      } else if (key === "hidden") {
-        node.hidden = Boolean(val);
-      } else {
-        node.setAttribute(key, String(val));
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const enc = encodeURIComponent;
+  const LS_IND = "cmf_ind_sid";
+  const LS_GRP = "cmf_grp_sid";
+  const LS_TRACK = "cmf_track";
+
+  /** Build an element. Children (strings/nodes/arrays) are appended as text-safe nodes. */
+  function h(spec, attrs, ...kids) {
+    const [tag, ...classes] = spec.split(".");
+    const node = document.createElement(tag || "div");
+    if (classes.length) node.className = classes.join(" ");
+    if (attrs !== undefined && (attrs === null || typeof attrs !== "object" || attrs instanceof Node || Array.isArray(attrs))) {
+      kids.unshift(attrs);
+      attrs = null;
+    }
+    if (attrs) {
+      for (const [key, val] of Object.entries(attrs)) {
+        if (val === null || val === undefined || val === false) continue;
+        if (key === "class") node.className = [node.className, val].filter(Boolean).join(" ");
+        else if (key === "data") {
+          for (const [dk, dv] of Object.entries(val)) if (dv !== null && dv !== undefined) node.dataset[dk] = String(dv);
+        } else if (key === "text") node.textContent = String(val);
+        else if (key === "value") node.value = String(val);
+        else if (["checked", "disabled", "hidden", "selected", "required", "open"].includes(key)) node[key] = Boolean(val);
+        else if (key === "style") for (const [sk, sv] of Object.entries(val)) node.style.setProperty(sk, sv);
+        else node.setAttribute(key, val === true ? "" : String(val));
       }
     }
-    for (const child of Array.isArray(children) ? children : [children]) {
-      if (child === null || child === undefined) continue;
-      node.appendChild(typeof child === "string" ? document.createTextNode(child) : child);
-    }
+    appendKids(node, kids);
     return node;
   }
 
-  function showToast(message) {
-    const box = document.getElementById("toast");
-    box.textContent = message;
-    box.hidden = false;
-    clearTimeout(showToast._timer);
-    showToast._timer = setTimeout(() => {
-      box.hidden = true;
-    }, 3200);
+  function appendKids(node, kids) {
+    for (const kid of kids.flat(Infinity)) {
+      if (kid === null || kid === undefined || kid === false || kid === "") continue;
+      node.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+    }
   }
 
+  function setKids(node, ...kids) {
+    if (!node) return;
+    node.replaceChildren();
+    appendKids(node, kids);
+  }
+
+  const splitList = (text) =>
+    String(text || "")
+      .split(/[,\n]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+  const unique = (arr) => Array.from(new Set(arr));
+
+  const fmtPct = (v) => (v === null || v === undefined ? null : `${(Number(v) * 100).toFixed(1)}%`);
+  const fmtNum = (v, d = 3) => (v === null || v === undefined ? null : Number(v).toFixed(d));
+
+  function debounce(fn, ms) {
+    let timer = null;
+    return (...args) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => fn(...args), ms);
+    };
+  }
+
+  // ---- Icons (static path data only; parsed once, then cloned) -----------
+  const ICON_PATHS = {
+    search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Z|m20 20-4.6-4.6",
+    plus: "M12 5v14|M5 12h14",
+    close: "M6 6l12 12|M18 6 6 18",
+    check: "m5 12.5 4.5 4.5L19 7.5",
+    pin: "M12 21s-6.5-5.6-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21Z|M12 7.8a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z",
+    reject: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z|m9 9 6 6|m15 9-6 6",
+    scan: "M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8|M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8|M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16|M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16|M9 12h6",
+    doc: "M7 3h7l5 5v13H7Z|M14 3v5h5|M10 13h6|M10 17h4",
+    lock: "M6 11h12v10H6Z|M8.5 11V7.5a3.5 3.5 0 0 1 7 0V11",
+    spark: "M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6L4.5 11l5.6-1.9Z",
+    crosshair: "M12 2.5v6|M12 15.5v6|M2.5 12h6|M15.5 12h6|M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z",
+    eyeoff: "M3 3l18 18|M10.6 6.1A9.6 9.6 0 0 1 12 6c5 0 8.5 4.5 9.5 6-.5.8-1.6 2.2-3.1 3.5|M6.6 7.6C4.6 9 3.2 10.9 2.5 12c1 1.5 4.5 6 9.5 6 1.6 0 3-.4 4.3-1.1|M9.9 10a3 3 0 0 0 4.1 4.1",
+    image: "M4 5h16v14H4Z|m4 16 5-5 4 4 2.5-2.5L20 16|M15.5 8.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z",
+    alert: "M12 4 2.8 19.5h18.4Z|M12 10v4.5|M12 17.2v.1",
+    layers: "m12 3 9 5-9 5-9-5Z|m3 13 9 5 9-5",
+    refresh: "M20 11a8 8 0 1 0-2.3 5.7|M20 5v6h-6",
+    left: "m15 6-6 6 6 6",
+    right: "m9 6 6 6-6 6",
+    download: "M12 4v11|m7 10 5 5 5-5|M5 20h14",
+    eye: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z|M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z",
+  };
+  const iconCache = new Map();
+  function icon(name) {
+    if (!iconCache.has(name)) {
+      const tpl = document.createElement("template");
+      const paths = (ICON_PATHS[name] || "")
+        .split("|")
+        .map((d) => `<path d="${d}"/>`)
+        .join("");
+      tpl.innerHTML = `<svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
+      iconCache.set(name, tpl.content.firstElementChild);
+    }
+    return iconCache.get(name).cloneNode(true);
+  }
+
+  // ---- Network -------------------------------------------------------------
   async function api(url, options = {}) {
     const opts = { ...options };
-    if (opts.body && typeof opts.body !== "string") {
+    if (opts.body !== undefined && typeof opts.body !== "string") {
       opts.headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
       opts.body = JSON.stringify(opts.body);
     }
     const resp = await fetch(url, opts);
-    const contentType = resp.headers.get("Content-Type") || "";
-    const payload = contentType.includes("application/json") ? await resp.json() : await resp.text();
-    if (!resp.ok) {
-      const msg = (payload && payload.error) || `HTTP ${resp.status}`;
-      throw new Error(msg);
-    }
+    const ctype = resp.headers.get("Content-Type") || "";
+    const payload = ctype.includes("application/json") ? await resp.json() : await resp.text();
+    if (!resp.ok) throw new Error((payload && payload.error) || `HTTP ${resp.status}`);
     return payload;
   }
 
-  function formatProvenanceBadge(card) {
-    if (card.input_join_status === "verified_code_match") {
-      return el("span", { className: "pill sage" }, "INPUT 코드검증됨");
-    }
-    if (card.input_join_status === "code_conflict") {
-      return el("span", { className: "pill terracotta" }, "INPUT 코드상충·격리");
-    }
-    return el("span", { className: "pill amber" }, "INPUT 미연결");
+  function triggerDownload(href, filename) {
+    const a = h("a", { href, download: filename || "" });
+    document.body.append(a);
+    a.click();
+    a.remove();
   }
 
-  function formatConstraintBadge(check) {
+  async function downloadJson(url, filename) {
+    const data = await api(url);
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const href = URL.createObjectURL(blob);
+    triggerDownload(href, filename);
+    setTimeout(() => URL.revokeObjectURL(href), 4000);
+  }
+
+  // ---- Toasts --------------------------------------------------------------
+  function toast(message, tone = "info") {
+    const region = $("#toasts");
+    const node = h(
+      `div.toast${tone === "error" ? ".toast--error" : tone === "ok" ? ".toast--ok" : ""}`,
+      tone === "error" ? icon("alert") : tone === "ok" ? icon("check") : icon("spark"),
+      h("span", message)
+    );
+    region.append(node);
+    while (region.children.length > 4) region.firstElementChild.remove();
+    setTimeout(() => {
+      node.classList.add("is-leaving");
+      setTimeout(() => node.remove(), 220);
+    }, tone === "error" ? 5200 : 3400);
+  }
+
+  // =========================================================================
+  // 2. Domain vocabulary
+  // =========================================================================
+
+  const IND_COND = { diagnostic_pair: "진단 대비쌍", free_compare: "자유 비교", list: "기본 목록" };
+  const GRP_COND = {
+    blind_reveal_diagnostic_rules: "비공개→동시 공개 + 진단·규칙",
+    blind_reveal: "비공개→동시 공개",
+    shared_board: "공유 보드 (대조군)",
+  };
+  const MODE_LABEL = {
+    raw: "원문 감성어 BM25",
+    rrf_metadata: "원문 + 검증속성 RRF",
+    expanded: "자동 확장 (대조 실험)",
+    rrf_all: "전체 RRF (외부 랭커 포함)",
+  };
+  const modeLabel = (m) => MODE_LABEL[m] || `외부 랭커 · ${m}`;
+  const CHOICES = [
+    ["A", "A 선택", "btn--slate"],
+    ["B", "B 선택", "btn--slate"],
+    ["both", "둘 다", "btn--sage"],
+    ["neither", "둘 다 아님", "btn--clay"],
+    ["physical_check", "실물 확인", "btn--ochre"],
+  ];
+  const CHOICE_LABEL = { A: "A", B: "B", both: "둘 다", neither: "둘 다 아님", physical_check: "실물 확인" };
+  const HYP_STATUS = {
+    ai_proposed: ["AI 제안 · 검토 대기", "ochre"],
+    user_approved: ["승인", "sage"],
+    user_edited: ["수정 저장", "slate"],
+    user_rejected: ["거절", "clay"],
+  };
+  const ROLE_LABEL = { self: "본인", partner: "브리프 읽은 타인", self_retest: "본인 재검사" };
+  const DECISIONS = [
+    ["accept", "채택", "btn--sage"],
+    ["reject", "제외", "btn--clay"],
+    ["physical_check", "실물 확인", "btn--ochre"],
+  ];
+  const DECISION_LABEL = { accept: "채택", reject: "제외", physical_check: "실물 확인" };
+  const DIVERGENCE = {
+    same_words_different_picks: { label: "가짜 합의", sub: "같은 말 · 다른 선택", tone: "clay" },
+    different_words_same_picks: { label: "가짜 이견", sub: "다른 말 · 같은 선택", tone: "ochre" },
+    same_picks_different_reasons: { label: "숨은 이유 분기", sub: "같은 선택 · 다른 이유", tone: "ochre" },
+    aligned: { label: "정렬됨", sub: "말과 선택이 대체로 일치", tone: "sage" },
+  };
+  const APPROVAL = {
+    ai_proposed: ["AI 제안", "ochre"],
+    user_approved: ["동의", "sage"],
+    user_edited: ["수정 메모", "slate"],
+    user_rejected: ["해석 거절", "clay"],
+  };
+  const RULE_STATUS = {
+    ai_draft: ["AI 초안", "ochre"],
+    team_approved: ["팀 승인", "sage"],
+    superseded: ["이전 버전", ""],
+  };
+  // Thresholds mirrored from cmf/sessions.py diagnose_group_alignment (display only).
+  const LEX_SAME = 0.3;
+  const PICK_SAME = 0.34;
+
+  // =========================================================================
+  // 3. Shared specimen components
+  // =========================================================================
+
+  const cardCache = new Map();
+
+  function rememberCards(cards) {
+    if (!cards) return;
+    const list = Array.isArray(cards) ? cards : Object.values(cards);
+    for (const card of list) {
+      if (!card || !card.specimen_id) continue;
+      cardCache.set(card.specimen_id, { ...(cardCache.get(card.specimen_id) || {}), ...card });
+    }
+  }
+
+  async function getFullCard(sid) {
+    const cached = cardCache.get(sid);
+    if (cached && "source_file" in cached) return cached;
+    const full = await api(`/api/specimens/${enc(sid)}`);
+    rememberCards([full]);
+    return cardCache.get(sid);
+  }
+
+  function badge(text, tone = "", plain = false) {
+    return h(`span.badge${tone ? `.badge--${tone}` : ""}${plain ? ".badge--plain" : ""}`, text);
+  }
+
+  function joinBadge(card) {
+    if (!card) return null;
+    if (card.input_join_status === "verified_code_match") return badge("INPUT 코드 검증", "sage");
+    if (card.input_join_status === "code_conflict") return badge("코드 상충 · 격리", "clay");
+    return badge("미검증 격리", "ochre");
+  }
+
+  function constraintBadge(check) {
     if (!check) return null;
     if (check.status === "violated") {
-      return el("span", { className: "pill terracotta" }, "조건 충돌");
+      const b = badge("조건 충돌", "clay");
+      b.title = (check.violated || []).join(" · ");
+      return b;
     }
     if (check.status === "partial_unknown") {
-      return el("span", { className: "pill amber" }, "조건 일부 결측");
+      const b = badge("조건 일부 결측", "ochre");
+      b.title = (check.unknown || []).join(" · ");
+      return b;
     }
-    if (check.matched && check.matched.length > 0) {
-      return el("span", { className: "pill sage" }, "조건 일치");
+    if (check.matched && check.matched.length) {
+      const b = badge("조건 일치", "sage");
+      b.title = check.matched.join(" · ");
+      return b;
     }
     return null;
   }
 
-  function renderCardMedia(card, rankLabel = "", interactiveSide = null) {
-    const wrap = el("div", {
-      className: `card-media ${interactiveSide ? "pair-pinnable" : ""}`,
-      title: interactiveSide ? "사진에서 주목한 위치를 클릭해 표시할 수 있습니다" : "",
-    });
-    if (card.has_image && card.image_url) {
-      wrap.appendChild(el("img", { src: card.image_url, alt: `${card.specimen_id} 시편 사진`, loading: "lazy" }));
-    } else {
-      wrap.appendChild(el("div", { className: "no-photo" }, "검증된 사진 없음"));
-    }
-    if (rankLabel) {
-      wrap.appendChild(el("span", { className: "card-rank-tag" }, rankLabel));
-    }
-    if (interactiveSide) {
-      const fp = state.ind.focusPoint;
-      if (fp && fp.side === interactiveSide) {
-        wrap.appendChild(
-          el("span", {
-            className: "focus-pin-dot",
-            style: `left:${(fp.x * 100).toFixed(1)}%;top:${(fp.y * 100).toFixed(1)}%;`,
-          })
-        );
-      }
-      wrap.addEventListener("click", (ev) => {
-        const rect = wrap.getBoundingClientRect();
-        const x = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
-        const y = Math.max(0, Math.min(1, (ev.clientY - rect.top) / Math.max(1, rect.height)));
-        state.ind.focusPoint = { side: interactiveSide, x, y };
-        const existing = wrap.querySelector(".focus-pin-dot");
-        if (existing) existing.remove();
-        wrap.appendChild(
-          el("span", {
-            className: "focus-pin-dot",
-            style: `left:${(x * 100).toFixed(1)}%;top:${(y * 100).toFixed(1)}%;`,
-          })
-        );
-        const focusInput = document.getElementById("ind-pair-focus");
-        if (focusInput && !focusInput.value.trim()) {
-          focusInput.value = `${interactiveSide} 사진 위치 (${Math.round(x * 100)}%, ${Math.round(y * 100)}%)`;
-        }
-      });
-    }
-    return wrap;
-  }
-
-  function openEvidenceModal(card) {
-    const modal = document.getElementById("evidence-modal");
-    document.getElementById("evidence-modal-title").textContent = `${card.specimen_id} · ${card.name}`;
-    const dl = el("dl", { className: "detail-dl" }, [
-      el("dt", {}, "카탈로그 출처"),
-      el("dd", {}, `${card.source_file} (행 ${card.source_row})`),
-      el("dt", {}, "샘플 코드명"),
-      el("dd", {}, card.code || "(없음)"),
-      el("dt", {}, "감성 원문"),
-      el("dd", {}, card.affective_text),
-      el("dt", {}, "INPUT 조인 상태"),
-      el("dd", {}, card.input_join_status),
-      el("dt", {}, "사진 검증"),
-      el("dd", {}, card.has_image ? `${card.workbook_name} · SHA256 ${String(card.image_sha256 || "").slice(0, 16)}…` : "없음"),
-      el("dt", {}, "관측된 구조/카탈로그 속성"),
-      el("dd", {}, Object.entries(card.observed_facets || {}).map(([k, v]) => `${k}=${v}`).join(" | ") || "없음"),
-      el("dt", {}, "결측 항목"),
-      el("dd", {}, (card.missing_fields || []).join(", ") || "없음"),
-      el("dt", {}, "관찰된 모달리티"),
-      el("dd", {}, (card.observation_modes || []).join(", ")),
-      el("dt", {}, "미검증 모달리티 (실물 확인 필요)"),
-      el("dd", {}, (card.unverified_modalities || []).join(", ")),
-    ]);
-    document.getElementById("evidence-modal-body").replaceChildren(
-      card.has_image && card.image_url ? renderCardMedia(card, card.specimen_id) : null,
-      dl
+  function facetPills(facets, limit = 5, highlight = []) {
+    const entries = Object.entries(facets || {});
+    if (!entries.length) return null;
+    const hi = new Set(highlight);
+    const shown = entries.slice(0, limit);
+    return h(
+      "div.spec__facets",
+      shown.map(([k, v]) => h(`span.facet${hi.has(k) ? ".facet--hit" : ""}`, { title: `${k}: ${v}` }, h("b", k), v)),
+      entries.length > limit ? h("span.facet", `+${entries.length - limit}`) : null
     );
-    modal.showModal();
   }
 
-  // ---------------------------------------------------------------------------
-  // Track Tabs & Meta
-  // ---------------------------------------------------------------------------
-  document.querySelectorAll(".tab-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      const track = btn.dataset.track;
-      document.getElementById("track-ind").hidden = track !== "ind";
-      document.getElementById("track-grp").hidden = track !== "grp";
-    });
-  });
+  function pinMarker(point, label) {
+    return h(
+      "span.pin",
+      { "aria-hidden": "true", style: { left: `${(point.x * 100).toFixed(1)}%`, top: `${(point.y * 100).toFixed(1)}%` } },
+      icon("crosshair"),
+      label ? h("span.pin__label", label) : null
+    );
+  }
+
+  /** 4:3 photography frame. Options: tag, tagRight, pinSide, focus, small. */
+  function frame(card, opts = {}) {
+    const node = h(`div.frame${opts.small ? ".frame--sm" : ""}`);
+    if (card && card.has_image && card.image_url) {
+      node.append(h("img", { src: card.image_url, alt: `${card.specimen_id} 시편 사진`, loading: "lazy", decoding: "async", draggable: "false" }));
+    } else {
+      node.append(h("div.frame__empty", icon("image"), h("span", "검증된 사진 없음")));
+    }
+    if (opts.tag) node.append(h("span.frame__tag", opts.tag));
+    if (opts.tagRight) node.append(h("span.frame__tag.frame__tag--right", opts.tagRight));
+    if (opts.pinSide) {
+      node.classList.add("frame--pinnable");
+      node.dataset.pinSide = opts.pinSide;
+      node.setAttribute("role", "button");
+      node.setAttribute("tabindex", "0");
+      node.setAttribute("aria-label", `${opts.pinSide} 사진에서 주목한 지점 표시`);
+    }
+    if (opts.focus) {
+      node.classList.add("has-pin");
+      node.append(pinMarker(opts.focus, `${Math.round(opts.focus.x * 100)}, ${Math.round(opts.focus.y * 100)}`));
+    }
+    return node;
+  }
+
+  function thumbButton(sid, ctx, extra = {}) {
+    const card = cardCache.get(sid);
+    return h(
+      "button.thumb",
+      { type: "button", data: { action: "inspect", sid, ctx, ...extra }, title: `${sid} 근거 상세` },
+      frame(card || { specimen_id: sid }, { small: true }),
+      h("span.thumb__id", sid)
+    );
+  }
+
+  function kpi(label, value, sub) {
+    return h(
+      "div.kpi",
+      h(`div.kpi__val${value === null || value === undefined ? ".kpi__val--pending" : ""}`, value === null || value === undefined ? "대기 중" : value),
+      h("div.kpi__label", label),
+      sub ? h("div.kpi__label", sub) : null
+    );
+  }
+
+  function emptyState(text, inline = false) {
+    return h(`div.empty${inline ? ".empty--inline" : ""}`, text);
+  }
+
+  function callout(tone, ...content) {
+    return h(`div.callout${tone ? `.callout--${tone}` : ""}`, ...content);
+  }
+
+  // =========================================================================
+  // 4. Meta, telemetry, session lists, track switch
+  // =========================================================================
+
+  let META = null;
+  const FACET_ORDER = ["외관느낌", "소재유형", "표면처리", "색상유형", "카테고리"];
+
+  function applyMeta(meta) {
+    META = meta;
+    const modes = meta.retrieval_modes || [];
+    const item = (val, label, title) =>
+      h("div.telemetry__item", title ? { title } : null, h("span.telemetry__val", val), h("span.telemetry__label", label));
+    setKids(
+      $("#telemetry"),
+      item(String(meta.catalog_specimens), "시편"),
+      item(String(meta.verified_photos), "검증 사진"),
+      item(String(meta.verified_input_joins), "INPUT 검증"),
+      item(String(modes.length), "검색 모드", modes.map(modeLabel).join(" · ")),
+      item(String(meta.dataset_hash || "").slice(0, 8), "hash", `dataset ${meta.dataset_hash} · engine ${meta.engine_version}`)
+    );
+
+    const modeSel = $("#ind-mode");
+    const current = modeSel.value || "raw";
+    setKids(modeSel, modes.map((m) => h("option", { value: m }, modeLabel(m))));
+    modeSel.value = modes.includes(current) ? current : modes[0] || "raw";
+
+    const keys = Object.keys(meta.facet_options || {});
+    const ordered = unique([...FACET_ORDER.filter((k) => keys.includes(k)), ...keys]);
+    const facetSel = $("#ind-facet-key");
+    setKids(facetSel, (ordered.length ? ordered : FACET_ORDER).map((k) => h("option", { value: k }, k)));
+    updateFacetDatalist();
+  }
 
   function updateFacetDatalist() {
-    const key = document.getElementById("ind-facet-key").value;
-    const dl = document.getElementById("facet-val-list");
-    const opts = (state.meta && state.meta.facet_options && state.meta.facet_options[key]) || [];
-    dl.replaceChildren(...opts.map((val) => el("option", { value: val })));
+    const key = $("#ind-facet-key").value;
+    const opts = (META && META.facet_options && META.facet_options[key]) || [];
+    setKids($("#facet-val-list"), opts.map((v) => h("option", { value: v })));
   }
 
-  async function refreshSessionSelects() {
+  async function refreshSessionLists() {
     try {
       const [indList, grpList] = await Promise.all([api("/api/ind/sessions"), api("/api/grp/sessions")]);
-      const indSel = document.getElementById("ind-session-select");
-      indSel.replaceChildren(
-        el("option", { value: "" }, "-- 새 세션 시작 --"),
-        ...(indList.sessions || []).map((s) =>
-          el("option", { value: s.session_id }, `${s.session_id} · ${s.preview}`)
+      const indSel = $("#ind-session-select");
+      setKids(
+        indSel,
+        h("option", { value: "" }, "새 세션 (저장 전)"),
+        (indList.sessions || []).map((s) =>
+          h("option", { value: s.session_id }, `${s.session_id.slice(0, 6)} · ${IND_COND[s.condition] || s.condition} · ${s.preview}`)
         )
       );
-      if (state.ind.sessionId) indSel.value = state.ind.sessionId;
-
-      const grpSel = document.getElementById("grp-session-select");
-      grpSel.replaceChildren(
-        el("option", { value: "" }, "-- 새 팀 세션 --"),
-        ...(grpList.sessions || []).map((s) =>
-          el("option", { value: s.session_id }, `${s.session_id} · ${s.preview}`)
-        )
+      indSel.value = A.sessionId || "";
+      const grpSel = $("#grp-session-select");
+      setKids(
+        grpSel,
+        h("option", { value: "" }, "이전 팀 세션 이어하기…"),
+        (grpList.sessions || []).map((s) => h("option", { value: s.session_id }, `${s.session_id.slice(0, 6)} · ${s.preview}`))
       );
-      if (state.grp.sessionId) grpSel.value = state.grp.sessionId;
+      grpSel.value = B.sessionId || "";
     } catch (_) {
-      // Non-fatal
+      /* non-fatal */
     }
   }
 
-  async function loadMeta() {
-    try {
-      const meta = await api("/api/meta");
-      state.meta = meta;
-      const box = document.getElementById("meta-badges");
-      box.replaceChildren(
-        el("span", { className: "badge" }, `시편 ${meta.catalog_specimens}`),
-        el("span", { className: "badge" }, `검증 사진 ${meta.verified_photos}`),
-        el("span", { className: "badge" }, `INPUT 검증 ${meta.verified_input_joins}`),
-        el("span", { className: "badge" }, `hash ${meta.dataset_hash}`)
-      );
-      updateFacetDatalist();
-      await loadGrpPicker("");
-      await refreshSessionSelects();
-
-      const savedInd = localStorage.getItem("cmf_ind_sid");
-      if (savedInd) {
-        try {
-          const view = await api(`/api/ind/sessions/${encodeURIComponent(savedInd)}`);
-          document.getElementById("ind-raw-brief").value = view.session.raw_brief || "";
-          document.getElementById("ind-condition").value = view.session.condition || "diagnostic_pair";
-          document.getElementById("ind-mode").value = view.session.retrieval_mode || "raw";
-          document.getElementById("ind-rerank").checked = Boolean(view.session.use_feedback_rerank);
-          applyIndView(view);
-        } catch (_) {
-          localStorage.removeItem("cmf_ind_sid");
-        }
-      }
-
-      const savedGrp = localStorage.getItem("cmf_grp_sid");
-      if (savedGrp) {
-        try {
-          const gview = await api(`/api/grp/sessions/${encodeURIComponent(savedGrp)}`);
-          state.grp.sessionId = gview.session_id;
-          state.grp.view = gview;
-          state.grp.activeViewer = (gview.members[0] && gview.members[0].member_id) || null;
-          renderGrpView();
-        } catch (_) {
-          localStorage.removeItem("cmf_grp_sid");
-        }
-      }
-    } catch (err) {
-      showToast(`메타 정보 로드 실패: ${err.message}`);
-    }
+  function setTrack(track) {
+    const t = track === "grp" ? "grp" : "ind";
+    $$(".track-switch__opt").forEach((btn) => btn.setAttribute("aria-selected", String(btn.dataset.track === t)));
+    $("#track-ind").hidden = t !== "ind";
+    $("#track-grp").hidden = t !== "grp";
+    localStorage.setItem(LS_TRACK, t);
   }
 
-  // ---------------------------------------------------------------------------
-  // Track A: Individual Intent Studio
-  // ---------------------------------------------------------------------------
-  function getIndConfig() {
-    if (state.ind.session) {
-      return {
-        keep_terms: state.ind.session.keep_terms || [],
-        avoid_terms: state.ind.session.avoid_terms || [],
-        unsure_notes: state.ind.session.unsure_notes || [],
-        keep_facets: state.ind.session.keep_facets || {},
-        avoid_facets: state.ind.session.avoid_facets || {},
-      };
-    }
-    return state.ind.localDraft;
+  // =========================================================================
+  // 5. Track A — Individual Intent Studio
+  // =========================================================================
+
+  const emptyDraft = () => ({ keep_terms: [], avoid_terms: [], unsure_notes: [], keep_facets: {}, avoid_facets: {} });
+
+  const A = {
+    sessionId: null,
+    session: null,
+    search: null,
+    pairs: [],
+    metrics: null,
+    tray: "all",
+    stale: false,
+    draft: emptyDraft(),
+    freeSel: [],
+    focus: null,
+    pairCursor: 0,
+    pairDraft: { key: "", reason: "", note: "" },
+    revealedJid: null,
+    cardReasons: {},
+    transferRole: {},
+    transferReason: {},
+    refPhotoUrl: null,
+  };
+
+  const indCondition = () => ($('input[name="ind-condition"]:checked') || {}).value || "diagnostic_pair";
+
+  function indCfg() {
+    const s = A.session;
+    if (!s) return A.draft;
+    s.keep_terms = s.keep_terms || [];
+    s.avoid_terms = s.avoid_terms || [];
+    s.unsure_notes = s.unsure_notes || [];
+    s.keep_facets = s.keep_facets || {};
+    s.avoid_facets = s.avoid_facets || {};
+    return s;
+  }
+
+  function snapshotCfg() {
+    const c = indCfg();
+    return {
+      keep_terms: [...c.keep_terms],
+      avoid_terms: [...c.avoid_terms],
+      unsure_notes: [...c.unsure_notes],
+      keep_facets: { ...c.keep_facets },
+      avoid_facets: { ...c.avoid_facets },
+    };
+  }
+
+  function syncIndControls(session) {
+    $("#ind-raw-brief").value = session ? session.raw_brief || "" : "";
+    const cond = (session && session.condition) || "diagnostic_pair";
+    $$('input[name="ind-condition"]').forEach((r) => (r.checked = r.value === cond));
+    const modeSel = $("#ind-mode");
+    const mode = (session && session.retrieval_mode) || "raw";
+    if (!$$("option", modeSel).some((o) => o.value === mode)) modeSel.append(h("option", { value: mode }, modeLabel(mode)));
+    modeSel.value = mode;
+    $("#ind-rerank").checked = session ? Boolean(session.use_feedback_rerank) : true;
+    const refl = (session && session.reflection) || {};
+    $$('input[name="ind-reflection"]').forEach((r) => (r.checked = r.value === refl.type));
+    $("#ind-reflection-note").value = refl.note || "";
+  }
+
+  function resetIndState() {
+    Object.assign(A, {
+      sessionId: null,
+      session: null,
+      search: null,
+      pairs: [],
+      metrics: null,
+      stale: false,
+      draft: emptyDraft(),
+      freeSel: [],
+      focus: null,
+      pairCursor: 0,
+      pairDraft: { key: "", reason: "", note: "" },
+      revealedJid: null,
+      cardReasons: {},
+      transferRole: {},
+      transferReason: {},
+    });
   }
 
   function applyIndView(view, { keepSearch = false } = {}) {
-    state.ind.sessionId = view.session.session_id;
-    state.ind.session = view.session;
-    localStorage.setItem("cmf_ind_sid", view.session.session_id);
-    state.ind.diagnosticPairs = view.diagnostic_pairs || [];
-    state.ind.referencedCards = view.referenced_cards || {};
-    state.ind.transferMetrics = view.transfer_metrics || null;
-    if (!keepSearch && view.search !== undefined && view.search !== null) {
-      state.ind.search = view.search;
-      state.ind.staleOrder = false;
+    A.sessionId = view.session.session_id;
+    A.session = view.session;
+    localStorage.setItem(LS_IND, A.sessionId);
+    A.pairs = view.diagnostic_pairs || [];
+    rememberCards(view.referenced_cards);
+    A.metrics = view.transfer_metrics || null;
+    if (!keepSearch && view.search) {
+      A.search = view.search;
+      A.stale = false;
+      for (const key of ["candidates", "representatives", "near_counterexamples", "physical_check_recommended"]) {
+        rememberCards((view.search[key] || []).map((c) => c.card));
+      }
     }
-    const refl = view.session.reflection || {};
-    document.getElementById("ind-reflection-type").value = refl.type || "";
-    document.getElementById("ind-reflection-note").value = refl.note || "";
-    refreshSessionSelects();
-    renderIndAll();
+    if (A.pairCursor >= A.pairs.length) A.pairCursor = 0;
+    renderInd();
   }
 
-  async function ensureIndSession() {
-    if (state.ind.sessionId) return state.ind.sessionId;
-    const rawBrief = document.getElementById("ind-raw-brief").value.trim();
-    const condition = document.getElementById("ind-condition").value;
-    const retrievalMode = document.getElementById("ind-mode").value;
-    const rerank = document.getElementById("ind-rerank").checked;
+  async function ensureIndSession({ syncDraft = true } = {}) {
+    if (A.sessionId) return A.sessionId;
+    const draft = snapshotCfg();
     const view = await api("/api/ind/sessions", {
       method: "POST",
       body: {
-        condition,
-        retrieval_mode: retrievalMode,
-        raw_brief: rawBrief,
-        use_feedback_rerank: rerank,
+        condition: indCondition(),
+        retrieval_mode: $("#ind-mode").value,
+        raw_brief: $("#ind-raw-brief").value.trim(),
+        use_feedback_rerank: $("#ind-rerank").checked,
       },
     });
-    state.ind.sessionId = view.session.session_id;
-    state.ind.session = view.session;
-    // Sync any pre-added local draft tags
-    if (
-      state.ind.localDraft.keep_terms.length ||
-      state.ind.localDraft.avoid_terms.length ||
-      state.ind.localDraft.unsure_notes.length ||
-      Object.keys(state.ind.localDraft.keep_facets).length ||
-      Object.keys(state.ind.localDraft.avoid_facets).length
-    ) {
-      const updated = await api(`/api/ind/sessions/${state.ind.sessionId}/search`, {
+    const hasDraft =
+      draft.keep_terms.length || draft.avoid_terms.length || draft.unsure_notes.length ||
+      Object.keys(draft.keep_facets).length || Object.keys(draft.avoid_facets).length;
+    if (syncDraft && hasDraft) {
+      const synced = await api(`/api/ind/sessions/${enc(view.session.session_id)}/search`, {
         method: "POST",
         body: {
-          raw_brief: rawBrief,
-          ...state.ind.localDraft,
-          condition,
-          retrieval_mode: retrievalMode,
-          use_feedback_rerank: rerank,
+          raw_brief: $("#ind-raw-brief").value.trim(),
+          ...draft,
+          condition: indCondition(),
+          retrieval_mode: $("#ind-mode").value,
+          use_feedback_rerank: $("#ind-rerank").checked,
         },
       });
-      applyIndView(updated);
+      applyIndView(synced);
     } else {
       applyIndView(view);
     }
-    return state.ind.sessionId;
+    A.draft = emptyDraft();
+    refreshSessionLists();
+    return A.sessionId;
   }
 
   async function runIndSearch() {
+    const raw = $("#ind-raw-brief").value.trim();
+    const cfg = snapshotCfg();
+    if (!raw && !cfg.keep_terms.length) {
+      toast("원문 브리프나 유지 키워드를 입력하세요.", "error");
+      $("#ind-raw-brief").focus();
+      return;
+    }
+    const btn = $("#ind-search-btn");
+    btn.disabled = true;
+    setKids($("#ind-search-label"), "검색 중…");
     try {
-      const rawBrief = document.getElementById("ind-raw-brief").value.trim();
-      const cfg = getIndConfig();
-      if (!rawBrief && cfg.keep_terms.length === 0) {
-        showToast("원문 브리프나 유지 키워드를 입력하세요.");
-        return;
-      }
-      const sid = await ensureIndSession();
-      const view = await api(`/api/ind/sessions/${sid}/search`, {
+      const sid = await ensureIndSession({ syncDraft: false });
+      const view = await api(`/api/ind/sessions/${enc(sid)}/search`, {
         method: "POST",
         body: {
-          raw_brief: rawBrief,
+          raw_brief: raw,
           keep_terms: cfg.keep_terms,
           avoid_terms: cfg.avoid_terms,
           unsure_notes: cfg.unsure_notes,
           keep_facets: cfg.keep_facets,
           avoid_facets: cfg.avoid_facets,
-          condition: document.getElementById("ind-condition").value,
-          retrieval_mode: document.getElementById("ind-mode").value,
-          use_feedback_rerank: document.getElementById("ind-rerank").checked,
+          condition: indCondition(),
+          retrieval_mode: $("#ind-mode").value,
+          use_feedback_rerank: $("#ind-rerank").checked,
           top: 12,
         },
       });
+      A.freeSel = [];
+      A.pairCursor = 0;
       applyIndView(view);
     } catch (err) {
-      showToast(`검색 오류: ${err.message}`);
+      toast(`검색 오류: ${err.message}`, "error");
+    } finally {
+      btn.disabled = false;
+      updateSearchLabel();
     }
   }
 
-  async function runIndAction(action, payload = {}) {
+  async function indAction(action, payload = {}) {
     try {
       const sid = await ensureIndSession();
-      const view = await api(`/api/ind/sessions/${sid}/action`, {
-        method: "POST",
-        body: { action, ...payload },
-      });
-      if (state.ind.search) {
-        state.ind.staleOrder = true;
-      }
+      const view = await api(`/api/ind/sessions/${enc(sid)}/action`, { method: "POST", body: { action, ...payload } });
+      if (A.search && action !== "physical_check") A.stale = true;
       applyIndView(view, { keepSearch: true });
+      return true;
     } catch (err) {
-      showToast(`작업 실패: ${err.message}`);
+      toast(`작업 실패: ${err.message}`, "error");
+      return false;
     }
   }
 
-  function renderIndChips() {
-    const cfg = getIndConfig();
-    const renderTermList = (containerId, terms, cls, removeAction) => {
-      const box = document.getElementById(containerId);
-      box.replaceChildren(
-        ...terms.map((term) =>
-          el("span", { className: `chip ${cls}` }, [
-            term,
-            el(
-              "button",
-              {
-                type: "button",
-                title: "제거",
-                onClick: async () => {
-                  if (state.ind.sessionId && removeAction) {
-                    await runIndAction(removeAction, { term });
-                  } else {
-                    const key = cls === "keep" ? "keep_terms" : cls === "avoid" ? "avoid_terms" : "unsure_notes";
-                    cfg[key] = cfg[key].filter((t) => t !== term);
-                    if (state.ind.sessionId) await runIndSearch();
-                    else renderIndChips();
-                  }
-                },
-              },
-              "×"
-            ),
-          ])
-        )
-      );
-    };
-
-    renderTermList("ind-keep-chips", cfg.keep_terms, "keep", "remove_keep_term");
-    renderTermList("ind-avoid-chips", cfg.avoid_terms, "avoid", "remove_avoid_term");
-    renderTermList("ind-unsure-chips", cfg.unsure_notes, "unsure", null);
-
-    const facetBox = document.getElementById("ind-facet-chips");
-    const facetNodes = [];
-    for (const [k, v] of Object.entries(cfg.keep_facets || {})) {
-      facetNodes.push(
-        el("span", { className: "chip keep" }, [
-          `유지 ${k}=${v}`,
-          el(
-            "button",
-            {
-              type: "button",
-              onClick: () => {
-                delete cfg.keep_facets[k];
-                if (state.ind.sessionId) runIndSearch();
-                else renderIndChips();
-              },
-            },
-            "×"
-          ),
-        ])
-      );
-    }
-    for (const [k, v] of Object.entries(cfg.avoid_facets || {})) {
-      facetNodes.push(
-        el("span", { className: "chip avoid" }, [
-          `회피 ${k}=${v}`,
-          el(
-            "button",
-            {
-              type: "button",
-              onClick: () => {
-                delete cfg.avoid_facets[k];
-                if (state.ind.sessionId) runIndSearch();
-                else renderIndChips();
-              },
-            },
-            "×"
-          ),
-        ])
-      );
-    }
-    facetBox.replaceChildren(...facetNodes);
+  async function loadIndSession(sid, { quiet = false } = {}) {
+    const view = await api(`/api/ind/sessions/${enc(sid)}`);
+    resetIndState();
+    syncIndControls(view.session);
+    applyIndView(view);
+    if (!quiet) toast(`세션 ${sid}을(를) 이어서 엽니다.`, "ok");
   }
 
-  function renderIndSidebarBuckets() {
-    const sess = state.ind.session;
-    const pill = document.getElementById("ind-session-pill");
-    const undoBtn = document.getElementById("ind-undo-btn");
-    document.getElementById("ind-stale-notice").hidden = !state.ind.staleOrder;
-
-    if (!sess) {
-      pill.textContent = "새 세션";
-      undoBtn.disabled = true;
-      undoBtn.textContent = "되돌리기 (0)";
-      return;
-    }
-    pill.textContent = `세션 ${sess.session_id}`;
-    undoBtn.disabled = !sess.undo_depth;
-    undoBtn.textContent = `되돌리기 (${sess.undo_depth || 0})`;
-
-    const notes = sess.specimen_notes || {};
-    const fillList = (listId, countId, items, actionRemove) => {
-      document.getElementById(countId).textContent = String(items.length);
-      const list = document.getElementById(listId);
-      if (!items.length) {
-        list.replaceChildren(el("li", { className: "empty-state" }, "없음"));
-        return;
-      }
-      list.replaceChildren(
-        ...items.map((item) => {
-          const sid = typeof item === "string" ? item : item.specimen_id;
-          const note = typeof item === "string" ? notes[sid] : item.reason;
-          return el("li", {}, [
-            el("span", {}, `${sid}${note ? ` · ${note}` : ""}`),
-            actionRemove
-              ? el(
-                  "button",
-                  {
-                    type: "button",
-                    className: "btn ghost small",
-                    onClick: () => runIndAction(actionRemove, { specimen_id: sid }),
-                  },
-                  "해제"
-                )
-              : null,
-          ]);
-        })
-      );
-    };
-
-    fillList("ind-pin-list", "ind-pin-count", sess.pinned_ids || [], "unpin");
-    fillList("ind-reject-list", "ind-reject-count", sess.rejected_ids || [], "unreject");
-    fillList("ind-queue-list", "ind-queue-count", sess.physical_check_queue || [], null);
+  function newIndSession() {
+    localStorage.removeItem(LS_IND);
+    resetIndState();
+    syncIndControls(null);
+    $("#ind-session-select").value = "";
+    renderInd();
   }
 
-  function renderIndNegationBanner() {
-    const banner = document.getElementById("ind-negation-banner");
-    const search = state.ind.search;
-    if (!search || ((!search.detected_negations || !search.detected_negations.length) && search.latency_ms === undefined)) {
-      banner.hidden = true;
-      return;
-    }
-    const negs = search.detected_negations || [];
-    const clauses = search.negation_clauses || [];
-    if (!negs.length && !clauses.length) {
-      banner.hidden = true;
-      return;
-    }
-    banner.hidden = false;
-    document.getElementById("ind-latency-pill").textContent =
-      search.latency_ms !== undefined ? `검색 ${search.latency_ms}ms` : "";
-    document.getElementById("ind-negation-summary").textContent =
-      `부정 표현(${clauses.join(", ")})을 감지해 긍정 질의("${search.executed_query}")에서 분리하고 아래 어근을 자동 감점했습니다.`;
-    document.getElementById("ind-negation-chips").replaceChildren(
-      ...negs.map((term) =>
-        el("span", { className: "chip avoid" }, [
-          `자동 회피: ${term}`,
-          el(
-            "button",
-            {
-              type: "button",
-              title: "이번 세션에서 이 자동 회피 무시",
-              onClick: async () => {
-                await runIndAction("ignore_negation", { term });
-                await runIndSearch();
-              },
-            },
-            "무시"
-          ),
-        ])
-      )
-    );
-  }
-
-  function renderIndExpansion() {
-    const panel = document.getElementById("ind-expansion-panel");
-    const list = document.getElementById("ind-expansion-list");
-    const exp = state.ind.search && state.ind.search.expansion_suggestions;
-    if (!exp || !exp.terms || !exp.terms.length) {
-      panel.hidden = true;
-      return;
-    }
-    panel.hidden = false;
-    const currentKeep = new Set(getIndConfig().keep_terms);
-    list.replaceChildren(
-      ...exp.terms.map((term) => {
-        const sources = (exp.term_evidence[term] || []).join(", ");
-        const added = currentKeep.has(term);
-        return el("div", { className: "expansion-chip" }, [
-          el("strong", {}, term),
-          el("span", { className: "card-sub" }, `출처 ${sources}`),
-          el(
-            "button",
-            {
-              type: "button",
-              className: added ? "btn sage small" : "btn secondary small",
-              disabled: added,
-              onClick: () => runIndAction("add_keep_term", { term, reason: `제안어 채택 (${sources})` }),
-            },
-            added ? "적용됨" : "+ 유지어 추가"
-          ),
-        ]);
-      })
-    );
-  }
-
-  function renderDiagnosticPairStage() {
-    const stage = document.getElementById("ind-pair-stage");
-    const countPill = document.getElementById("ind-pair-count");
-    const condition = document.getElementById("ind-condition").value;
-    const pairs = state.ind.diagnosticPairs || [];
-
-    if (condition === "list") {
-      countPill.textContent = "목록 조건";
-      stage.replaceChildren(el("p", { className: "empty-state" }, "기본 목록(List) 조건에서는 대비 쌍을 비활성화했습니다."));
-      return;
-    }
-
-    let activePair = pairs[0] || null;
-    if (condition === "free_compare" && state.ind.freeCompareSelection.length === 2) {
-      const [fId, sId] = state.ind.freeCompareSelection;
-      activePair = {
-        first_id: fId,
-        second_id: sId,
+  // ---- Pair helpers ---------------------------------------------------------
+  function activePair() {
+    const cond = indCondition();
+    if (cond === "list") return null;
+    if (cond === "free_compare") {
+      if (A.freeSel.length !== 2) return null;
+      const [first, second] = A.freeSel;
+      return {
+        first_id: first,
+        second_id: second,
         differing_facets: {},
         shared_facets: {},
         single_facet_focus: false,
         confounds_warning: "",
-        hypothesis_text: "자유 비교 모드에서 사용자가 직접 고른 두 시편입니다.",
-        question_prompt: `${fId}와 ${sId}를 나란히 보고 어느 쪽이 브리프에 가까운지 판단하세요.`,
+        hypothesis_text: "",
+        question_prompt: `${first}와 ${second}를 나란히 보고, 어느 쪽이 브리프에 더 가까운지 판단하세요.`,
+        free: true,
       };
     }
+    return A.pairs.length ? A.pairs[A.pairCursor % A.pairs.length] : null;
+  }
 
-    if (!activePair) {
-      countPill.textContent = "대비 쌍 없음";
-      stage.replaceChildren(
-        el(
-          "p",
-          { className: "empty-state" },
-          el(
-          "button",
-          {
-            type: "button",
-            className: "btn ghost small",
-            onClick: () => openEvidenceModal(card),
-          },
-          "전체 근거 보기"
-        ),
-        condition === "free_compare"
-            ? "아래 후보 카드에서 '비교 선택' 버튼을 눌러 두 시편을 고르세요."
-            : "브리프를 검색하면 경쟁 가설을 가르는 대비 쌍이 여기에 나타납니다."
+  // ---- Renderers ------------------------------------------------------------
+  function updateSearchLabel() {
+    setKids($("#ind-search-label"), A.search ? "근거 반영 재검색" : "검색");
+  }
+
+  function renderIndHeader() {
+    const s = A.session;
+    const depth = (s && s.undo_depth) || 0;
+    $("#ind-undo-btn").disabled = !depth;
+    setKids($("#ind-undo-label"), `되돌리기 (${depth})`);
+    setKids($("#ind-session-tag"), s ? `SESSION ${s.session_id}` : "세션 없음 · 첫 검색 때 생성");
+    const sel = $("#ind-session-select");
+    if (s && sel.value !== s.session_id && $$("option", sel).some((o) => o.value === s.session_id)) sel.value = s.session_id;
+    updateSearchLabel();
+  }
+
+  function renderIndChips() {
+    const cfg = indCfg();
+    const termChips = (list, kind, cls) =>
+      list.map((term) =>
+        h(
+          `span.chip.chip--${cls}`,
+          term,
+          h("button.chip__x", { type: "button", "aria-label": `${term} 제거`, data: { action: "term-remove", kind, term } }, "✕")
+        )
+      );
+    setKids($("#ind-keep-chips"), termChips(cfg.keep_terms, "keep", "keep"));
+    setKids($("#ind-avoid-chips"), termChips(cfg.avoid_terms, "avoid", "avoid"));
+    setKids($("#ind-unsure-chips"), termChips(cfg.unsure_notes, "unsure", "unsure"));
+    const facetChips = (obj, kind, cls, label) =>
+      Object.entries(obj || {}).map(([k, v]) =>
+        h(
+          `span.chip.chip--${cls}`,
+          `${label} · ${k} = ${v}`,
+          h("button.chip__x", { type: "button", "aria-label": `${k} 조건 제거`, data: { action: "facet-remove", kind, facet: k } }, "✕")
+        )
+      );
+    setKids($("#ind-facet-chips"), facetChips(cfg.keep_facets, "keep", "keep", "유지"), facetChips(cfg.avoid_facets, "avoid", "avoid", "회피"));
+    const total =
+      cfg.keep_terms.length + cfg.avoid_terms.length + cfg.unsure_notes.length +
+      Object.keys(cfg.keep_facets).length + Object.keys(cfg.avoid_facets).length;
+    setKids($("#ind-advanced-count"), `조건 ${total}`);
+  }
+
+  function signal(tone, iconName, title, body, aside) {
+    return h(
+      `div.signal${tone ? `.signal--${tone}` : ""}`,
+      h("span.signal__icon", icon(iconName)),
+      h("div", h("div.signal__title", title), body),
+      aside || h("span")
+    );
+  }
+
+  function renderIndSignals() {
+    const nodes = [];
+    const s = A.session;
+    const search = A.search;
+
+    if (A.stale) {
+      nodes.push(
+        signal(
+          "ochre",
+          "refresh",
+          "핀/반례가 변경됨 — 재정렬하려면 근거 반영 재검색",
+          h("p.signal__text", "판단 중 혼란을 막기 위해 현재 카드 순서를 고정했습니다."),
+          h("button.btn.btn--sm.btn--ochre", { type: "button", data: { action: "ind-search" } }, "근거 반영 재검색")
+        )
+      );
+    }
+
+    if (s && search && (s.condition !== indCondition() || s.retrieval_mode !== $("#ind-mode").value || Boolean(s.use_feedback_rerank) !== $("#ind-rerank").checked)) {
+      nodes.push(
+        signal("slate", "alert", "검색 설정이 바뀌었습니다", h("p.signal__text", "실험 조건·검색 인덱스·재검색 반영 변경은 다음 검색 때 세션에 기록됩니다."))
+      );
+    }
+
+    if (search) {
+      const negs = search.detected_negations || [];
+      const ignored = (s && s.ignored_negations) || [];
+      const clauses = search.negation_clauses || [];
+      if (negs.length || ignored.length || clauses.length) {
+        nodes.push(
+          signal(
+            "clay",
+            "alert",
+            "부정 표현 자동 분리",
+            [
+              h(
+                "p.signal__text",
+                clauses.length
+                  ? `“${clauses.join("”, “")}”를 부정 절로 감지해 긍정 질의 “${search.executed_query || ""}”에서 분리했습니다. 아래 어근은 자동 감점됩니다 — 눌러서 이번 세션에서 무시하거나 복원하세요.`
+                  : "무시 처리된 자동 회피어가 있습니다. 눌러서 복원할 수 있습니다."
+              ),
+              h(
+                "div.chips",
+                negs.map((term) =>
+                  h("button.chip.chip--avoid.chip--static", { type: "button", data: { action: "neg-toggle", mode: "ignore", term }, title: "이번 세션에서 이 자동 회피 무시" }, `자동 회피 · ${term}`, h("span.mono", " ✕"))
+                ),
+                ignored.map((term) =>
+                  h("button.chip.chip--muted.chip--static", { type: "button", data: { action: "neg-toggle", mode: "restore", term }, title: "자동 회피로 복원" }, `무시됨 · ${term}`)
+                )
+              ),
+            ],
+            search.latency_ms !== undefined ? h("span.badge.badge--plain.mono", `${search.latency_ms} ms`) : null
+          )
+        );
+      }
+
+      const exp = search.expansion_suggestions;
+      if (exp && exp.terms && exp.terms.length) {
+        const keep = new Set(indCfg().keep_terms);
+        nodes.push(
+          signal(
+            "slate",
+            "layers",
+            "카탈로그 근거 확장 제안 · 자동 적용 안 함",
+            [
+              h("p.signal__text", "상위 시편의 원문에서 함께 쓰인 표현입니다. 직접 눌러야 유지 키워드로 추가됩니다."),
+              h(
+                "div.chips",
+                exp.terms.map((term) => {
+                  const src = ((exp.term_evidence || {})[term] || []).slice(0, 3);
+                  const added = keep.has(term);
+                  return h(
+                    "span.exp-term",
+                    h("strong", term),
+                    src.length ? h("span.exp-term__src", src.join(" · ")) : null,
+                    h(
+                      `button.btn.btn--sm${added ? ".btn--sage.is-on" : ".btn--sage"}`,
+                      { type: "button", disabled: added, data: { action: "exp-add", term, sources: src.join(", ") } },
+                      added ? "적용됨" : "+ 유지어"
+                    )
+                  );
+                })
+              ),
+            ]
+          )
+        );
+      }
+    }
+    setKids($("#ind-signals"), nodes);
+  }
+
+  function pairSide(letter, card, pair) {
+    const focus = A.focus && A.focus.side === letter ? A.focus : null;
+    const missing = card.missing_fields || [];
+    return h(
+      "article.pair-card",
+      h(
+        "div.pair-card__head",
+        h("span.pair-card__letter", letter),
+        h("div.grow", h("div.spec__id", card.specimen_id), h("div.spec__name", card.name || "")),
+        joinBadge(card)
+      ),
+      frame(card, { pinSide: letter, focus, tagRight: card.code || null }),
+      h("p.spec__text.spec__text--full", card.affective_text || ""),
+      facetPills(card.observed_facets, 8, Object.keys(pair.differing_facets || {})),
+      missing.length ? h("p.spec__missing", `결측 · ${missing.join(", ")}`) : null,
+      h(
+        "div.row",
+        h("button.btn.btn--sm.btn--quiet", { type: "button", data: { action: "inspect", sid: card.specimen_id, ctx: "ind", side: letter } }, icon("doc"), "근거 상세")
+      )
+    );
+  }
+
+  function renderPairStage() {
+    const stage = $("#ind-pair-stage");
+    const aside = $("#ind-pair-aside");
+    const cond = indCondition();
+
+    if (cond === "list") {
+      setKids(aside, badge("기본 목록 조건", "", true));
+      setKids(stage, emptyState("기본 목록(List) 조건에서는 대비 쌍을 제시하지 않습니다. 아래 아카이브에서 핀·반례로 근거를 모으세요."));
+      return;
+    }
+
+    const pair = activePair();
+    if (!pair) {
+      setKids(aside, badge(cond === "free_compare" ? `자유 비교 · ${A.freeSel.length}/2 선택` : "대비 쌍 없음", "", true));
+      setKids(
+        stage,
+        emptyState(
+          cond === "free_compare"
+            ? "아래 아카이브 카드에서 ‘비교 선택’으로 두 시편을 고르면 이곳에 나란히 놓입니다."
+            : A.search
+            ? "새로 제시할 대비 쌍이 없습니다. 브리프나 조건을 바꿔 재검색해 보세요."
+            : "원문 브리프로 검색하면, 경쟁 가설을 가르는 대비 쌍이 여기에 나타납니다."
         )
       );
       return;
     }
 
-    const cardA = state.ind.referencedCards[activePair.first_id];
-    const cardB = state.ind.referencedCards[activePair.second_id];
-    if (!cardA || !cardB) return;
-
-    countPill.textContent = activePair.single_facet_focus ? "단일 속성 집중 쌍" : "대비 쌍 제시중";
-
-    const buildSide = (label, card) =>
-      el("div", { className: "specimen-card" }, [
-        renderCardMedia(card, `${label} · ${card.specimen_id}`, label),
-        el("div", { className: "card-body" }, [
-          el("div", { className: "card-title-row" }, [
-            el("span", { className: "card-id" }, `${card.specimen_id} · ${card.name}`),
-            formatProvenanceBadge(card),
-          ]),
-          el("p", { className: "card-affective" }, card.affective_text),
-          el(
-            "div",
-            { className: "facet-table" },
-            Object.entries(card.observed_facets || {})
-              .slice(0, 6)
-              .map(([k, v]) => el("span", { className: "facet-kv" }, `${k}: ${v}`))
-          ),
-        ]),
-      ]);
-
-    const reasonInput = el("input", {
-      type: "text",
-      id: "ind-pair-reason",
-      placeholder: "왜 이쪽을 고르셨나요? (첫 선택 후 AI 대비 해석이 공개됩니다)",
-    });
-    const focusInput = el("input", {
-      type: "text",
-      id: "ind-pair-focus",
-      placeholder: "사진에서 특히 주목한 부분 (예: 모서리 반사, 표면 입자)",
-    });
-
-    const submitChoice = async (choice) => {
-      try {
-        const sid = await ensureIndSession();
-        const res = await api(`/api/ind/sessions/${sid}/judge-pair`, {
-          method: "POST",
-          body: {
-            first_id: cardA.specimen_id,
-            second_id: cardB.specimen_id,
-            choice,
-            reason: reasonInput.value,
-            visual_focus_note: focusInput.value,
-            visual_focus_point: state.ind.focusPoint,
-            ai_hypothesis: activePair.hypothesis_text,
-            confounds_warning: activePair.confounds_warning,
-          },
-        });
-        state.ind.freeCompareSelection = [];
-        state.ind.focusPoint = null;
-        applyIndView(res.view, { keepSearch: true });
-        showToast("선택이 기록되었고 대비 해석 가설이 공개되었습니다.");
-      } catch (err) {
-        showToast(`쌍 판단 실패: ${err.message}`);
-      }
-    };
-
-    stage.replaceChildren(
-      el("p", {}, activePair.question_prompt || "어느 쪽 시편이 브리프에 더 가깝습니까?"),
-      el("div", { className: "pair-compare-grid" }, [buildSide("A", cardA), buildSide("B", cardB)]),
-      el("div", { className: "hypothesis-gate" }, [
-        el("strong", {}, "가설 비공개 잠금 (앵커링 방지)"),
-        el(
-          "p",
-          { className: "empty-state" },
-          "시스템의 속성 차이 가설은 첫 선택을 마친 뒤 아래에 공개됩니다. 먼저 A/B를 선택하고 이유를 적어주세요."
-        ),
-        el("div", { className: "facet-add-grid" }, [reasonInput, focusInput]),
-        el("div", { className: "btn-row" }, [
-          el("button", { type: "button", className: "btn sage", onClick: () => submitChoice("A") }, `A 선택 (${cardA.specimen_id})`),
-          el("button", { type: "button", className: "btn sage", onClick: () => submitChoice("B") }, `B 선택 (${cardB.specimen_id})`),
-          el("button", { type: "button", className: "btn secondary", onClick: () => submitChoice("both") }, "둘 다 적합"),
-          el("button", { type: "button", className: "btn terracotta", onClick: () => submitChoice("neither") }, "둘 다 아님"),
-          el("button", { type: "button", className: "btn amber", onClick: () => submitChoice("physical_check") }, "실물 확인 보류"),
-        ]),
-      ])
-    );
-  }
-
-  function renderJudgmentsHistory() {
-    const sess = state.ind.session;
-    const block = document.getElementById("ind-judgments-history");
-    const list = document.getElementById("ind-judgments-list");
-    const judgments = (sess && sess.pair_judgments) || [];
-    if (!judgments.length) {
-      block.hidden = true;
+    const a = cardCache.get(pair.first_id);
+    const b = cardCache.get(pair.second_id);
+    if (!a || !b) {
+      setKids(stage, emptyState("시편 정보를 불러오는 중입니다…"));
       return;
     }
-    block.hidden = false;
-    list.replaceChildren(
-      ...[...judgments].reverse().map((j) => {
-        const editInput = el("input", {
+
+    const key = `${pair.first_id}|${pair.second_id}`;
+    if (A.pairDraft.key !== key) {
+      A.pairDraft = { key, reason: "", note: "" };
+      A.focus = null;
+    }
+
+    const asideKids = [
+      pair.free
+        ? badge("자유 비교", "slate")
+        : pair.single_facet_focus
+        ? badge("단일 속성 대비", "sage")
+        : badge("복합 대비", "ochre"),
+    ];
+    if (!pair.free && A.pairs.length > 1) {
+      asideKids.push(
+        h(
+          "span.pair-nav",
+          h("button.icon-btn", { type: "button", "aria-label": "이전 대비 쌍", data: { action: "pair-nav", dir: "-1" } }, icon("left")),
+          `${(A.pairCursor % A.pairs.length) + 1} / ${A.pairs.length}`,
+          h("button.icon-btn", { type: "button", "aria-label": "다음 대비 쌍", data: { action: "pair-nav", dir: "1" } }, icon("right"))
+        )
+      );
+    }
+    setKids(aside, asideKids);
+
+    const diff = Object.entries(pair.differing_facets || {});
+    const shared = Object.entries(pair.shared_facets || {});
+    const axis = h(
+      "div.axis",
+      h("span.eyebrow", "대비 축"),
+      diff.length
+        ? diff.map(([facet, vals]) =>
+            h("span.axis__row", h("span.axis__facet", facet), h("span.axis__val", `A ${vals[0]}`), h("span.axis__vs", "vs"), h("span.axis__val", `B ${vals[1]}`))
+          )
+        : h("span.axis__shared", pair.free ? "직접 고른 쌍 — 구조 속성 차이는 선택 후 공개되는 가설에서 확인합니다." : "기록된 구조 속성 차이 없음 — 감성 원문과 사진 단서를 직접 대조하세요."),
+      shared.length ? h("span.axis__shared", `공통 · ${shared.map(([k, v]) => `${k}=${v}`).join(", ")}`) : null
+    );
+
+    const focusReadout = A.focus
+      ? h(
+          "div.focus-readout",
+          icon("crosshair"),
+          `주목 지점 · ${A.focus.side} (${Math.round(A.focus.x * 100)}%, ${Math.round(A.focus.y * 100)}%)`,
+          h("button.btn.btn--sm.btn--quiet", { type: "button", data: { action: "pin-clear" } }, "지우기")
+        )
+      : h("div.focus-readout", icon("crosshair"), "사진을 클릭하면 판단에 쓴 위치(x, y)가 함께 기록됩니다.");
+
+    const decision = h(
+      "div.decision",
+      h(
+        "div.decision__inputs",
+        h(
+          "div.field",
+          h("label.field__label", { for: "ind-pair-reason" }, "선택 이유 · 필수"),
+          h("input.input", {
+            id: "ind-pair-reason",
+            type: "text",
+            value: A.pairDraft.reason,
+            placeholder: "왜 이쪽인가요? (예: 모서리 반사가 덜 차갑게 느껴짐)",
+            data: { role: "pair-reason" },
+            autocomplete: "off",
+          })
+        ),
+        h(
+          "div.field",
+          h("label.field__label", { for: "ind-pair-note" }, "사진에서 주목한 부분"),
+          h("input.input", {
+            id: "ind-pair-note",
+            type: "text",
+            value: A.pairDraft.note,
+            placeholder: "예: 표면 입자, 하이라이트 번짐",
+            data: { role: "pair-note" },
+            autocomplete: "off",
+          })
+        )
+      ),
+      focusReadout,
+      h(
+        "div.choice-row",
+        CHOICES.map(([value, label, cls]) =>
+          h(`button.btn.${cls}`, { type: "button", data: { action: "pair-choose", choice: value } }, value === "A" ? `A · ${a.specimen_id}` : value === "B" ? `B · ${b.specimen_id}` : label)
+        )
+      )
+    );
+
+    const gate = h(
+      "div.gate",
+      h("div.gate__lines", h("span"), h("span"), h("span"), h("span")),
+      h(
+        "div.gate__veil",
+        h("strong", icon("lock"), "AI 대비 가설 잠금"),
+        h("p", "앵커링을 막기 위해 시스템 가설은 선택과 이유를 기록한 뒤에 공개됩니다.")
+      )
+    );
+
+    setKids(stage, h("p.pair-prompt", pair.question_prompt || "어느 쪽 시편이 브리프에 더 가깝습니까?"), axis, h("div.pair-grid", pairSide("A", a, pair), pairSide("B", b, pair)), decision, gate);
+  }
+
+  function hypothesisCard(j, prominent) {
+    const [label, tone] = HYP_STATUS[j.hypothesis_status] || [j.hypothesis_status, ""];
+    const point = j.visual_focus_point;
+    const mine = [h("b", "내 선택 "), CHOICE_LABEL[j.choice] || j.choice];
+    if (j.reason) mine.push(` — ${j.reason}`);
+    if (j.visual_focus_note) mine.push(` · 주목: ${j.visual_focus_note}`);
+    if (point) mine.push(` · 지점 ${point.side} (${Math.round(point.x * 100)}%, ${Math.round(point.y * 100)}%)`);
+    const text = j.edited_hypothesis || j.ai_hypothesis || "(관측된 구조 차이 없음)";
+    return h(
+      prominent ? "div.hyp" : "div.history__item",
+      h(
+        "div.hyp__head",
+        prominent ? icon("spark") : null,
+        h("strong", prominent ? "AI 대비 가설 · 선택 후 공개" : `${j.first_id} vs ${j.second_id}`),
+        prominent ? h("span.mono.muted", `${j.first_id} vs ${j.second_id}`) : null,
+        badge(label, tone),
+        h(
+          "span.row",
+          { style: { "margin-left": "auto" } },
+          h("button.btn.btn--sm.btn--quiet", { type: "button", data: { action: "inspect", sid: j.first_id, ctx: "ind", jid: j.judgment_id, side: "A" } }, "A 근거"),
+          h("button.btn.btn--sm.btn--quiet", { type: "button", data: { action: "inspect", sid: j.second_id, ctx: "ind", jid: j.judgment_id, side: "B" } }, "B 근거")
+        )
+      ),
+      h(prominent ? "p.hyp__text" : "p", text),
+      j.edited_hypothesis ? h("p.hint", `원래 AI 가설: ${j.ai_hypothesis || "-"}`) : null,
+      j.confounds_warning ? callout("", icon("alert"), h("span", j.confounds_warning)) : null,
+      h("p.hyp__mine", mine),
+      h(
+        "div.hyp__review",
+        h("input.input.input--sm", {
           type: "text",
           value: j.edited_hypothesis || j.ai_hypothesis || "",
-          placeholder: "AI 가설 수정 내용 입력",
-        });
-        const review = async (status) => {
-          try {
-            const res = await api(`/api/ind/sessions/${sess.session_id}/hypothesis`, {
-              method: "POST",
-              body: {
-                judgment_id: j.judgment_id,
-                status,
-                edited_hypothesis: editInput.value,
-              },
-            });
-            applyIndView(res.view, { keepSearch: true });
-          } catch (err) {
-            showToast(`가설 검토 오류: ${err.message}`);
-          }
-        };
-        const statusPillClass =
-          j.hypothesis_status === "user_approved"
-            ? "sage"
-            : j.hypothesis_status === "user_rejected"
-            ? "terracotta"
-            : j.hypothesis_status === "user_edited"
-            ? "slate"
-            : "amber";
-
-        return el("div", { className: "hypothesis-box" }, [
-          el("div", { className: "panel-head" }, [
-            el("strong", {}, `${j.first_id} vs ${j.second_id} → 선택: ${j.choice}`),
-            el("span", { className: `pill ${statusPillClass}` }, j.hypothesis_status),
-          ]),
-          j.reason ? el("p", {}, `사용자 이유: ${j.reason}`) : null,
-          j.visual_focus_note ? el("p", { className: "card-sub" }, `주목 부위: ${j.visual_focus_note}`) : null,
-          el("p", {}, `공개된 AI 가설: ${j.ai_hypothesis || "(관측된 구조 차이 없음)"}`),
-          j.confounds_warning ? el("p", { className: "notice-amber" }, j.confounds_warning) : null,
-          el("div", { className: "inline-form", style: "margin-top:0.4rem;" }, [
-            editInput,
-            el("button", { type: "button", className: "btn sage small", onClick: () => review("user_approved") }, "승인"),
-            el("button", { type: "button", className: "btn secondary small", onClick: () => review("user_edited") }, "수정 저장"),
-            el("button", { type: "button", className: "btn terracotta small", onClick: () => review("user_rejected") }, "거절"),
-          ]),
-        ]);
-      })
+          placeholder: "가설을 내 언어로 고쳐 쓰기",
+          "aria-label": "AI 가설 수정",
+          data: { role: "hyp-edit", jid: j.judgment_id },
+        }),
+        h(`button.btn.btn--sm.btn--sage${j.hypothesis_status === "user_approved" ? ".is-on" : ""}`, { type: "button", data: { action: "hyp-review", jid: j.judgment_id, status: "user_approved" } }, "승인"),
+        h(`button.btn.btn--sm.btn--slate${j.hypothesis_status === "user_edited" ? ".is-on" : ""}`, { type: "button", data: { action: "hyp-review", jid: j.judgment_id, status: "user_edited" } }, "수정 저장"),
+        h(`button.btn.btn--sm.btn--clay${j.hypothesis_status === "user_rejected" ? ".is-on" : ""}`, { type: "button", data: { action: "hyp-review", jid: j.judgment_id, status: "user_rejected" } }, "거절")
+      )
     );
   }
 
-  function renderSpecimenCandidateCard(candidate, trayTag = "") {
+  function renderHypothesis() {
+    const judgments = (A.session && A.session.pair_judgments) || [];
+    const revealed = A.revealedJid ? judgments.find((j) => j.judgment_id === A.revealedJid) : null;
+    setKids($("#ind-hyp"), revealed ? hypothesisCard(revealed, true) : null);
+
+    const others = judgments.filter((j) => j.judgment_id !== A.revealedJid).reverse();
+    const hist = $("#ind-history");
+    if (!others.length) {
+      setKids(hist);
+      return;
+    }
+    const wasOpen = Boolean($("details", hist) && $("details", hist).open);
+    setKids(
+      hist,
+      h(
+        "details.history",
+        { open: wasOpen },
+        h("summary", icon("right"), `판단 이력 · ${others.length}건`, h("span.hint", "  가설 승인·수정·거절 기록")),
+        h("div.history__list", others.map((j) => hypothesisCard(j, false)))
+      )
+    );
+    const chev = $("summary .svg-icon", hist);
+    if (chev) chev.classList.add("drawer__chev");
+  }
+
+  function specCard(candidate, trayTag) {
     const card = candidate.card;
-    const sess = state.ind.session;
-    const pinned = sess && (sess.pinned_ids || []).includes(card.specimen_id);
-    const rejected = sess && (sess.rejected_ids || []).includes(card.specimen_id);
-    const condition = document.getElementById("ind-condition").value;
-    const selectedForFree = state.ind.freeCompareSelection.includes(card.specimen_id);
+    const sid = card.specimen_id;
+    const s = A.session;
+    const pinned = Boolean(s && (s.pinned_ids || []).includes(sid));
+    const rejected = Boolean(s && (s.rejected_ids || []).includes(sid));
+    const queued = Boolean(s && (s.physical_check_queue || []).some((q) => q.specimen_id === sid));
+    const selIdx = A.freeSel.indexOf(sid);
+    const missing = card.missing_fields || [];
+    const free = indCondition() === "free_compare";
 
-    const cardNode = el("article", {
-      className: `specimen-card ${pinned ? "pinned" : ""} ${rejected ? "rejected" : ""}`,
-    });
-    cardNode.appendChild(
-      renderCardMedia(card, `${trayTag ? trayTag + " · " : ""}#${candidate.rank} (${candidate.score.toFixed(2)})`)
-    );
-
-    const body = el("div", { className: "card-body" });
-    body.appendChild(
-      el("div", { className: "card-title-row" }, [
-        el("span", { className: "card-id" }, card.specimen_id),
-        el("span", { className: "card-sub" }, card.code || "코드 없음"),
-      ])
-    );
-    body.appendChild(el("div", { className: "card-sub" }, card.name));
-    body.appendChild(el("p", { className: "card-affective" }, card.affective_text));
-
-    const badges = el("div", { className: "badge-row" }, [
-      formatProvenanceBadge(card),
-      formatConstraintBadge(candidate.constraint_check),
-      card.missing_fields && card.missing_fields.length
-        ? el("span", { className: "pill" }, `결측 ${card.missing_fields.length}`)
-        : null,
-      candidate.matched_terms && candidate.matched_terms.length
-        ? el("span", { className: "pill slate" }, `일치: ${candidate.matched_terms.slice(0, 3).join(", ")}`)
-        : null,
-    ]);
-    body.appendChild(badges);
-
-    body.appendChild(
-      el(
-        "div",
-        { className: "facet-table" },
-        Object.entries(card.observed_facets || {})
-          .slice(0, 5)
-          .map(([k, v]) => el("span", { className: "facet-kv" }, `${k}: ${v}`))
-      )
-    );
-
-    const reasonInput = el("input", {
-      type: "text",
-      placeholder: "이유 기록 (선택)",
-    });
-
-    const actions = el("div", { className: "card-actions" }, [
-      reasonInput,
-      el("div", { className: "btn-row" }, [
-        el(
-          "button",
-          {
-            type: "button",
-            className: pinned ? "btn sage small" : "btn secondary small",
-            onClick: () => runIndAction(pinned ? "unpin" : "pin", { specimen_id: card.specimen_id, reason: reasonInput.value }),
-          },
-          pinned ? "핀 해제" : "긍정 핀"
+    const cls = ["article.spec", pinned && "is-pinned", rejected && "is-rejected", selIdx >= 0 && "is-selected"].filter(Boolean).join(".");
+    return h(
+      cls,
+      { data: { sid } },
+      pinned ? h("span.spec__state", badge("긍정 핀", "sage")) : rejected ? h("span.spec__state", badge("제외 반례", "clay")) : null,
+      frame(card, { tag: `#${candidate.rank}${trayTag ? ` · ${trayTag}` : ""}`, tagRight: selIdx >= 0 ? `비교 ${selIdx === 0 ? "A" : "B"}` : null }),
+      h(
+        "div.spec__body",
+        h("div.spec__head", h("span.spec__id", sid), h("span.spec__code", { title: "score / base" }, `${Number(candidate.score).toFixed(3)}`)),
+        h("div.spec__name", card.name || ""),
+        h(
+          "div.spec__badges",
+          joinBadge(card),
+          constraintBadge(candidate.constraint_check),
+          (candidate.matched_terms || []).length ? badge(`일치 ${candidate.matched_terms.slice(0, 3).join(", ")}`, "slate", true) : null
         ),
-        el(
-          "button",
-          {
-            type: "button",
-            className: rejected ? "btn terracotta small" : "btn secondary small",
-            onClick: () => runIndAction(rejected ? "unreject" : "reject", { specimen_id: card.specimen_id, reason: reasonInput.value }),
-          },
-          rejected ? "반례 해제" : "반례 제외"
-        ),
-        el(
-          "button",
-          {
-            type: "button",
-            className: "btn amber small",
-            onClick: () =>
-              runIndAction("physical_check", {
-                specimen_id: card.specimen_id,
-                reason: reasonInput.value || `결측(${(card.missing_fields || []).slice(0, 2).join(", ")}) 실물 확인`,
-              }),
-          },
-          "실물확인"
-        ),
-        el(
-          "button",
-          {
-            type: "button",
-            className: "btn ghost small",
-            onClick: () => openEvidenceModal(card),
-          },
-          "전체 근거 보기"
-        ),
-        condition === "free_compare"
-          ? el(
-              "button",
-              {
-                type: "button",
-                className: selectedForFree ? "btn primary small" : "btn ghost small",
-                onClick: () => {
-                  const sel = state.ind.freeCompareSelection;
-                  if (sel.includes(card.specimen_id)) {
-                    state.ind.freeCompareSelection = sel.filter((id) => id !== card.specimen_id);
-                  } else {
-                    state.ind.freeCompareSelection = [...sel.slice(-1), card.specimen_id];
-                    state.ind.referencedCards[card.specimen_id] = card;
-                  }
-                  renderDiagnosticPairStage();
-                  renderIndCandidates();
-                },
-              },
-              selectedForFree ? "비교 선택됨" : "비교 선택"
-            )
-          : null,
-      ]),
-    ]);
-    body.appendChild(actions);
-    cardNode.appendChild(body);
-    return cardNode;
-  }
-
-  function renderIndCandidates() {
-    const container = document.getElementById("ind-cards-container");
-    const search = state.ind.search;
-    if (!search || !search.candidates || !search.candidates.length) {
-      container.replaceChildren(
-        el("p", { className: "empty-state" }, "일치하는 시편이 없습니다. 브리프나 회피 조건을 조정해 보세요.")
-      );
-      return;
-    }
-
-    if (state.ind.tray === "candidates") {
-      container.replaceChildren(...search.candidates.map((c) => renderSpecimenCandidateCard(c)));
-    } else if (state.ind.tray === "stratified") {
-      const nodes = [
-        ...search.representatives.map((c) => renderSpecimenCandidateCard(c, "대표")),
-        ...search.near_counterexamples.map((c) => renderSpecimenCandidateCard(c, "가까운 반례")),
-      ];
-      container.replaceChildren(
-        ...(nodes.length ? nodes : [el("p", { className: "empty-state" }, "계층별 후보가 없습니다.")])
-      );
-    } else {
-      const nodes = search.physical_check_recommended.map((c) => renderSpecimenCandidateCard(c, "실물확인 권장"));
-      container.replaceChildren(
-        ...(nodes.length ? nodes : [el("p", { className: "empty-state" }, "결측으로 인한 실물 확인 권장 후보가 없습니다.")])
-      );
-    }
-  }
-
-  function renderIndTransfer() {
-    const metricsBox = document.getElementById("ind-transfer-metrics");
-    const listBox = document.getElementById("ind-transfer-list");
-    const sess = state.ind.session;
-    const m = state.ind.transferMetrics;
-    if (!sess || !sess.transfer_trials || !sess.transfer_trials.length) {
-      metricsBox.replaceChildren();
-      listBox.replaceChildren(
-        el("p", { className: "empty-state" }, "브리프 정리 후 '새 검증 쌍 생성'을 눌러 추천 없이 판단 일관성과 타인 전달 정확도를 점검하세요.")
-      );
-      return;
-    }
-    const fmt = (v) => (v === null || v === undefined ? "대기중" : `${(v * 100).toFixed(1)}%`);
-    metricsBox.replaceChildren(
-      el("div", { className: "metric-box" }, [el("span", { className: "label" }, "생성된 새 쌍"), el("span", { className: "val" }, String(m.total_trials))]),
-      el("div", { className: "metric-box" }, [el("span", { className: "label" }, "타인 브리프 일치율"), el("span", { className: "val" }, fmt(m.self_partner_agreement))]),
-      el("div", { className: "metric-box" }, [el("span", { className: "label" }, "본인 재검사 일치율"), el("span", { className: "val" }, fmt(m.self_retest_agreement))])
-    );
-
-    listBox.replaceChildren(
-      ...sess.transfer_trials.map((trial) => {
-        const cardA = state.ind.referencedCards[trial.first_id];
-        const cardB = state.ind.referencedCards[trial.second_id];
-        const roleSelect = el("select", {}, [
-          el("option", { value: "self" }, "본인 (Self)"),
-          el("option", { value: "partner" }, "브리프 읽은 타인 (Partner)"),
-          el("option", { value: "self_retest" }, "본인 재검사 (Retest)"),
-        ]);
-        const reasonInput = el("input", { type: "text", placeholder: "판단 근거" });
-        const judge = async (choice) => {
-          try {
-            const view = await api(`/api/ind/sessions/${sess.session_id}/transfer`, {
-              method: "POST",
-              body: {
-                action: "judge",
-                trial_id: trial.trial_id,
-                actor_role: roleSelect.value,
-                choice,
-                reason: reasonInput.value,
-              },
-            });
-            applyIndView(view, { keepSearch: true });
-          } catch (err) {
-            showToast(`전이 검증 오류: ${err.message}`);
-          }
-        };
-        const recorded = Object.entries(trial.judgments || {})
-          .map(([role, info]) => `${role}: ${info.choice}`)
-          .join(" | ");
-        return el("div", { className: "transfer-card" }, [
-          el("div", { className: "panel-head" }, [
-            el("strong", {}, `${trial.trial_id} · ${trial.first_id} vs ${trial.second_id}`),
-            el("span", { className: "pill" }, "점수 숨김"),
-          ]),
-          el("div", { className: "pair-compare-grid" }, [
-            cardA ? renderCardMedia(cardA, `A · ${cardA.specimen_id}`) : null,
-            cardB ? renderCardMedia(cardB, `B · ${cardB.specimen_id}`) : null,
-          ]),
-          cardA && cardB
-            ? el("p", { className: "card-sub" }, `A: ${cardA.name} / B: ${cardB.name}`)
-            : null,
-          recorded ? el("p", { className: "pill sage" }, `기록됨: ${recorded}`) : null,
-          el("div", { className: "facet-add-grid" }, [roleSelect, reasonInput]),
-          el("div", { className: "btn-row" }, [
-            el("button", { type: "button", className: "btn secondary small", onClick: () => judge("A") }, "A 선택"),
-            el("button", { type: "button", className: "btn secondary small", onClick: () => judge("B") }, "B 선택"),
-            el("button", { type: "button", className: "btn secondary small", onClick: () => judge("physical_check") }, "실물확인"),
-          ]),
-        ]);
-      })
-    );
-  }
-
-  function renderIndAll() {
-    renderIndChips();
-    renderIndSidebarBuckets();
-    renderIndNegationBanner();
-    renderIndExpansion();
-    renderDiagnosticPairStage();
-    renderJudgmentsHistory();
-    renderIndCandidates();
-    renderIndTransfer();
-  }
-
-  // Track A Listeners
-  document.getElementById("ind-ref-photo").addEventListener("change", (ev) => {
-    const file = ev.target.files && ev.target.files[0];
-    const preview = document.getElementById("ind-ref-preview");
-    const img = document.getElementById("ind-ref-img");
-    if (state.ind.refPhotoUrl) URL.revokeObjectURL(state.ind.refPhotoUrl);
-    if (file) {
-      state.ind.refPhotoUrl = URL.createObjectURL(file);
-      img.src = state.ind.refPhotoUrl;
-      preview.hidden = false;
-    } else {
-      preview.hidden = true;
-    }
-  });
-
-  document.getElementById("ind-keep-add").addEventListener("click", async () => {
-    const input = document.getElementById("ind-keep-input");
-    const term = input.value.trim();
-    if (!term) return;
-    input.value = "";
-    if (state.ind.sessionId) {
-      await runIndAction("add_keep_term", { term });
-    } else {
-      if (!state.ind.localDraft.keep_terms.includes(term)) state.ind.localDraft.keep_terms.push(term);
-      renderIndChips();
-    }
-  });
-
-  document.getElementById("ind-avoid-add").addEventListener("click", async () => {
-    const input = document.getElementById("ind-avoid-input");
-    const term = input.value.trim();
-    if (!term) return;
-    input.value = "";
-    if (state.ind.sessionId) {
-      await runIndAction("add_avoid_term", { term });
-    } else {
-      if (!state.ind.localDraft.avoid_terms.includes(term)) state.ind.localDraft.avoid_terms.push(term);
-      renderIndChips();
-    }
-  });
-
-  document.getElementById("ind-unsure-add").addEventListener("click", async () => {
-    const input = document.getElementById("ind-unsure-input");
-    const note = input.value.trim();
-    if (!note) return;
-    input.value = "";
-    const cfg = getIndConfig();
-    if (!cfg.unsure_notes.includes(note)) cfg.unsure_notes.push(note);
-    if (state.ind.sessionId) await runIndSearch();
-    else renderIndChips();
-  });
-
-  document.getElementById("ind-facet-keep-btn").addEventListener("click", () => {
-    const key = document.getElementById("ind-facet-key").value;
-    const val = document.getElementById("ind-facet-val").value.trim();
-    if (!val) return;
-    document.getElementById("ind-facet-val").value = "";
-    getIndConfig().keep_facets[key] = val;
-    if (state.ind.sessionId) runIndSearch();
-    else renderIndChips();
-  });
-
-  document.getElementById("ind-facet-avoid-btn").addEventListener("click", () => {
-    const key = document.getElementById("ind-facet-key").value;
-    const val = document.getElementById("ind-facet-val").value.trim();
-    if (!val) return;
-    document.getElementById("ind-facet-val").value = "";
-    getIndConfig().avoid_facets[key] = val;
-    if (state.ind.sessionId) runIndSearch();
-    else renderIndChips();
-  });
-
-  document.getElementById("ind-search-btn").addEventListener("click", runIndSearch);
-  document.getElementById("ind-condition").addEventListener("change", renderDiagnosticPairStage);
-  document.getElementById("ind-facet-key").addEventListener("change", updateFacetDatalist);
-  document.getElementById("ind-session-select").addEventListener("change", async (ev) => {
-    const sid = ev.target.value;
-    if (!sid) {
-      document.getElementById("ind-new-btn").click();
-      return;
-    }
-    try {
-      const view = await api(`/api/ind/sessions/${encodeURIComponent(sid)}`);
-      document.getElementById("ind-raw-brief").value = view.session.raw_brief || "";
-      document.getElementById("ind-condition").value = view.session.condition || "diagnostic_pair";
-      document.getElementById("ind-mode").value = view.session.retrieval_mode || "raw";
-      document.getElementById("ind-rerank").checked = Boolean(view.session.use_feedback_rerank);
-      applyIndView(view);
-    } catch (err) {
-      showToast(`세션 불러오기 오류: ${err.message}`);
-    }
-  });
-  document.getElementById("ind-reflection-save").addEventListener("click", async () => {
-    try {
-      const sid = await ensureIndSession();
-      const view = await api(`/api/ind/sessions/${sid}/reflection`, {
-        method: "POST",
-        body: {
-          reflection_type: document.getElementById("ind-reflection-type").value,
-          note: document.getElementById("ind-reflection-note").value,
-        },
-      });
-      applyIndView(view, { keepSearch: true });
-      showToast("회고가 저장되었습니다.");
-    } catch (err) {
-      showToast(`회고 저장 오류: ${err.message}`);
-    }
-  });
-
-  document.getElementById("ind-undo-btn").addEventListener("click", async () => {
-    if (!state.ind.sessionId) return;
-    try {
-      const res = await api(`/api/ind/sessions/${state.ind.sessionId}/undo`, { method: "POST", body: {} });
-      state.ind.staleOrder = true;
-      applyIndView(res.view, { keepSearch: true });
-      showToast("이전 상태로 되돌렸습니다.");
-    } catch (err) {
-      showToast(`되돌리기 오류: ${err.message}`);
-    }
-  });
-
-  document.getElementById("ind-new-btn").addEventListener("click", () => {
-    localStorage.removeItem("cmf_ind_sid");
-    state.ind.sessionId = null;
-    state.ind.session = null;
-    state.ind.search = null;
-    state.ind.diagnosticPairs = [];
-    state.ind.transferMetrics = null;
-    state.ind.staleOrder = false;
-    state.ind.focusPoint = null;
-    state.ind.localDraft = { keep_terms: [], avoid_terms: [], unsure_notes: [], keep_facets: {}, avoid_facets: {} };
-    document.getElementById("ind-raw-brief").value = "";
-    document.getElementById("ind-session-select").value = "";
-    renderIndAll();
-  });
-
-  document.querySelectorAll("#ind-view-tabs .subtab").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll("#ind-view-tabs .subtab").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      state.ind.tray = btn.dataset.tray;
-      renderIndCandidates();
-    });
-  });
-
-  document.getElementById("ind-transfer-gen").addEventListener("click", async () => {
-    try {
-      const sid = await ensureIndSession();
-      const view = await api(`/api/ind/sessions/${sid}/transfer`, {
-        method: "POST",
-        body: { action: "generate", count: 4 },
-      });
-      applyIndView(view, { keepSearch: true });
-    } catch (err) {
-      showToast(`검증 쌍 생성 오류: ${err.message}`);
-    }
-  });
-
-  document.getElementById("ind-export-md").addEventListener("click", () => {
-    if (!state.ind.sessionId) return showToast("먼저 검색 세션을 시작하세요.");
-    window.location.href = `/api/ind/sessions/${state.ind.sessionId}/export?format=md`;
-  });
-
-  document.getElementById("ind-export-json").addEventListener("click", () => {
-    if (!state.ind.sessionId) return showToast("먼저 검색 세션을 시작하세요.");
-    window.location.href = `/api/ind/sessions/${state.ind.sessionId}/export?format=json`;
-  });
-
-  // ---------------------------------------------------------------------------
-  // Track B: Group Shared Criteria Studio
-  // ---------------------------------------------------------------------------
-  function parseMembersText(text) {
-    return text
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line, idx) => {
-        const [id, name, role] = line.split(":").map((part) => part.trim());
-        return {
-          member_id: id || `M${idx + 1}`,
-          display_name: name || id || `디자이너 ${idx + 1}`,
-          role: role || "Designer",
-        };
-      });
-  }
-
-  async function loadGrpPicker(query) {
-    try {
-      const res = await api(`/api/specimens?q=${encodeURIComponent(query)}&limit=36`);
-      state.grp.pickerItems = res.specimens || [];
-      renderGrpPicker();
-    } catch (err) {
-      showToast(`시편 목록 오류: ${err.message}`);
-    }
-  }
-
-  function renderGrpPicker() {
-    const grid = document.getElementById("grp-picker-grid");
-    const pSet = new Set(state.grp.draftPersonal);
-    const fSet = new Set(state.grp.draftProject);
-    grid.replaceChildren(
-      ...state.grp.pickerItems.map((item) =>
-        el("div", { className: "picker-card" }, [
-          item.has_image
-            ? el("img", { src: item.image_url, alt: item.specimen_id, loading: "lazy" })
-            : null,
-          el("strong", {}, `${item.specimen_id} · ${item.name}`),
-          el("span", { className: "card-sub" }, item.affective_text.slice(0, 56)),
-          el("div", { className: "btn-row" }, [
-            el(
-              "button",
-              {
-                type: "button",
-                className: pSet.has(item.specimen_id) ? "btn slate small" : "btn secondary small",
-                onClick: () => {
-                  if (pSet.has(item.specimen_id)) {
-                    state.grp.draftPersonal = state.grp.draftPersonal.filter((id) => id !== item.specimen_id);
-                  } else {
-                    state.grp.draftPersonal.push(item.specimen_id);
-                  }
-                  renderGrpDraftPicks();
-                  renderGrpPicker();
-                },
-              },
-              pSet.has(item.specimen_id) ? "취향 ✓" : "+ 개인취향"
-            ),
-            el(
-              "button",
-              {
-                type: "button",
-                className: fSet.has(item.specimen_id) ? "btn sage small" : "btn secondary small",
-                onClick: () => {
-                  if (fSet.has(item.specimen_id)) {
-                    state.grp.draftProject = state.grp.draftProject.filter((id) => id !== item.specimen_id);
-                  } else {
-                    state.grp.draftProject.push(item.specimen_id);
-                  }
-                  renderGrpDraftPicks();
-                  renderGrpPicker();
-                },
-              },
-              fSet.has(item.specimen_id) ? "적합 ✓" : "+ 프로젝트적합"
-            ),
-          ]),
-        ])
-      )
-    );
-  }
-
-  function renderGrpDraftPicks() {
-    document.getElementById("grp-personal-picks-txt").textContent = state.grp.draftPersonal.join(", ") || "없음";
-    document.getElementById("grp-project-picks-txt").textContent = state.grp.draftProject.join(", ") || "없음";
-    const box = document.getElementById("grp-pick-reasons");
-    box.replaceChildren(
-      ...state.grp.draftProject.map((sid) =>
-        el("div", { className: "field-row" }, [
-          el("label", {}, `${sid} 적합 선택 이유`),
-          el("input", {
+        h("p.spec__text", { title: card.affective_text || "" }, card.affective_text || ""),
+        missing.length ? h("p.spec__missing", `결측 · ${missing.join(", ")}`) : null,
+        facetPills(card.observed_facets, 4),
+        h(
+          "div.spec__actions",
+          h("input.input.input--sm", {
             type: "text",
-            value: state.grp.draftReasons[sid] || "",
-            placeholder: `${sid}을 프로젝트에 적합한 후보로 고른 이유`,
-            onInput: (ev) => {
-              state.grp.draftReasons[sid] = ev.target.value;
-            },
+            value: A.cardReasons[sid] || "",
+            placeholder: "이유 메모 (선택)",
+            "aria-label": `${sid} 판단 이유`,
+            data: { role: "card-reason", sid },
           }),
-        ])
-      )
-    );
-  }
-
-  function renderGrpPeerPredictionInputs() {
-    const view = state.grp.view;
-    const container = document.getElementById("grp-peer-pred-inputs");
-    if (!view) return;
-    const active = state.grp.activeViewer;
-    const ownSub = (view.submissions || {})[active] || {};
-    const existingPreds = ownSub.peer_predictions || {};
-    const peers = view.members.filter((m) => m.member_id !== active);
-
-    container.replaceChildren(
-      ...peers.map((peer) => {
-        const prev = existingPreds[peer.member_id] || {};
-        const confVal = Math.round((prev.confidence !== undefined ? prev.confidence : 0.6) * 100);
-        const confLabel = el("span", { className: "card-sub" }, `확신도 ${confVal}%`);
-        const slider = el("input", {
-          type: "range",
-          min: "0",
-          max: "100",
-          value: String(confVal),
-          dataset: { predConf: peer.member_id },
-          onInput: (ev) => {
-            confLabel.textContent = `확신도 ${ev.target.value}%`;
-          },
-        });
-        return el("div", { className: "field-row" }, [
-          el("label", {}, `${peer.display_name} (${peer.member_id}) 예상 선택 시편 ID (쉼표 구분)`),
-          el("input", {
-            type: "text",
-            value: (prev.predicted_picks || []).join(", "),
-            placeholder: "예: 가전:011, 뷰티:005",
-            dataset: { predPicks: peer.member_id },
-          }),
-          el("div", { className: "inline-form" }, [slider, confLabel]),
-        ]);
-      })
-    );
-  }
-
-  async function selectGrpViewer(memberId) {
-    state.grp.activeViewer = memberId;
-    const view = await api(`/api/grp/sessions/${state.grp.sessionId}?viewer=${encodeURIComponent(memberId)}`);
-    state.grp.view = view;
-    const ownSub = (view.submissions || {})[memberId];
-    document.getElementById("grp-member-brief").value = ownSub ? ownSub.brief_text || "" : "";
-    document.getElementById("grp-member-constraints").value = ownSub ? (ownSub.must_constraints || []).join(", ") : "";
-    state.grp.draftPersonal = ownSub ? [...(ownSub.personal_picks || [])] : [];
-    state.grp.draftProject = ownSub ? [...(ownSub.project_fit_picks || [])] : [];
-    state.grp.draftReasons = ownSub ? { ...(ownSub.reasons || {}) } : {};
-    renderGrpView();
-  }
-
-  function renderGrpView() {
-    const view = state.grp.view;
-    if (!view) return;
-    localStorage.setItem("cmf_grp_sid", view.session_id);
-    document.getElementById("grp-session-pill").textContent = `팀 ${view.session_id}`;
-    document.getElementById("grp-status-panel").hidden = false;
-    document.getElementById("grp-submit-form-wrap").hidden = false;
-
-    const grpQueue = view.physical_check_queue || [];
-    document.getElementById("grp-queue-count").textContent = String(grpQueue.length);
-    document.getElementById("grp-queue-list").replaceChildren(
-      ...(grpQueue.length
-        ? grpQueue.map((item) => el("li", {}, `${item.specimen_id} · ${item.reason}`))
-        : [el("li", { className: "empty-state" }, "없음")])
-    );
-
-    const activeMember = view.members.find((m) => m.member_id === state.grp.activeViewer) || view.members[0];
-    state.grp.activeViewer = activeMember.member_id;
-    document.getElementById("grp-active-member-label").textContent = `${activeMember.display_name} (${activeMember.role})`;
-
-    const submitted = new Set(view.submitted_members || []);
-    const switcher = document.getElementById("grp-member-switcher");
-    switcher.replaceChildren(
-      ...view.members.map((m) =>
-        el(
-          "button",
-          {
-            type: "button",
-            className: `member-btn ${m.member_id === state.grp.activeViewer ? "active" : ""}`,
-            onClick: () => selectGrpViewer(m.member_id),
-          },
-          [
-            el("span", {}, `${m.display_name} (${m.role})`),
-            el(
-              "span",
-              { className: submitted.has(m.member_id) ? "pill sage" : "pill" },
-              submitted.has(m.member_id) ? (view.revealed ? "공개됨" : "비공개 제출됨") : "대기"
-            ),
-          ]
+          h(
+            "div.spec__btns",
+            h(`button.btn.btn--sm.btn--sage${pinned ? ".is-on" : ""}`, { type: "button", data: { action: "ind-act", act: pinned ? "unpin" : "pin", sid }, title: pinned ? "핀 해제" : "긍정 사례로 핀" }, icon("pin"), pinned ? "해제" : "핀"),
+            h(`button.btn.btn--sm.btn--clay${rejected ? ".is-on" : ""}`, { type: "button", data: { action: "ind-act", act: rejected ? "unreject" : "reject", sid }, title: rejected ? "반례 해제" : "제외 반례로 표시" }, icon("reject"), rejected ? "해제" : "반례"),
+            h(`button.btn.btn--sm.btn--ochre${queued ? ".is-on" : ""}`, { type: "button", disabled: queued, data: { action: "ind-act", act: "physical_check", sid }, title: "실물 확인 대기열에 추가" }, icon("scan"), queued ? "대기" : "실물"),
+            h("button.btn.btn--sm", { type: "button", data: { action: "inspect", sid, ctx: "ind" }, title: "근거 상세" }, icon("doc"), "근거"),
+            free
+              ? h(`button.btn.btn--sm.btn--slate.btn--wide${selIdx >= 0 ? ".is-on" : ""}`, { type: "button", data: { action: "free-select", sid } }, selIdx >= 0 ? `비교 선택됨 · ${selIdx === 0 ? "A" : "B"}` : "비교 선택")
+              : null
+          )
         )
       )
     );
+  }
 
-    const revealBtn = document.getElementById("grp-reveal-btn");
-    revealBtn.disabled = submitted.size < 2;
-    revealBtn.textContent = view.revealed ? "동시 공개 및 재진단 실행" : `동시 공개 실행 (${submitted.size}/${view.members.length} 제출)`;
-    document.getElementById("grp-export-md").disabled = !view.revealed;
-    document.getElementById("grp-export-json").disabled = !view.revealed;
-
-    const privacyBadge = document.getElementById("grp-privacy-badge");
-    privacyBadge.textContent = view.revealed ? "모두 공개됨" : "공개 전 타인 응답 비공개";
-    privacyBadge.className = view.revealed ? "pill sage" : "pill amber";
-
-    renderGrpDraftPicks();
-    renderGrpPeerPredictionInputs();
-    renderGrpPicker();
-
-    const revealPanel = document.getElementById("grp-reveal-panel");
-    const rulesPanel = document.getElementById("grp-rules-panel");
-    const transferPanel = document.getElementById("grp-transfer-panel");
-    revealPanel.hidden = !view.revealed;
-    rulesPanel.hidden = !view.revealed;
-    transferPanel.hidden = !view.revealed;
-    if (!view.revealed) return;
-
-    // Peer prediction metrics
-    const peer = view.peer_prediction_metrics || {};
-    const fmt = (v) => (v === null || v === undefined ? "-" : v.toFixed(3));
-    document.getElementById("grp-peer-metrics").replaceChildren(
-      el("div", { className: "metric-box" }, [el("span", { className: "label" }, "상호 예측 수"), el("span", { className: "val" }, String(peer.total_predictions || 0))]),
-      el("div", { className: "metric-box" }, [el("span", { className: "label" }, "상대 선택 적중률"), el("span", { className: "val" }, peer.hit_rate !== null && peer.hit_rate !== undefined ? `${(peer.hit_rate * 100).toFixed(1)}%` : "-")]),
-      el("div", { className: "metric-box" }, [el("span", { className: "label" }, "평균 Brier (낮을수록 정확)"), el("span", { className: "val" }, fmt(peer.mean_brier))])
-    );
-
-    // Side-by-side submissions
-    document.getElementById("grp-submissions-compare").replaceChildren(
-      ...view.members
-        .filter((m) => view.submissions[m.member_id])
-        .map((m) => {
-          const sub = view.submissions[m.member_id];
-          return el("div", { className: "submission-box" }, [
-            el("strong", {}, `${m.display_name} (${m.role})`),
-            el("p", {}, sub.brief_text || "(원문 미입력)"),
-            el("p", { className: "card-sub" }, `개인 선호: ${(sub.personal_picks || []).join(", ") || "없음"}`),
-            el("p", { className: "card-sub" }, `프로젝트 적합: ${(sub.project_fit_picks || []).join(", ") || "없음"}`),
-            el("p", { className: "card-sub" }, `제약: ${(sub.must_constraints || []).join(", ") || "없음"}`),
-          ]);
-        })
-    );
-
-    // Divergence diagnosis items
-    const divLabels = {
-      same_words_different_picks: ["가짜 합의 · 같은 단어/다른 선택", "terracotta"],
-      different_words_same_picks: ["가짜 이견 · 다른 단어/같은 선택", "amber"],
-      same_picks_different_reasons: ["숨은 이유 분기 · 같은 선택/다른 이유", "amber"],
-      aligned: ["정렬됨", "sage"],
+  function renderTray() {
+    const search = A.search;
+    const tray = $("#ind-tray");
+    const meta = $("#ind-tray-meta");
+    const counts = {
+      all: search ? (search.candidates || []).length : 0,
+      stratified: search ? (search.representatives || []).length + (search.near_counterexamples || []).length : 0,
+      physical: search ? (search.physical_check_recommended || []).length : 0,
     };
-    const diagBox = document.getElementById("grp-diagnosis-list");
-    diagBox.replaceChildren(
-      ...(view.diagnosis_items || []).map((diag) => {
-        const [label, pillCls] = divLabels[diag.divergence_type] || [diag.divergence_type, "slate"];
-        const bp = diag.boundary_pair;
-        const bpCards = bp
-          ? [view.referenced_cards[bp.first_id], view.referenced_cards[bp.second_id]].filter(Boolean)
-          : [];
-        const noteInput = el("input", { type: "text", placeholder: "진단 확인/수정 메모" });
-        const confirmDiag = async (status) => {
-          try {
-            const updated = await api(`/api/grp/sessions/${view.session_id}/confirm-diagnosis`, {
-              method: "POST",
-              body: {
-                diagnosis_id: diag.diagnosis_id,
-                member_id: state.grp.activeViewer,
-                status,
-                note: noteInput.value,
-              },
-            });
-            state.grp.view = updated;
-            renderGrpView();
-          } catch (err) {
-            showToast(`진단 확인 오류: ${err.message}`);
-          }
-        };
-        const draftRule = async () => {
-          try {
-            const updated = await api(`/api/grp/sessions/${view.session_id}/rules`, {
-              method: "POST",
-              body: { action: "draft_from_diagnosis", diagnosis_id: diag.diagnosis_id },
-            });
-            state.grp.view = updated;
-            renderGrpView();
-            showToast("쟁점에서 AI 규칙 초안을 생성했습니다. 검토 후 팀 승인을 눌러주세요.");
-          } catch (err) {
-            showToast(`초안 생성 오류: ${err.message}`);
-          }
-        };
+    $$("#ind-tray-tabs .tab").forEach((tab) => {
+      tab.setAttribute("aria-selected", String(tab.dataset.tray === A.tray));
+      const c = $(".tab__count", tab);
+      if (c) c.textContent = search ? String(counts[tab.dataset.tray]) : "";
+    });
 
-        return el("div", { className: "diagnosis-card" }, [
-          el("div", { className: "panel-head" }, [
-            el("strong", {}, `${diag.diagnosis_id} · ${diag.member_a} vs ${diag.member_b}`),
-            el("span", { className: `pill ${pillCls}` }, `${label} (${diag.approval_state})`),
-          ]),
-          el("p", {}, diag.summary),
-          bp
-            ? el("div", { className: "history-item" }, [
-                el("strong", {}, `경계 대비 시편: ${bp.first_id} vs ${bp.second_id}`),
-                el("span", { className: "pill amber", style: "margin-left:0.4rem;" }, "단독 사진 기반 · 적용 맥락 가정"),
-                el("p", { className: "card-sub" }, bp.hypothesis_text),
-                bpCards.length === 2
-                  ? el("div", { className: "pair-compare-grid" }, bpCards.map((c) => renderCardMedia(c, c.specimen_id)))
-                  : null,
-                el("div", { className: "btn-row", style: "margin-top:0.35rem;" }, [
-                  el(
-                    "button",
-                    {
-                      type: "button",
-                      className: "btn amber small",
-                      onClick: async () => {
-                        try {
-                          const updated = await api(`/api/grp/sessions/${view.session_id}/physical-check`, {
-                            method: "POST",
-                            body: { specimen_id: bp.first_id, reason: `${diag.diagnosis_id} 경계 실물 확인`, actor_id: state.grp.activeViewer || "team" },
-                          });
-                          state.grp.view = updated;
-                          renderGrpView();
-                          showToast(`${bp.first_id}이(가) 팀 실물 확인 대기열에 추가되었습니다.`);
-                        } catch (err) {
-                          showToast(`실물 확인 추가 오류: ${err.message}`);
-                        }
-                      },
-                    },
-                    `${bp.first_id} 팀 실물확인 추가`
-                  ),
-                ]),
-              ])
-            : null,
-          el("div", { className: "inline-form", style: "margin-top:0.5rem;" }, [
-            noteInput,
-            el("button", { type: "button", className: "btn sage small", onClick: () => confirmDiag("user_approved") }, "진단 동의"),
-            el("button", { type: "button", className: "btn secondary small", onClick: () => confirmDiag("user_edited") }, "수정 메모"),
-            el("button", { type: "button", className: "btn terracotta small", onClick: () => confirmDiag("user_rejected") }, "해석 거절"),
-            el("button", { type: "button", className: "btn amber small", onClick: draftRule }, "AI 규칙 초안 만들기"),
-          ]),
-        ]);
-      })
+    if (!search) {
+      meta.hidden = true;
+      setKids(tray, emptyState("검색 결과가 여기에 표시됩니다. 각 카드는 원문 출처, INPUT 코드 검증 여부, 결측 속성을 함께 보여줍니다."));
+      return;
+    }
+    meta.hidden = false;
+    setKids(
+      meta,
+      h("span", "실행 질의 ", h("b", search.executed_query || "—")),
+      h("span", "인덱스 ", h("b", modeLabel(search.mode))),
+      h("span", "핀·반례 반영 ", h("b", search.use_feedback_rerank ? "켜짐" : "꺼짐")),
+      search.latency_ms !== undefined ? h("span", "지연 ", h("b.mono", `${search.latency_ms} ms`)) : null,
+      A.stale ? h("span", badge("순서 고정됨", "ochre")) : null
     );
 
-    // Rules history & rule evaluation
-    const rulesHistory = document.getElementById("grp-rules-history");
-    const rules = view.rules || [];
-    rulesHistory.replaceChildren(
-      ...(rules.length
-        ? [...rules].reverse().map((r) =>
-            el("div", { className: "history-item" }, [
-              el("div", { className: "panel-head" }, [
-                el("strong", {}, `${r.rule_id} v${r.version} · ${r.scope}`),
-                el(
-                  "span",
-                  {
-                    className: `pill ${
-                      r.status === "team_approved" ? "sage" : r.status === "ai_draft" ? "amber" : ""
-                    }`,
-                  },
-                  r.status
-                ),
-              ]),
-              el("p", {}, r.statement),
-              el("p", { className: "card-sub" }, `포함: ${(r.include_keywords || []).join(", ") || "-"} | 제외: ${(r.exclude_keywords || []).join(", ") || "-"}`),
-              r.status === "ai_draft"
-                ? el(
-                    "button",
-                    {
-                      type: "button",
-                      className: "btn sage small",
-                      onClick: async () => {
-                        try {
-                          const updated = await api(`/api/grp/sessions/${view.session_id}/rules`, {
-                            method: "POST",
-                            body: {
-                              action: "upsert",
-                              rule_id: r.rule_id,
-                              scope: r.scope,
-                              statement: r.statement,
-                              include_keywords: r.include_keywords,
-                              exclude_keywords: r.exclude_keywords,
-                              positive_ids: r.positive_ids,
-                              counterexample_ids: r.counterexample_ids,
-                              deferred_reason: r.deferred_reason,
-                              status: "team_approved",
-                              author: state.grp.activeViewer,
-                            },
-                          });
-                          state.grp.view = updated;
-                          renderGrpView();
-                        } catch (err) {
-                          showToast(`규칙 승인 오류: ${err.message}`);
-                        }
-                      },
-                    },
-                    "이 초안을 팀 기준으로 승인 (v+1)"
+    if (!counts.all) {
+      setKids(tray, emptyState("일치하는 시편이 없습니다. 브리프나 회피 조건을 조정해 보세요."));
+      return;
+    }
+
+    if (A.tray === "stratified") {
+      const reps = search.representatives || [];
+      const near = search.near_counterexamples || [];
+      setKids(
+        tray,
+        h(
+          "div.gallery-group",
+          h("div.gallery-group__head", h("span.panel__title", "대표 시편"), h("span.hint", "브리프를 가장 잘 대표하는 후보")),
+          reps.length ? h("div.gallery", reps.map((c) => specCard(c, "대표"))) : emptyState("대표 후보가 없습니다.", true)
+        ),
+        h(
+          "div.gallery-group",
+          h("div.gallery-group__head", h("span.panel__title", { style: { color: "var(--clay)" } }, "가까운 반례"), h("span.hint", "점수는 가깝지만 조건과 충돌하거나 경계에 있는 후보")),
+          near.length ? h("div.gallery", near.map((c) => specCard(c, "반례"))) : emptyState("가까운 반례가 없습니다.", true)
+        )
+      );
+    } else if (A.tray === "physical") {
+      const phys = search.physical_check_recommended || [];
+      setKids(
+        tray,
+        phys.length
+          ? [callout("", icon("scan"), h("span", "구조 속성이 결측되어 사진·문장만으로는 판단이 어려운 후보입니다. 실물 확인 대기열로 보내세요.")), h("div.gallery", { style: { "margin-top": "14px" } }, phys.map((c) => specCard(c, "실물")))]
+          : emptyState("결측으로 인한 실물 확인 권장 후보가 없습니다.")
+      );
+    } else {
+      setKids(tray, h("div.gallery", search.candidates.map((c) => specCard(c))));
+    }
+  }
+
+  function renderTransfer() {
+    const s = A.session;
+    const trials = (s && s.transfer_trials) || [];
+    const m = A.metrics || {};
+    if (!trials.length) {
+      setKids($("#ind-transfer-kpi"));
+      setKids($("#ind-transfer-list"), emptyState("브리프를 정리한 뒤 ‘새 검증 쌍 생성’을 누르세요. 추천 점수 없이 본인 판단 일관성과 타인 전달 정확도를 점검합니다."));
+      return;
+    }
+    setKids(
+      $("#ind-transfer-kpi"),
+      h(
+        "div.kpis",
+        kpi("생성된 검증 쌍", String(m.total_trials || trials.length)),
+        kpi("본인 ↔ 타인 일치율", fmtPct(m.self_partner_agreement), `${m.partner_paired_trials || 0}쌍 비교`),
+        kpi("본인 재검사 일치율", fmtPct(m.self_retest_agreement), `${m.retest_paired_trials || 0}쌍 비교`)
+      )
+    );
+    setKids(
+      $("#ind-transfer-list"),
+      h(
+        "div.trial-list",
+        trials.map((t) => {
+          const role = A.transferRole[t.trial_id] || "self";
+          const done = t.judgments || {};
+          const a = cardCache.get(t.first_id) || { specimen_id: t.first_id };
+          const b = cardCache.get(t.second_id) || { specimen_id: t.second_id };
+          return h(
+            "article.trial",
+            h("div.row.row--between", h("strong.mono", t.trial_id), badge("점수 숨김", "", true)),
+            h(
+              "div.trial__pair",
+              h("div.stack.stack--tight", h("button.thumb", { type: "button", data: { action: "inspect", sid: t.first_id, ctx: "ind" } }, frame(a, { tag: "A" })), h("span.hint", a.name || t.first_id)),
+              h("div.stack.stack--tight", h("button.thumb", { type: "button", data: { action: "inspect", sid: t.second_id, ctx: "ind" } }, frame(b, { tag: "B" })), h("span.hint", b.name || t.second_id))
+            ),
+            h(
+              "div.trial__roles",
+              Object.keys(ROLE_LABEL).map((r) => badge(`${ROLE_LABEL[r]} ${done[r] ? "✓" : "–"}`, done[r] ? "sage" : "", !done[r]))
+            ),
+            h(
+              "div.seg",
+              { role: "radiogroup", "aria-label": `${t.trial_id} 판단자` },
+              Object.entries(ROLE_LABEL).map(([r, label]) =>
+                h("label.seg__opt", h("input", { type: "radio", name: `tr-role-${t.trial_id}`, value: r, checked: r === role, data: { role: "transfer-role", trial: t.trial_id } }), h("span", label))
+              )
+            ),
+            h("input.input.input--sm", {
+              type: "text",
+              value: A.transferReason[t.trial_id] || "",
+              placeholder: "판단 근거",
+              "aria-label": `${t.trial_id} 판단 근거`,
+              data: { role: "transfer-reason", trial: t.trial_id },
+            }),
+            h(
+              "div.trial__choices",
+              CHOICES.map(([value, label, cls]) => h(`button.btn.btn--sm.${cls}`, { type: "button", data: { action: "transfer-judge", trial: t.trial_id, choice: value } }, value === "A" || value === "B" ? value : label))
+            ),
+            Object.keys(done).length
+              ? h(
+                  "details",
+                  h("summary.hint", "기록된 선택 보기 (재검사·타인 판단 전에는 열지 마세요)"),
+                  h(
+                    "ul.stack.stack--tight",
+                    { style: { "margin-top": "6px" } },
+                    Object.entries(done).map(([r, info]) => h("li.hint", `${ROLE_LABEL[r] || r}: ${CHOICE_LABEL[info.choice] || info.choice}${info.reason ? ` — ${info.reason}` : ""}`))
                   )
-                : null,
-            ])
-          )
-        : [el("p", { className: "empty-state" }, "아직 등록된 조건부 규칙이 없습니다.")])
+                )
+              : null
+          );
+        })
+      )
     );
+  }
 
-    const ruleEval = view.rule_evaluation || {};
-    const renderMiniRuleCards = (items, isBreaker) =>
-      items && items.length
-        ? items.map((item) =>
-            el("article", { className: "specimen-card" }, [
-              renderCardMedia(item.card, isBreaker ? "경계 반례" : `점수 ${item.rule_score}`),
-              el("div", { className: "card-body" }, [
-                el("strong", {}, `${item.specimen_id} · ${item.card.name}`),
-                el("p", { className: "card-affective" }, item.card.affective_text),
-                isBreaker
-                  ? el("p", { className: "pill terracotta" }, item.reason)
-                  : el("p", { className: "pill sage" }, `충족 규칙: ${(item.matched_rules || []).join(", ")}`),
-              ]),
-            ])
-          )
-        : [el("p", { className: "empty-state" }, isBreaker ? "승인된 규칙을 깨는 경계 반례가 없습니다." : "승인된 규칙을 먼저 저장하세요.")];
-
-    document.getElementById("grp-rule-ranked").replaceChildren(...renderMiniRuleCards(ruleEval.rule_ranked_candidates, false));
-    document.getElementById("grp-rule-breakers").replaceChildren(...renderMiniRuleCards(ruleEval.rule_breakers, true));
-
-    // Group transfer
-    const tm = view.transfer_metrics || {};
-    const pct = (v) => (v === null || v === undefined ? "대기중" : `${(v * 100).toFixed(1)}%`);
-    document.getElementById("grp-transfer-metrics").replaceChildren(
-      el("div", { className: "metric-box" }, [el("span", { className: "label" }, "독립 판단 쌍별 일치율"), el("span", { className: "val" }, pct(tm.pairwise_agreement_rate))]),
-      el("div", { className: "metric-box" }, [el("span", { className: "label" }, "제약 충족률"), el("span", { className: "val" }, pct(tm.constraint_satisfaction_rate))])
+  function railItem(sid, note, actions) {
+    const card = cardCache.get(sid);
+    return h(
+      "li.rail-item",
+      h("div.rail-item__thumb", card && card.has_image && card.image_url ? h("img", { src: card.image_url, alt: "", loading: "lazy" }) : null),
+      h("div", { style: { "min-width": "0" } }, h("div.rail-item__id", sid), h("div.rail-item__note", { title: note || "" }, note || (card && card.name) || "")),
+      h("div.rail-item__acts", actions)
     );
+  }
 
-    document.getElementById("grp-transfer-list").replaceChildren(
-      ...(view.transfer_trials || []).map((trial) => {
-        const card = view.referenced_cards[trial.specimen_id];
-        const reasonInput = el("input", { type: "text", placeholder: "독립 판단 근거 및 적용 규칙" });
-        const metCheckbox = el("input", { type: "checkbox", checked: true });
-        const judge = async (decision) => {
-          try {
-            const updated = await api(`/api/grp/sessions/${view.session_id}/transfer`, {
-              method: "POST",
-              body: {
-                action: "judge",
-                trial_id: trial.trial_id,
-                member_id: state.grp.activeViewer,
-                decision,
-                constraints_met: metCheckbox.checked,
-                reason: reasonInput.value,
-              },
-            });
-            state.grp.view = updated;
-            renderGrpView();
-          } catch (err) {
-            showToast(`독립 심사 오류: ${err.message}`);
-          }
-        };
-        const recorded = view.transfer_revealed
-          ? Object.entries(trial.judgments || {})
-              .map(([m, j]) => `${m}: ${j.decision}`)
-              .join(" | ")
-          : `비공개 제출: ${(trial.submitted_members || Object.keys(trial.judgments || {})).join(", ") || "대기"}`;
-        return el("div", { className: "transfer-card" }, [
-          el("div", { className: "panel-head" }, [
-            el("strong", {}, `${trial.trial_id} · ${trial.specimen_id}`),
-            el("span", { className: "pill" }, `${activeMember.display_name} 독립 심사`),
-          ]),
-          card ? renderCardMedia(card, card.specimen_id) : null,
-          card ? el("p", { className: "card-affective" }, card.affective_text) : null,
-          recorded ? el("p", { className: "pill sage" }, `기록됨: ${recorded}`) : null,
-          el("label", { className: "checkbox-row" }, [metCheckbox, el("span", {}, "사전 필수 제약 충족")]),
-          reasonInput,
-          el("div", { className: "btn-row", style: "margin-top:0.4rem;" }, [
-            el("button", { type: "button", className: "btn sage small", onClick: () => judge("accept") }, "채택"),
-            el("button", { type: "button", className: "btn terracotta small", onClick: () => judge("reject") }, "제외"),
-            el("button", { type: "button", className: "btn amber small", onClick: () => judge("physical_check") }, "실물확인"),
-          ]),
-        ]);
+  function renderRail() {
+    const s = A.session;
+    const cfg = indCfg();
+    const notes = (s && s.specimen_notes) || {};
+    const brief = (s && s.raw_brief) || $("#ind-raw-brief").value.trim();
+    const inspectBtn = (sid) => h("button.icon-btn", { type: "button", "aria-label": `${sid} 근거 상세`, data: { action: "inspect", sid, ctx: "ind" } }, icon("eye"));
+
+    const section = (title, color, items, emptyText) =>
+      h(
+        "section.rail-section",
+        h("div.rail-section__head", h("span.rail-section__dot", { style: { background: color } }), h("span.eyebrow", title), h("span.rail-section__count", String(items.length))),
+        items.length ? h("ul.rail-list", items) : emptyState(emptyText, true)
+      );
+
+    const pins = ((s && s.pinned_ids) || []).map((sid) =>
+      railItem(sid, notes[sid], [inspectBtn(sid), h("button.icon-btn", { type: "button", "aria-label": `${sid} 핀 해제`, data: { action: "ind-act", act: "unpin", sid } }, icon("close"))])
+    );
+    const rejects = ((s && s.rejected_ids) || []).map((sid) =>
+      railItem(sid, notes[sid], [inspectBtn(sid), h("button.icon-btn", { type: "button", "aria-label": `${sid} 반례 해제`, data: { action: "ind-act", act: "unreject", sid } }, icon("close"))])
+    );
+    const queue = ((s && s.physical_check_queue) || []).map((q) => railItem(q.specimen_id, q.reason, [inspectBtn(q.specimen_id)]));
+
+    setKids(
+      $("#ind-rail"),
+      h(
+        "div.rail-brief",
+        h("div.row.row--between", h("span.eyebrow", "현재 브리프"), s ? badge(IND_COND[s.condition] || s.condition, "", true) : null),
+        h("p.rail-brief__text", brief || "아직 브리프가 없습니다."),
+        cfg.keep_terms.length || cfg.avoid_terms.length
+          ? h(
+              "div.chips",
+              { style: { "margin-top": "8px" } },
+              cfg.keep_terms.map((t) => h("span.chip.chip--keep.chip--static", t)),
+              cfg.avoid_terms.map((t) => h("span.chip.chip--avoid.chip--static", t))
+            )
+          : null
+      ),
+      section("긍정 사례", "var(--sage)", pins, "핀한 시편이 없습니다."),
+      section("제외 반례", "var(--clay)", rejects, "제외한 반례가 없습니다."),
+      section("실물 확인 대기열", "var(--ochre)", queue, "실물 확인 대기 중인 시편이 없습니다.")
+    );
+  }
+
+  function renderInd() {
+    renderIndHeader();
+    renderIndChips();
+    renderIndSignals();
+    renderPairStage();
+    renderHypothesis();
+    renderTray();
+    renderTransfer();
+    renderRail();
+  }
+
+  // ---- Track A actions -------------------------------------------------------
+  async function submitPairChoice(choice) {
+    const pair = activePair();
+    if (!pair) return;
+    const reason = A.pairDraft.reason.trim();
+    if (!reason) {
+      toast("선택 이유를 먼저 적어주세요. 이유가 기록된 뒤에 AI 가설이 공개됩니다.", "error");
+      const input = $("#ind-pair-reason");
+      if (input) input.focus();
+      return;
+    }
+    try {
+      const sid = await ensureIndSession();
+      const res = await api(`/api/ind/sessions/${enc(sid)}/judge-pair`, {
+        method: "POST",
+        body: {
+          first_id: pair.first_id,
+          second_id: pair.second_id,
+          choice,
+          reason,
+          visual_focus_note: A.pairDraft.note,
+          visual_focus_point: A.focus,
+          // Free-compare pairs send empty strings so the server computes the real contrast hypothesis.
+          ai_hypothesis: pair.hypothesis_text || "",
+          confounds_warning: pair.confounds_warning || "",
+        },
+      });
+      A.revealedJid = res.judgment.judgment_id;
+      A.freeSel = [];
+      A.focus = null;
+      A.pairDraft = { key: "", reason: "", note: "" };
+      A.pairCursor = 0;
+      if (A.search) A.stale = true;
+      applyIndView(res.view, { keepSearch: true });
+      toast("선택이 기록되었습니다. 공개된 AI 가설을 검토하세요.", "ok");
+      const hyp = $("#ind-hyp");
+      if (hyp && hyp.firstElementChild) hyp.firstElementChild.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } catch (err) {
+      toast(`쌍 판단 실패: ${err.message}`, "error");
+    }
+  }
+
+  async function reviewHypothesis(jid, status) {
+    const input = $(`[data-role="hyp-edit"][data-jid="${CSS.escape(jid)}"]`);
+    try {
+      const res = await api(`/api/ind/sessions/${enc(A.sessionId)}/hypothesis`, {
+        method: "POST",
+        body: { judgment_id: jid, status, edited_hypothesis: input ? input.value : "" },
+      });
+      applyIndView(res.view, { keepSearch: true });
+      toast(status === "user_approved" ? "가설을 승인했습니다." : status === "user_edited" ? "수정한 가설을 저장했습니다." : "가설을 거절했습니다.", "ok");
+    } catch (err) {
+      toast(`가설 검토 오류: ${err.message}`, "error");
+    }
+  }
+
+  async function addTerm(kind, value) {
+    const term = value.trim();
+    if (!term) return;
+    const cfg = indCfg();
+    if (kind === "unsure") {
+      if (!cfg.unsure_notes.includes(term)) cfg.unsure_notes.push(term);
+      if (A.sessionId) await runIndSearch();
+      else renderInd();
+      return;
+    }
+    if (A.sessionId) {
+      await indAction(kind === "keep" ? "add_keep_term" : "add_avoid_term", { term });
+    } else {
+      const list = kind === "keep" ? cfg.keep_terms : cfg.avoid_terms;
+      if (!list.includes(term)) list.push(term);
+      renderInd();
+    }
+  }
+
+  async function removeTerm(kind, term) {
+    const cfg = indCfg();
+    if (kind === "unsure") {
+      cfg.unsure_notes = cfg.unsure_notes.filter((t) => t !== term);
+      if (A.sessionId) await runIndSearch();
+      else renderInd();
+      return;
+    }
+    if (A.sessionId) {
+      await indAction(kind === "keep" ? "remove_keep_term" : "remove_avoid_term", { term });
+    } else {
+      const key = kind === "keep" ? "keep_terms" : "avoid_terms";
+      cfg[key] = cfg[key].filter((t) => t !== term);
+      renderInd();
+    }
+  }
+
+  async function setFacet(kind, key, value) {
+    const cfg = indCfg();
+    const bucket = kind === "keep" ? cfg.keep_facets : cfg.avoid_facets;
+    if (value === null) delete bucket[key];
+    else bucket[key] = value;
+    if (A.sessionId) await runIndSearch();
+    else renderInd();
+  }
+
+  async function judgeTransfer(trialId, choice) {
+    try {
+      const view = await api(`/api/ind/sessions/${enc(A.sessionId)}/transfer`, {
+        method: "POST",
+        body: {
+          action: "judge",
+          trial_id: trialId,
+          actor_role: A.transferRole[trialId] || "self",
+          choice,
+          reason: A.transferReason[trialId] || "",
+        },
+      });
+      A.transferReason[trialId] = "";
+      applyIndView(view, { keepSearch: true });
+      toast(`${trialId} · ${ROLE_LABEL[A.transferRole[trialId] || "self"]} 판단을 기록했습니다.`, "ok");
+    } catch (err) {
+      toast(`전이 검증 오류: ${err.message}`, "error");
+    }
+  }
+
+  // =========================================================================
+  // 6. Track B — Team Shared Criteria Studio
+  // =========================================================================
+
+  const emptyRuleForm = () => ({ rule_id: "", scope: "", statement: "", include: "", exclude: "", pos: "", ce: "", deferred: "" });
+
+  const B = {
+    sessionId: null,
+    view: null,
+    viewer: null,
+    step: 1,
+    shieldFor: null,
+    drafts: {},
+    picker: [],
+    pickerQuery: "",
+    memberRows: [
+      { id: "M1", name: "디자이너 A", role: "CMF" },
+      { id: "M2", name: "디자이너 B", role: "ID" },
+      { id: "M3", name: "디자이너 C", role: "PM" },
+    ],
+    revealLatency: null,
+    gt: {},
+    diagNotes: {},
+    ruleForm: emptyRuleForm(),
+  };
+
+  const grpCondition = () => ($('input[name="grp-condition"]:checked') || {}).value || "blind_reveal_diagnostic_rules";
+  const memberOf = (mid) => (B.view ? B.view.members.find((m) => m.member_id === mid) : null);
+  const memberName = (mid) => {
+    const m = memberOf(mid);
+    return m ? m.display_name : mid;
+  };
+
+  function getDraft(mid) {
+    if (!B.drafts[mid]) {
+      const sub = (B.view && B.view.submissions && B.view.submissions[mid]) || null;
+      const preds = {};
+      for (const [target, p] of Object.entries((sub && sub.peer_predictions) || {})) {
+        preds[target] = { picks: (p.predicted_picks || []).join(", "), conf: Math.round((p.confidence ?? 0.6) * 100) };
+      }
+      B.drafts[mid] = {
+        brief: sub ? sub.brief_text || "" : "",
+        constraints: sub ? (sub.must_constraints || []).join(", ") : "",
+        personal: sub ? [...(sub.personal_picks || [])] : [],
+        project: sub ? [...(sub.project_fit_picks || [])] : [],
+        reasons: sub ? { ...(sub.reasons || {}) } : {},
+        preds,
+      };
+    }
+    return B.drafts[mid];
+  }
+
+  async function fetchGrp() {
+    const q = B.viewer ? `?viewer=${enc(B.viewer)}` : "";
+    return api(`/api/grp/sessions/${enc(B.sessionId)}${q}`);
+  }
+
+  function setGrpView(view) {
+    B.view = view;
+    B.sessionId = view.session_id;
+    localStorage.setItem(LS_GRP, view.session_id);
+    rememberCards(view.referenced_cards);
+    const re = view.rule_evaluation || {};
+    rememberCards([...(re.rule_ranked_candidates || []), ...(re.rule_breakers || [])].map((r) => r.card));
+    if (!B.viewer || !memberOf(B.viewer)) B.viewer = view.members[0] ? view.members[0].member_id : null;
+    renderGrp();
+  }
+
+  async function grpPost(endpoint, body) {
+    const res = await api(`/api/grp/sessions/${enc(B.sessionId)}/${endpoint}`, { method: "POST", body });
+    setGrpView(await fetchGrp());
+    return res;
+  }
+
+  async function loadGrp(sid, { quiet = false } = {}) {
+    B.sessionId = sid;
+    B.viewer = null;
+    B.drafts = {};
+    B.shieldFor = null;
+    B.gt = {};
+    B.diagNotes = {};
+    B.revealLatency = null;
+    B.ruleForm = emptyRuleForm();
+    const first = await api(`/api/grp/sessions/${enc(sid)}`);
+    B.viewer = first.members[0] ? first.members[0].member_id : null;
+    const view = B.viewer ? await fetchGrp() : first;
+    $("#grp-project-brief").value = view.project_brief || "";
+    $("#grp-constraints").value = (view.required_constraints || []).join(", ");
+    $$('input[name="grp-condition"]').forEach((r) => (r.checked = r.value === view.condition));
+    B.memberRows = view.members.map((m) => ({ id: m.member_id, name: m.display_name, role: m.role }));
+    B.step = view.revealed ? 3 : 2;
+    setGrpView(view);
+    if (!quiet) toast(`팀 세션 ${sid}을(를) 이어서 엽니다.`, "ok");
+  }
+
+  // ---- Stepper ----------------------------------------------------------------
+  function stepAvailable(n) {
+    const v = B.view;
+    if (n === 1) return true;
+    if (!v) return false;
+    if (n <= 3) return true;
+    return Boolean(v.revealed);
+  }
+
+  function stepDone(n) {
+    const v = B.view;
+    if (!v) return false;
+    if (n === 1) return true;
+    if (n === 2) return v.submitted_members.length >= v.members.length;
+    if (n === 3) return v.revealed;
+    if (n === 4) return (v.rules || []).some((r) => r.status === "team_approved");
+    if (n === 5) return v.transfer_revealed;
+    return false;
+  }
+
+  function renderStepper() {
+    if (!stepAvailable(B.step)) B.step = B.view ? 2 : 1;
+    $$("#grp-stepper .step").forEach((btn) => {
+      const n = Number(btn.dataset.step);
+      btn.disabled = !stepAvailable(n);
+      btn.classList.toggle("is-current", n === B.step);
+      btn.classList.toggle("is-done", n !== B.step && stepDone(n));
+      btn.setAttribute("aria-current", n === B.step ? "step" : "false");
+      const num = $(".step__num", btn);
+      setKids(num, n !== B.step && stepDone(n) ? icon("check") : String(n));
+    });
+    $$("[data-step-panel]").forEach((panel) => (panel.hidden = Number(panel.dataset.stepPanel) !== B.step));
+  }
+
+  function renderGrpHead() {
+    const v = B.view;
+    const box = $("#grp-head-session");
+    if (!v) {
+      setKids(box, h("span.session-tag", "팀 세션 없음 · 1단계에서 시작"));
+      return;
+    }
+    setKids(
+      box,
+      badge(GRP_COND[v.condition] || v.condition, "slate"),
+      h("span.session-tag", { style: { "margin-left": "0" } }, `TEAM ${v.session_id}`),
+      h("button.btn.btn--sm", { type: "button", disabled: !v.revealed, title: v.revealed ? "" : "동시 공개 후 내보낼 수 있습니다", data: { action: "grp-export", format: "md" } }, icon("download"), "결정 기록 .md"),
+      h("button.btn.btn--sm", { type: "button", disabled: !v.revealed, title: v.revealed ? "" : "동시 공개 후 내보낼 수 있습니다", data: { action: "grp-export", format: "json" } }, icon("download"), ".json")
+    );
+    const sel = $("#grp-session-select");
+    if ($$("option", sel).some((o) => o.value === v.session_id)) sel.value = v.session_id;
+  }
+
+  function renderMembersBar() {
+    const bar = $("#grp-members-bar");
+    const v = B.view;
+    if (!v || B.step === 1) {
+      bar.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+    const submitted = new Set(v.submitted_members || []);
+    setKids(
+      bar,
+      h("span.eyebrow", { style: { "margin-right": "6px" } }, v.revealed ? "검토자" : "현재 화면 사용자"),
+      v.members.map((m) => {
+        const cls = ["button.member", m.member_id === B.viewer && "is-active", submitted.has(m.member_id) && "is-submitted"].filter(Boolean).join(".");
+        return h(
+          cls,
+          { type: "button", "aria-pressed": String(m.member_id === B.viewer), data: { action: "grp-member", mid: m.member_id }, title: submitted.has(m.member_id) ? "제출 완료" : "미제출" },
+          h("span.member__avatar", m.member_id.slice(0, 3)),
+          h("span", m.display_name),
+          h("span.member__role", m.role),
+          h("span.member__state", submitted.has(m.member_id) ? icon("check") : null)
+        );
+      }),
+      h("span.hint", { style: { "margin-left": "auto" } }, v.revealed ? "공개 완료" : `제출 ${submitted.size}/${v.members.length}`)
+    );
+  }
+
+  function renderMemberRows() {
+    setKids(
+      $("#grp-member-rows"),
+      B.memberRows.map((row, idx) =>
+        h(
+          "div.member-row",
+          h("input.input.input--sm.mono", { type: "text", value: row.id, placeholder: "ID", "aria-label": `구성원 ${idx + 1} ID`, data: { role: "member-field", idx, field: "id" } }),
+          h("input.input.input--sm", { type: "text", value: row.name, placeholder: "이름", "aria-label": `구성원 ${idx + 1} 이름`, data: { role: "member-field", idx, field: "name" } }),
+          h("input.input.input--sm", { type: "text", value: row.role, placeholder: "역할", "aria-label": `구성원 ${idx + 1} 역할`, data: { role: "member-field", idx, field: "role" } }),
+          h("button.icon-btn", { type: "button", "aria-label": `구성원 ${idx + 1} 삭제`, data: { action: "grp-member-remove", idx } }, icon("close"))
+        )
+      )
+    );
+  }
+
+  function shieldView() {
+    const m = memberOf(B.shieldFor);
+    return h(
+      "div.shield",
+      h("span.shield__icon", icon("eyeoff")),
+      h("h3", `${m ? m.display_name : B.shieldFor} 차례입니다`),
+      h("p", "블라인드 보호 화면입니다. 다른 구성원은 화면에서 눈을 돌려 주세요. 전환하면 이 구성원 본인의 응답만 표시됩니다."),
+      h(
+        "div.row",
+        h("button.btn.btn--primary", { type: "button", data: { action: "shield-confirm" } }, `${m ? m.display_name : B.shieldFor}(으)로 전환`),
+        h("button.btn", { type: "button", data: { action: "shield-cancel" } }, "취소")
+      )
+    );
+  }
+
+  // ---- Step 2 · submission ----------------------------------------------------
+  function renderSubmit() {
+    const v = B.view;
+    const box = $("#grp-submit");
+    const me = memberOf(B.viewer);
+    if (!me) {
+      setKids(box, emptyState("구성원을 선택하세요."));
+      return;
+    }
+    const d = getDraft(B.viewer);
+    const submitted = v.submitted_members.includes(B.viewer);
+    setKids($("#grp-submit-sub"), `${me.display_name} · ${me.role}`);
+    setKids($("#grp-privacy"), v.revealed ? badge("동시 공개됨", "sage") : badge("공개 전 · 타인 응답 비공개", "slate"), submitted ? badge("제출됨", "sage") : badge("미제출", "", true));
+
+    const pickBox = (title, kind, ids, tone) =>
+      h(
+        "div.pick-box",
+        h("div.pick-box__head", h("span.eyebrow", title), h("span.mono.muted", String(ids.length))),
+        ids.length
+          ? h(
+              "div.chips",
+              ids.map((sid) =>
+                h(`span.chip.chip--${tone}`, h("span.mono", sid), h("button.chip__x", { type: "button", "aria-label": `${sid} 선택 해제`, data: { action: "pick-remove", kind, sid } }, "✕"))
+              )
+            )
+          : h("p.hint", "오른쪽 시편 목록에서 고르세요.")
+      );
+
+    const allPicks = unique([...d.project, ...d.personal]);
+    const peers = v.members.filter((m) => m.member_id !== B.viewer);
+
+    setKids(
+      box,
+      v.revealed ? callout("slate", icon("alert"), h("span", "이미 동시 공개된 세션입니다. 제출을 수정하면 3단계에서 ‘재진단’을 실행해야 진단에 반영됩니다.")) : null,
+      v.project_brief || (v.required_constraints || []).length
+        ? h(
+            "div.stack.stack--tight",
+            { style: { margin: "0 0 18px" } },
+            h("span.eyebrow", "공통 프로젝트 브리프"),
+            h("p.compare__brief", v.project_brief || "(브리프 없음)"),
+            (v.required_constraints || []).length ? h("div.chips", v.required_constraints.map((c) => h("span.chip.chip--unsure.chip--static", c))) : null
+          )
+        : null,
+      h(
+        "div.submit-layout",
+        h(
+          "div.stack.stack--loose",
+          h(
+            "div.field",
+            h("label.field__label", { for: "grp-brief-input" }, "내 브리프 해석 · 판단 원문"),
+            h("textarea.textarea", { id: "grp-brief-input", rows: "4", placeholder: "내가 해석한 감성 기준과 피해야 할 인상을 적으세요", data: { role: "grp-brief" }, value: d.brief })
+          ),
+          h(
+            "div.field",
+            h("label.field__label", { for: "grp-must-input" }, "내가 추가한 필수 제약 · 쉼표 구분"),
+            h("input.input", { id: "grp-must-input", type: "text", placeholder: "예: 2도 이하 반사, 금속 냉기 완화", data: { role: "grp-constraints" }, value: d.constraints })
+          ),
+          h("div.pick-summary", pickBox("개인 선호", "personal", d.personal, "slate"), pickBox("프로젝트 적합", "project", d.project, "keep")),
+          allPicks.length
+            ? h(
+                "div.field",
+                h("span.field__label", "시편별 선택 이유"),
+                h(
+                  "div.reason-list",
+                  allPicks.map((sid) =>
+                    h(
+                      "div.reason-row",
+                      h("span.mono", sid),
+                      h("input.input.input--sm", { type: "text", value: d.reasons[sid] || "", placeholder: `${sid}을(를) 고른 이유`, "aria-label": `${sid} 선택 이유`, data: { role: "grp-reason", sid } })
+                    )
+                  )
+                )
+              )
+            : null,
+          peers.length
+            ? h(
+                "div.field",
+                h("span.field__label", "상대 선택 예측 · Brier 교정용"),
+                h("p.hint", "상대가 ‘프로젝트 적합’으로 고를 시편 ID를 예측하고 확신도를 정하세요. 비워 두면 예측에서 제외됩니다."),
+                h(
+                  "div",
+                  peers.map((p) => {
+                    const pred = d.preds[p.member_id] || { picks: "", conf: 60 };
+                    return h(
+                      "div.pred-row",
+                      h("div", h("div", p.display_name), h("div.hint.mono", p.member_id)),
+                      h("input.input.input--sm.mono", { type: "text", value: pred.picks, placeholder: "가전:011, 뷰티:005", "aria-label": `${p.display_name} 예상 선택`, data: { role: "pred-picks", target: p.member_id } }),
+                      h(
+                        "div.pred-row__conf",
+                        h("input", { type: "range", min: "0", max: "100", value: String(pred.conf), "aria-label": `${p.display_name} 예측 확신도`, data: { role: "pred-conf", target: p.member_id } }),
+                        h("span.mono", { data: { confLabel: p.member_id } }, `${pred.conf}%`)
+                      )
+                    );
+                  })
+                )
+              )
+            : null,
+          h("button.btn.btn--primary.btn--lg", { type: "button", data: { action: "grp-submit" } }, icon("lock"), submitted ? "비공개 제출 수정 저장" : "비공개 제출 저장")
+        ),
+        h(
+          "aside.picker",
+          h(
+            "div.row.row--between",
+            h("span.eyebrow", "시편 라이브러리"),
+            h("span.hint.mono", { id: "grp-picker-count" }, "")
+          ),
+          h(
+            "div.picker__search",
+            icon("search"),
+            h("input.input", { type: "search", value: B.pickerQuery, placeholder: "ID, 이름, 감성어로 검색", "aria-label": "시편 검색", data: { role: "picker-q" } })
+          ),
+          h("div.picker-grid", { id: "grp-picker-grid" })
+        )
+      )
+    );
+    renderPickerGrid();
+  }
+
+  function renderPickerGrid() {
+    const grid = $("#grp-picker-grid");
+    if (!grid || !B.viewer) return;
+    const d = getDraft(B.viewer);
+    const pSet = new Set(d.personal);
+    const fSet = new Set(d.project);
+    const count = $("#grp-picker-count");
+    if (count) count.textContent = `${B.picker.length}개`;
+    if (!B.picker.length) {
+      setKids(grid, emptyState("일치하는 시편이 없습니다.", true));
+      return;
+    }
+    setKids(
+      grid,
+      B.picker.map((item) => {
+        const sid = item.specimen_id;
+        const picked = pSet.has(sid) || fSet.has(sid);
+        return h(
+          `div.pick-card${picked ? ".is-picked" : ""}`,
+          h("button.thumb", { type: "button", data: { action: "inspect", sid, ctx: "grp" }, title: `${sid} 근거 상세` }, frame(item, { small: true })),
+          h("div.pick-card__meta", h("div.spec__id", sid), h("div.pick-card__text", item.name ? `${item.name} — ${item.affective_text}` : item.affective_text)),
+          h(
+            "div.pick-card__toggles",
+            h(`button.btn.btn--sm.btn--slate${pSet.has(sid) ? ".is-on" : ""}`, { type: "button", "aria-pressed": String(pSet.has(sid)), data: { action: "pick-toggle", kind: "personal", sid } }, pSet.has(sid) ? "✓ 개인 선호" : "개인 선호"),
+            h(`button.btn.btn--sm.btn--sage${fSet.has(sid) ? ".is-on" : ""}`, { type: "button", "aria-pressed": String(fSet.has(sid)), data: { action: "pick-toggle", kind: "project", sid } }, fSet.has(sid) ? "✓ 프로젝트" : "프로젝트 적합")
+          )
+        );
       })
     );
   }
 
-  // Track B Listeners
-  document.getElementById("grp-create-btn").addEventListener("click", async () => {
+  async function loadPicker(query) {
     try {
-      const brief = document.getElementById("grp-project-brief").value.trim();
-      const constraints = document
-        .getElementById("grp-constraints")
-        .value.split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const members = parseMembersText(document.getElementById("grp-members-input").value);
-      const condition = document.getElementById("grp-condition").value;
+      const res = await api(`/api/specimens?q=${enc(query)}&limit=60`);
+      B.picker = res.specimens || [];
+      rememberCards(B.picker);
+      renderPickerGrid();
+    } catch (err) {
+      toast(`시편 목록 오류: ${err.message}`, "error");
+    }
+  }
+  const loadPickerDebounced = debounce(loadPicker, 220);
+
+  async function submitMember() {
+    const d = getDraft(B.viewer);
+    if (!d.project.length) {
+      toast("‘프로젝트 적합’ 시편을 1개 이상 고르세요.", "error");
+      return;
+    }
+    const picks = new Set([...d.personal, ...d.project]);
+    const reasons = {};
+    for (const [sid, text] of Object.entries(d.reasons)) if (picks.has(sid) && String(text).trim()) reasons[sid] = String(text).trim();
+    const peer_predictions = {};
+    for (const [target, pred] of Object.entries(d.preds)) {
+      const list = splitList(pred.picks);
+      if (list.length) peer_predictions[target] = { predicted_picks: list, confidence: Number(pred.conf ?? 60) / 100 };
+    }
+    try {
+      await grpPost("submit", {
+        member_id: B.viewer,
+        brief_text: d.brief.trim(),
+        personal_picks: d.personal,
+        project_fit_picks: d.project,
+        must_constraints: splitList(d.constraints),
+        reasons,
+        peer_predictions,
+      });
+      const v = B.view;
+      const pending = v.members.filter((m) => !v.submitted_members.includes(m.member_id));
+      toast(
+        pending.length ? `${memberName(B.viewer)}의 비공개 응답을 저장했습니다. 다음: ${pending[0].display_name}` : "모든 구성원이 제출했습니다. 3단계에서 동시 공개하세요.",
+        "ok"
+      );
+    } catch (err) {
+      toast(`제출 오류: ${err.message}`, "error");
+    }
+  }
+
+  // ---- Step 3 · reveal & diagnosis -------------------------------------------
+  function quadrant(d) {
+    const wordsSame = Number(d.lexical_similarity) >= LEX_SAME;
+    const picksSame = Number(d.pick_jaccard) >= PICK_SAME;
+    const cell = (ws, ps, label) => h(`div.quad__cell${ws === wordsSame && ps === picksSame ? ".is-hit" : ""}`, label);
+    return h(
+      "div",
+      h(
+        "div.quad",
+        { role: "img", "aria-label": `언어 ${wordsSame ? "유사" : "상이"}, 선택 ${picksSame ? "일치" : "불일치"}` },
+        h("div.quad__axis-y", "같은 말"),
+        cell(true, true, "정렬"),
+        cell(true, false, "가짜 합의"),
+        h("div.quad__axis-y", "다른 말"),
+        cell(false, true, "가짜 이견"),
+        cell(false, false, "실제 이견"),
+        h("div"),
+        h("div.quad__axis-x", "같은 선택"),
+        h("div.quad__axis-x", "다른 선택")
+      ),
+      h("p.quad__caption", `어휘 ≥ ${LEX_SAME} · 선택 ≥ ${PICK_SAME}`)
+    );
+  }
+
+  function diagnosisCard(d, queueIds) {
+    const meta = DIVERGENCE[d.divergence_type] || { label: d.divergence_type, sub: "", tone: "" };
+    const [apLabel, apTone] = APPROVAL[d.approval_state] || [d.approval_state, ""];
+    const bp = d.boundary_pair;
+    const pickChips = (label, ids, tone) =>
+      ids && ids.length ? h("div.row", h("span.hint", label), ids.map((sid) => h(`button.chip.chip--${tone}.chip--static`, { type: "button", data: { action: "inspect", sid, ctx: "grp" } }, h("span.mono", sid)))) : null;
+    const confirmations = Object.entries(d.confirmations || {});
+    return h(
+      `article.diag${meta.tone ? `.diag--${meta.tone}` : ""}`,
+      quadrant(d),
+      h(
+        "div.stack",
+        h(
+          "div.row",
+          badge(meta.label, meta.tone),
+          h("span.hint", meta.sub),
+          h("span.mono.muted", `${d.diagnosis_id} · ${memberName(d.member_a)} vs ${memberName(d.member_b)}`),
+          h("span", { style: { "margin-left": "auto" } }, badge(apLabel, apTone))
+        ),
+        h("p", d.summary),
+        h(
+          "div.diag__metrics",
+          h("span", "어휘 유사도 ", h("b", fmtNum(d.lexical_similarity, 2))),
+          h("span", "선택 일치도 ", h("b", fmtNum(d.pick_jaccard, 2))),
+          h("span", "이유 유사도 ", h("b", fmtNum(d.reason_similarity, 2)))
+        ),
+        pickChips("공통", d.shared_picks, "keep"),
+        pickChips(`${memberName(d.member_a)}만`, d.only_a_picks, "slate"),
+        pickChips(`${memberName(d.member_b)}만`, d.only_b_picks, "unsure"),
+        bp
+          ? h(
+              "div.diag__boundary",
+              thumbButton(bp.first_id, "grp"),
+              thumbButton(bp.second_id, "grp"),
+              h(
+                "div.stack.stack--tight",
+                h("span.eyebrow", "경계 대비 시편 · Boundary Object"),
+                h("p", { style: { "font-size": "0.8125rem" } }, bp.hypothesis_text),
+                callout("", icon("alert"), h("span", "단독 사진 기반 · 적용 맥락은 가정입니다. 실물로 확인하세요.")),
+                h(
+                  "div.row",
+                  [bp.first_id, bp.second_id].map((sid) =>
+                    h(
+                      `button.btn.btn--sm.btn--ochre${queueIds.has(sid) ? ".is-on" : ""}`,
+                      { type: "button", disabled: queueIds.has(sid), data: { action: "grp-physical", sid, reason: `${d.diagnosis_id} 경계 실물 확인` } },
+                      icon("scan"),
+                      queueIds.has(sid) ? `${sid} 대기 중` : `${sid} 팀 실물 확인`
+                    )
+                  )
+                )
+              )
+            )
+          : null,
+        confirmations.length
+          ? h(
+              "ul.stack.stack--tight",
+              confirmations.map(([mid, c]) => {
+                const [l, t] = APPROVAL[c.status] || [c.status, ""];
+                return h("li.row", h("span", memberName(mid)), badge(l, t), c.note ? h("span.hint", c.note) : null);
+              })
+            )
+          : null,
+        h(
+          "div.diag__review",
+          h("input.input.input--sm", { type: "text", value: B.diagNotes[d.diagnosis_id] || "", placeholder: `${memberName(B.viewer)}의 확인·수정 메모`, "aria-label": "진단 메모", data: { role: "diag-note", diag: d.diagnosis_id } }),
+          h("button.btn.btn--sm.btn--sage", { type: "button", data: { action: "diag-confirm", diag: d.diagnosis_id, status: "user_approved" } }, "동의"),
+          h("button.btn.btn--sm.btn--slate", { type: "button", data: { action: "diag-confirm", diag: d.diagnosis_id, status: "user_edited" } }, "수정 메모"),
+          h("button.btn.btn--sm.btn--clay", { type: "button", data: { action: "diag-confirm", diag: d.diagnosis_id, status: "user_rejected" } }, "거절"),
+          h("button.btn.btn--sm.btn--ochre", { type: "button", data: { action: "diag-draft", diag: d.diagnosis_id } }, icon("spark"), "AI 규칙 초안")
+        )
+      )
+    );
+  }
+
+  function renderReveal() {
+    const v = B.view;
+    const box = $("#grp-reveal");
+    const aside = $("#grp-reveal-aside");
+    const submitted = v.submitted_members || [];
+
+    if (!v.revealed) {
+      setKids(aside);
+      setKids(
+        box,
+        h(
+          "div.reveal-cta",
+          h(
+            "div",
+            h("h3", "동시 공개 준비"),
+            h("p.hint", `${submitted.length}/${v.members.length}명 제출 · 최소 2명이 제출해야 공개할 수 있습니다. 공개 후에는 모든 응답과 2×2 정렬 진단이 함께 보입니다.`),
+            h(
+              "div.row",
+              { style: { "margin-top": "12px" } },
+              v.members.map((m) => badge(`${m.display_name} ${submitted.includes(m.member_id) ? "✓" : "대기"}`, submitted.includes(m.member_id) ? "sage" : "", !submitted.includes(m.member_id)))
+            )
+          ),
+          h("button.btn.btn--primary.btn--lg", { type: "button", disabled: submitted.length < 2, data: { action: "grp-reveal" } }, icon("eye"), "동시 공개 및 2×2 진단")
+        )
+      );
+      return;
+    }
+
+    setKids(
+      aside,
+      B.revealLatency !== null ? h("span.badge.badge--plain.mono", `진단 ${B.revealLatency} ms`) : null,
+      h("button.btn.btn--sm", { type: "button", data: { action: "grp-reveal" }, title: "제출이 바뀌었을 때 진단을 다시 계산합니다" }, icon("refresh"), "재진단")
+    );
+
+    const peer = v.peer_prediction_metrics || {};
+    const rows = peer.per_prediction || [];
+    const queue = v.physical_check_queue || [];
+    const queueIds = new Set(queue.map((q) => q.specimen_id));
+    const diags = v.diagnosis_items || [];
+
+    setKids(
+      box,
+      h(
+        "div.kpis",
+        kpi("상호 예측 수", String(peer.total_predictions || 0)),
+        kpi("상대 선택 적중률", fmtPct(peer.hit_rate)),
+        kpi("평균 Brier · 낮을수록 정확", fmtNum(peer.mean_brier)),
+        kpi("진단 쌍", String(diags.length))
+      ),
+      rows.length
+        ? h(
+            "details",
+            { style: { "margin-top": "10px" } },
+            h("summary.hint", `예측별 상세 · ${rows.length}건`),
+            h(
+              "div.table-wrap",
+              { style: { "margin-top": "8px" } },
+              h(
+                "table.table",
+                h("thead", h("tr", ["예측자", "대상", "예측", "실제", "확신도", "적중", "Brier"].map((t) => h("th", t)))),
+                h(
+                  "tbody",
+                  rows.map((r) =>
+                    h(
+                      "tr",
+                      h("td", memberName(r.predictor_id)),
+                      h("td", memberName(r.target_id)),
+                      h("td.num", (r.predicted_picks || []).join(", ") || "-"),
+                      h("td.num", (r.actual_picks || []).join(", ") || "-"),
+                      h("td.num", fmtPct(r.confidence)),
+                      h("td.num", r.hit ? "✓" : "–"),
+                      h("td.num", fmtNum(r.brier_score))
+                    )
+                  )
+                )
+              )
+            )
+          )
+        : null,
+      h("h3.panel__title", { style: { "margin-top": "26px" } }, "구성원별 공개 응답"),
+      h(
+        "div.compare",
+        v.members
+          .filter((m) => v.submissions[m.member_id])
+          .map((m) => {
+            const sub = v.submissions[m.member_id];
+            const reasons = Object.entries(sub.reasons || {});
+            return h(
+              "div.compare__col",
+              h("div.row", h("span.member__avatar", m.member_id.slice(0, 3)), h("strong", m.display_name), h("span.hint", m.role)),
+              h("p.compare__brief", sub.brief_text || "(원문 미입력)"),
+              h("span.eyebrow", "프로젝트 적합"),
+              (sub.project_fit_picks || []).length ? h("div.thumbs", sub.project_fit_picks.map((sid) => thumbButton(sid, "grp"))) : h("p.hint", "없음"),
+              h("span.eyebrow", "개인 선호"),
+              (sub.personal_picks || []).length ? h("div.thumbs", sub.personal_picks.map((sid) => thumbButton(sid, "grp"))) : h("p.hint", "없음"),
+              (sub.must_constraints || []).length ? h("div.chips", sub.must_constraints.map((c) => h("span.chip.chip--unsure.chip--static", c))) : null,
+              reasons.length ? h("ul.stack.stack--tight", reasons.map(([sid, r]) => h("li.hint", h("span.mono", sid), ` — ${r}`))) : null
+            );
+          })
+      ),
+      h("h3.panel__title", { style: { "margin-top": "28px" } }, "2×2 정렬 진단"),
+      diags.length ? h("div.diag-list", diags.map((d) => diagnosisCard(d, queueIds))) : emptyState("진단할 구성원 쌍이 없습니다."),
+      h("h3.panel__title", { style: { "margin-top": "28px" } }, `팀 실물 확인 대기열 · ${queue.length}`),
+      queue.length
+        ? h(
+            "ul.rail-list",
+            { style: { "margin-top": "10px" } },
+            queue.map((q) => railItem(q.specimen_id, `${q.reason} · ${memberName(q.actor_id)}`, [h("button.icon-btn", { type: "button", "aria-label": `${q.specimen_id} 근거 상세`, data: { action: "inspect", sid: q.specimen_id, ctx: "grp" } }, icon("eye"))]))
+          )
+        : emptyState("경계 대비 시편에서 ‘팀 실물 확인’을 누르면 여기에 쌓입니다.", true)
+    );
+  }
+
+  // ---- Step 4 · rules ---------------------------------------------------------
+  function ruleGroups(rules) {
+    const groups = new Map();
+    for (const r of rules) {
+      if (!groups.has(r.rule_id)) groups.set(r.rule_id, []);
+      groups.get(r.rule_id).push(r);
+    }
+    return Array.from(groups.values())
+      .map((list) => list.sort((x, y) => Number(y.version) - Number(x.version)))
+      .sort((x, y) => String(y[0].updated_at).localeCompare(String(x[0].updated_at)));
+  }
+
+  function ruleVersionHint() {
+    const rules = (B.view && B.view.rules) || [];
+    const id = B.ruleForm.rule_id.trim();
+    if (!id) {
+      const next = `R-${String(new Set(rules.map((r) => r.rule_id)).size + 1).padStart(2, "0")}`;
+      return `신규 규칙 ${next} · v1 생성`;
+    }
+    const versions = rules.filter((r) => r.rule_id === id).map((r) => Number(r.version));
+    if (!versions.length) return `신규 ID ${id} · v1 생성`;
+    const max = Math.max(...versions);
+    return `${id} · v${max} → v${max + 1} 새 버전 (이전 버전은 보관)`;
+  }
+
+  function renderRules() {
+    const v = B.view;
+    const f = B.ruleForm;
+    const rules = v.rules || [];
+    const field = (key, label, opts = {}) =>
+      h(
+        "div.field",
+        h("label.field__label", { for: `rule-${key}` }, label),
+        opts.textarea
+          ? h("textarea.textarea", { id: `rule-${key}`, rows: "3", placeholder: opts.placeholder || "", value: f[key], data: { role: "rule-field", field: key } })
+          : h(`input.input${opts.mono ? ".mono" : ""}`, { id: `rule-${key}`, type: "text", placeholder: opts.placeholder || "", value: f[key], list: opts.list || null, data: { role: "rule-field", field: key } })
+      );
+
+    const editor = h(
+      "div.rule-editor",
+      h("div.row.row--between", h("strong", "규칙 편집기"), h("span.version-hint", { id: "grp-rule-hint" }, icon("layers"), ruleVersionHint())),
+      h("div.rule-editor__grid", field("rule_id", "규칙 ID · 빈칸이면 신규", { placeholder: "예: R-01", mono: true, list: "grp-rule-id-list" }), field("scope", "적용 범위", { placeholder: "예: 넓은 전면 vs 손잡이" })),
+      h("datalist", { id: "grp-rule-id-list" }, unique(rules.map((r) => r.rule_id)).map((id) => h("option", { value: id }))),
+      field("statement", "조건부 판단 기준 · 필수", { textarea: true, placeholder: "예: 넓은 전면은 강한 광택을 피하고, 손잡이는 은은한 유광까지 허용" }),
+      h("div.rule-editor__grid", field("include", "포함 키워드 · 쉼표", { placeholder: "은은한, 무광" }), field("exclude", "제외 키워드 · 쉼표", { placeholder: "번쩍임, 병원" })),
+      h("div.rule-editor__grid", field("pos", "긍정 시편 ID · 쉼표", { mono: true, placeholder: "가전:011" }), field("ce", "반례 시편 ID · 쉼표", { mono: true, placeholder: "가전:047" })),
+      field("deferred", "보류 조건 · 예외 사유", { placeholder: "예: 실물 촉감 확인 전 보류" }),
+      h(
+        "div.row",
+        h("button.btn.btn--ochre", { type: "button", data: { action: "rule-save", status: "ai_draft" } }, icon("spark"), "AI 초안으로 저장"),
+        h("button.btn.btn--primary", { type: "button", data: { action: "rule-save", status: "team_approved" } }, icon("check"), "팀 승인 저장"),
+        h("button.btn.btn--quiet", { type: "button", data: { action: "rule-clear" } }, "비우기")
+      )
+    );
+
+    const history = rules.length
+      ? ruleGroups(rules).map((versions) =>
+          h(
+            "div.rule-group",
+            versions.map((r, idx) => {
+              const [label, tone] = RULE_STATUS[r.status] || [r.status, ""];
+              const latest = idx === 0 && r.status !== "superseded";
+              const metaRow = (k, val) => (val ? [h("dt", k), h("dd", val)] : []);
+              return h(
+                `div.rule${r.status === "superseded" ? ".is-superseded" : ""}`,
+                h("div.row", h("strong.mono", `${r.rule_id} v${r.version}`), badge(label, tone, !tone), h("span.hint", `작성 ${r.author === "ai_draft" ? "AI 초안" : memberName(r.author)}`)),
+                h("p.rule__statement", r.statement),
+                h(
+                  "dl.rule__meta",
+                  metaRow("적용 범위", r.scope),
+                  metaRow("포함", (r.include_keywords || []).join(", ")),
+                  metaRow("제외", (r.exclude_keywords || []).join(", ")),
+                  metaRow("긍정 시편", (r.positive_ids || []).join(", ")),
+                  metaRow("반례 시편", (r.counterexample_ids || []).join(", ")),
+                  metaRow("보류 사유", r.deferred_reason)
+                ),
+                latest
+                  ? h(
+                      "div.row",
+                      { style: { "margin-top": "10px" } },
+                      h("button.btn.btn--sm", { type: "button", data: { action: "rule-load", uid: r.version_uid } }, "편집기로 불러오기 (v+1)"),
+                      r.status === "ai_draft" ? h("button.btn.btn--sm.btn--sage", { type: "button", data: { action: "rule-approve", uid: r.version_uid } }, icon("check"), "팀 기준으로 승인 (v+1)") : null
+                    )
+                  : null
+              );
+            })
+          )
+        )
+      : emptyState("아직 규칙이 없습니다. 3단계 진단 카드의 ‘AI 규칙 초안’이나 편집기로 시작하세요.");
+
+    const re = v.rule_evaluation || {};
+    const ranked = re.rule_ranked_candidates || [];
+    const breakers = re.rule_breakers || [];
+    const miniSpec = (item, breaker) =>
+      h(
+        "div.mini-spec",
+        thumbButton(item.specimen_id, "grp"),
+        h(
+          "div.stack.stack--tight",
+          h("div.row", h("span.spec__id", item.specimen_id), breaker ? null : badge(`점수 ${item.rule_score}`, "slate", true)),
+          h("p.mini-spec__text", (item.card && item.card.affective_text) || ""),
+          breaker ? h("p.hint", { style: { color: "var(--clay)" } }, item.reason) : null,
+          h(
+            "div.chips",
+            (item.matched_rules || []).map((r) => h("span.chip.chip--keep.chip--static", `부합 ${r}`)),
+            (item.violated_rules || []).map((r) => h("span.chip.chip--avoid.chip--static", `위반 ${r}`))
+          ),
+          (item.matched_keywords || []).length || (item.violated_keywords || []).length
+            ? h("p.hint", [(item.matched_keywords || []).length ? `+ ${item.matched_keywords.join(", ")}` : "", (item.violated_keywords || []).length ? `  − ${item.violated_keywords.join(", ")}` : ""].join(""))
+            : null
+        )
+      );
+
+    setKids(
+      $("#grp-rules"),
+      v.condition !== "blind_reveal_diagnostic_rules"
+        ? callout("slate", icon("alert"), h("span", `현재 조건(${GRP_COND[v.condition] || v.condition})은 진단·규칙 처치가 포함되지 않은 비교 조건입니다. 규칙 기록은 가능하지만 분석 시 구분하세요.`))
+        : null,
+      h("div.rules-layout", { style: { "margin-top": "14px" } }, editor, h("div", h("div.row.row--between", { style: { "margin-bottom": "10px" } }, h("strong", "규칙 버전 이력"), h("span.hint", `${unique(rules.map((r) => r.rule_id)).length}개 규칙 · ${rules.length}개 버전`)), history)),
+      h(
+        "div.rule-eval",
+        h(
+          "div.rule-eval__col.rule-eval__col--sage",
+          h("div.row.row--between", h("strong", "규칙 부합 후보"), h("span.hint", `승인 규칙 ${re.approved_rule_count || 0}개 기준`)),
+          ranked.length ? ranked.map((item) => miniSpec(item, false)) : emptyState("팀 승인된 규칙이 아직 없습니다 — 승인된 규칙만 평가에 쓰입니다.", true)
+        ),
+        h(
+          "div.rule-eval__col.rule-eval__col--clay",
+          h("div.row.row--between", h("strong", { style: { color: "var(--clay)" } }, "규칙 경계 반례 · Rule-Breakers"), h("span.hint", "긍정 조건과 예외 조건에 동시에 걸리는 시편")),
+          breakers.length ? breakers.map((item) => miniSpec(item, true)) : emptyState("승인된 규칙을 깨는 경계 반례가 없습니다.", true)
+        )
+      )
+    );
+  }
+
+  async function saveRule(status) {
+    const f = B.ruleForm;
+    if (!f.statement.trim()) {
+      toast("조건부 판단 기준 문장을 입력하세요.", "error");
+      const el = $("#rule-statement");
+      if (el) el.focus();
+      return;
+    }
+    try {
+      await grpPost("rules", {
+        action: "upsert",
+        rule_id: f.rule_id.trim() || null,
+        scope: f.scope.trim(),
+        statement: f.statement.trim(),
+        include_keywords: splitList(f.include),
+        exclude_keywords: splitList(f.exclude),
+        positive_ids: splitList(f.pos),
+        counterexample_ids: splitList(f.ce),
+        deferred_reason: f.deferred.trim(),
+        status,
+        author: B.viewer || "team",
+      });
+      B.ruleForm = emptyRuleForm();
+      renderGrp();
+      toast(status === "team_approved" ? "팀 공동 규칙으로 승인 저장했습니다." : "AI 초안 규칙으로 저장했습니다.", "ok");
+    } catch (err) {
+      toast(`규칙 저장 오류: ${err.message}`, "error");
+    }
+  }
+
+  // ---- Step 5 · blind transfer ------------------------------------------------
+  function gtDraft(trialId) {
+    if (!B.gt[trialId]) B.gt[trialId] = { reason: "", met: true, rules: [] };
+    return B.gt[trialId];
+  }
+
+  function renderTransferGrp() {
+    const v = B.view;
+    const tm = v.transfer_metrics || {};
+    const trials = v.transfer_trials || [];
+    const revealBtn = $("#gt-reveal-btn");
+    revealBtn.disabled = Boolean(v.transfer_revealed) || !trials.length;
+    revealBtn.textContent = v.transfer_revealed ? "집계 공개됨" : "독립 심사 집계 공개";
+
+    const approvedRules = [];
+    for (const versions of ruleGroups(v.rules || [])) if (versions[0].status === "team_approved") approvedRules.push(versions[0]);
+    const perSpecimen = new Map((tm.per_specimen || []).map((p) => [p.trial_id, p]));
+    const me = memberOf(B.viewer);
+
+    const trialCard = (t) => {
+      const card = cardCache.get(t.specimen_id) || { specimen_id: t.specimen_id };
+      const own = (t.judgments || {})[B.viewer];
+      const d = gtDraft(t.trial_id);
+      const locked = Boolean(v.transfer_revealed);
+      const stat = perSpecimen.get(t.trial_id);
+      return h(
+        "article.gt-trial",
+        h("div.stack.stack--tight", h("button.thumb", { type: "button", data: { action: "inspect", sid: t.specimen_id, ctx: "grp" } }, frame(card, { tag: t.trial_id })), h("span.spec__id", t.specimen_id)),
+        h(
+          "div.stack",
+          h("div.row", h("strong", card.name || t.specimen_id), joinBadge(card), badge("점수·타인 의견 숨김", "", true)),
+          h("p.spec__text", card.affective_text || ""),
+          own ? h("div.row", badge(`내 판단 · ${DECISION_LABEL[own.decision] || own.decision}`, own.decision === "accept" ? "sage" : own.decision === "reject" ? "clay" : "ochre"), own.reason ? h("span.hint", own.reason) : null) : null,
+          locked
+            ? h(
+                "div.stack.stack--tight",
+                h(
+                  "div.chips",
+                  Object.entries(t.judgments || {}).map(([mid, j]) =>
+                    h(`span.chip.chip--static.chip--${j.decision === "accept" ? "keep" : j.decision === "reject" ? "avoid" : "unsure"}`, `${memberName(mid)} · ${DECISION_LABEL[j.decision] || j.decision}${j.constraints_met ? "" : " · 제약 미충족"}`)
+                  )
+                ),
+                stat ? h("span.hint", `쌍별 일치율 ${fmtPct(stat.pairwise_agreement)} · ${stat.judgments_count}명`) : h("span.hint", "2명 이상 판단한 시편만 일치율이 계산됩니다.")
+              )
+            : h("span.hint", `제출 ${(t.submitted_members || []).length}/${v.members.length}명`),
+          locked
+            ? null
+            : h(
+                "div.stack.stack--tight",
+                approvedRules.length
+                  ? h(
+                      "div.row",
+                      h("span.hint", "적용한 규칙"),
+                      approvedRules.map((r) =>
+                        h("label.check", { title: r.statement }, h("input", { type: "checkbox", checked: d.rules.includes(r.rule_id), data: { role: "gt-rule", trial: t.trial_id, rule: r.rule_id } }), h("span.mono", r.rule_id))
+                      )
+                    )
+                  : null,
+                h("label.check", h("input", { type: "checkbox", checked: d.met, data: { role: "gt-met", trial: t.trial_id } }), h("span", "사전 필수 제약 충족")),
+                h("input.input.input--sm", { type: "text", value: d.reason, placeholder: "독립 판단 근거", "aria-label": `${t.trial_id} 판단 근거`, data: { role: "gt-reason", trial: t.trial_id } }),
+                h(
+                  "div.gt-decisions",
+                  DECISIONS.map(([value, label, cls]) =>
+                    h(`button.btn.btn--sm.${cls}${own && own.decision === value ? ".is-on" : ""}`, { type: "button", data: { action: "gt-judge", trial: t.trial_id, decision: value } }, label)
+                  )
+                )
+              )
+        )
+      );
+    };
+
+    setKids(
+      $("#grp-transfer"),
+      h(
+        "div.kpis",
+        kpi("심사 시편", String(tm.specimens_total ?? trials.length)),
+        kpi("2인 이상 판단 시편", v.transfer_revealed ? String(tm.paired_specimens || 0) : null),
+        kpi("독립 판단 쌍별 일치율", fmtPct(tm.pairwise_agreement_rate)),
+        kpi("제약 충족률", fmtPct(tm.constraint_satisfaction_rate))
+      ),
+      v.transfer_revealed
+        ? callout("sage", icon("eye"), h("span", "집계가 공개되었습니다. 모든 구성원의 판단과 일치율을 볼 수 있으며, 추가 판단은 잠겼습니다."))
+        : callout("slate", icon("eyeoff"), h("span", `블라인드 모드 — ${me ? me.display_name : "현재 구성원"}의 판단만 표시됩니다. 다른 구성원의 판단과 집계는 ‘독립 심사 집계 공개’ 전까지 숨겨집니다.`)),
+      trials.length ? h("div.gt-list", trials.map(trialCard)) : h("div", { style: { "margin-top": "18px" } }, emptyState("‘새 심사 시편 생성’으로 팀이 아직 보지 않은 시편을 뽑으세요.")),
+      h(
+        "div.record-bar",
+        h("span.record-bar__title", "팀 결정 기록 · Decision Record"),
+        h("button.btn.btn--sm", { type: "button", data: { action: "grp-export", format: "md" } }, icon("download"), ".md 내보내기"),
+        h("button.btn.btn--sm", { type: "button", data: { action: "grp-export", format: "json" } }, icon("download"), ".json 내보내기")
+      )
+    );
+  }
+
+  // ---- Track B orchestrator ---------------------------------------------------
+  function renderGrp() {
+    renderGrpHead();
+    renderStepper();
+    renderMembersBar();
+    if (B.step === 1) renderMemberRows();
+    const v = B.view;
+    if (!v) return;
+    const containers = { 2: "#grp-submit", 3: "#grp-reveal", 4: "#grp-rules", 5: "#grp-transfer" };
+    if (B.shieldFor && containers[B.step]) {
+      setKids($(containers[B.step]), shieldView());
+      return;
+    }
+    if (B.step === 2) renderSubmit();
+    else if (B.step === 3) renderReveal();
+    else if (B.step === 4) renderRules();
+    else if (B.step === 5) renderTransferGrp();
+  }
+
+  async function selectMember(mid) {
+    if (!B.view || mid === B.viewer) return;
+    const blind = !B.view.revealed || (B.step === 5 && !B.view.transfer_revealed);
+    if (blind) {
+      B.shieldFor = mid;
+      renderGrp();
+      return;
+    }
+    await switchViewer(mid);
+  }
+
+  async function switchViewer(mid) {
+    B.viewer = mid;
+    B.shieldFor = null;
+    try {
+      setGrpView(await fetchGrp());
+    } catch (err) {
+      toast(`구성원 전환 오류: ${err.message}`, "error");
+    }
+  }
+
+  async function createGrpSession() {
+    const members = B.memberRows
+      .map((r) => ({ member_id: r.id.trim(), display_name: r.name.trim() || r.id.trim(), role: r.role.trim() || "Designer" }))
+      .filter((m) => m.member_id);
+    if (members.length < 2) {
+      toast("구성원은 2명 이상이어야 합니다.", "error");
+      return;
+    }
+    if (new Set(members.map((m) => m.member_id)).size !== members.length) {
+      toast("구성원 ID가 중복되었습니다.", "error");
+      return;
+    }
+    if (B.view && !window.confirm("새 팀 세션을 시작합니다. 현재 세션은 저장된 상태로 남고, 위 목록에서 다시 열 수 있습니다.")) return;
+    try {
       const view = await api("/api/grp/sessions", {
         method: "POST",
-        body: { project_brief: brief, required_constraints: constraints, members, condition },
-      });
-      state.grp.sessionId = view.session_id;
-      state.grp.view = view;
-      state.grp.activeViewer = view.members[0].member_id;
-      state.grp.draftPersonal = [];
-      state.grp.draftProject = [];
-      state.grp.draftReasons = {};
-      await refreshSessionSelects();
-      renderGrpView();
-      showToast("새 팀 세션이 시작되었습니다. 구성원별로 비공개 제출을 진행하세요.");
-    } catch (err) {
-      showToast(`팀 세션 생성 오류: ${err.message}`);
-    }
-  });
-
-  document.getElementById("grp-picker-search-btn").addEventListener("click", () => {
-    loadGrpPicker(document.getElementById("grp-picker-search").value);
-  });
-
-  document.getElementById("grp-submit-btn").addEventListener("click", async () => {
-    try {
-      const memberId = state.grp.activeViewer;
-      const briefText = document.getElementById("grp-member-brief").value.trim();
-      const mustConstraints = document
-        .getElementById("grp-member-constraints")
-        .value.split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const peerPredictions = {};
-      document.querySelectorAll("[data-pred-picks]").forEach((input) => {
-        const targetId = input.dataset.predPicks;
-        const confSlider = document.querySelector(`[data-pred-conf="${targetId}"]`);
-        const picks = input.value
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean);
-        peerPredictions[targetId] = {
-          predicted_picks: picks,
-          confidence: confSlider ? Number(confSlider.value) / 100 : 0.6,
-        };
-      });
-
-      const view = await api(`/api/grp/sessions/${state.grp.sessionId}/submit`, {
-        method: "POST",
         body: {
-          member_id: memberId,
-          brief_text: briefText,
-          personal_picks: state.grp.draftPersonal,
-          project_fit_picks: state.grp.draftProject,
-          must_constraints: mustConstraints,
-          reasons: state.grp.draftReasons,
-          peer_predictions: peerPredictions,
+          project_brief: $("#grp-project-brief").value.trim(),
+          required_constraints: splitList($("#grp-constraints").value),
+          members,
+          condition: grpCondition(),
         },
       });
-      state.grp.view = view;
-      renderGrpView();
-      showToast(`${memberId}의 비공개 응답이 저장되었습니다.`);
+      Object.assign(B, { sessionId: view.session_id, viewer: view.members[0].member_id, drafts: {}, shieldFor: null, gt: {}, diagNotes: {}, revealLatency: null, ruleForm: emptyRuleForm(), step: 2 });
+      setGrpView(await fetchGrp());
+      refreshSessionLists();
+      toast("새 팀 세션을 시작했습니다. 구성원별로 비공개 제출을 진행하세요.", "ok");
     } catch (err) {
-      showToast(`제출 오류: ${err.message}`);
-    }
-  });
-
-  document.getElementById("grp-reveal-btn").addEventListener("click", async () => {
-    try {
-      const view = await api(`/api/grp/sessions/${state.grp.sessionId}/reveal`, {
-        method: "POST",
-        body: {},
-      });
-      state.grp.view = view;
-      renderGrpView();
-      showToast("전체 구성원 응답이 동시 공개되었고 정렬 진단이 완료되었습니다.");
-    } catch (err) {
-      showToast(`동시 공개 오류: ${err.message}`);
-    }
-  });
-
-  async function saveGrpRule(status) {
-    try {
-      const splitList = (id) =>
-        document
-          .getElementById(id)
-          .value.split(",")
-          .map((s) => s.trim())
-          .filter(Boolean);
-      const view = await api(`/api/grp/sessions/${state.grp.sessionId}/rules`, {
-        method: "POST",
-        body: {
-          action: "upsert",
-          rule_id: document.getElementById("grp-rule-id").value.trim() || null,
-          scope: document.getElementById("grp-rule-scope").value.trim(),
-          statement: document.getElementById("grp-rule-statement").value.trim(),
-          include_keywords: splitList("grp-rule-include"),
-          exclude_keywords: splitList("grp-rule-exclude"),
-          positive_ids: splitList("grp-rule-pos-ids"),
-          counterexample_ids: splitList("grp-rule-ce-ids"),
-          deferred_reason: document.getElementById("grp-rule-deferred").value.trim(),
-          status,
-          author: state.grp.activeViewer || "team",
-        },
-      });
-      state.grp.view = view;
-      renderGrpView();
-      showToast(status === "team_approved" ? "팀 공동 규칙이 승인되었습니다." : "AI 초안 규칙이 저장되었습니다.");
-    } catch (err) {
-      showToast(`규칙 저장 오류: ${err.message}`);
+      toast(`팀 세션 생성 오류: ${err.message}`, "error");
     }
   }
 
-  document.getElementById("grp-rule-draft-btn").addEventListener("click", () => saveGrpRule("ai_draft"));
-  document.getElementById("grp-rule-approve-btn").addEventListener("click", () => saveGrpRule("team_approved"));
-
-  document.getElementById("grp-transfer-gen").addEventListener("click", async () => {
-    try {
-      const view = await api(`/api/grp/sessions/${state.grp.sessionId}/transfer`, {
-        method: "POST",
-        body: { action: "generate", count: 4 },
-      });
-      state.grp.view = view;
-      renderGrpView();
-    } catch (err) {
-      showToast(`심사 시편 생성 오류: ${err.message}`);
+  async function exportGrp(format) {
+    if (!B.sessionId) return;
+    if (!B.view || !B.view.revealed) {
+      toast("동시 공개 후에 결정 기록을 내보낼 수 있습니다.", "error");
+      return;
     }
-  });
-
-  document.getElementById("grp-transfer-reveal").addEventListener("click", async () => {
+    const url = `/api/grp/sessions/${enc(B.sessionId)}/export?format=${format}`;
     try {
-      const view = await api(`/api/grp/sessions/${state.grp.sessionId}/transfer`, {
-        method: "POST",
-        body: { action: "reveal_transfer" },
-      });
-      state.grp.view = view;
-      renderGrpView();
-      showToast("독립 심사 결과가 공개되어 일치율이 계산되었습니다.");
+      if (format === "md") triggerDownload(url, `cmf-grp-${B.sessionId}.md`);
+      else await downloadJson(url, `cmf-grp-${B.sessionId}.json`);
     } catch (err) {
-      showToast(`심사 집계 오류: ${err.message}`);
+      toast(`내보내기 오류: ${err.message}`, "error");
     }
-  });
+  }
 
-  document.getElementById("grp-session-select").addEventListener("change", async (ev) => {
-    const sid = ev.target.value;
-    if (!sid) return;
+  // =========================================================================
+  // 7. Evidence provenance modal & annotation modal
+  // =========================================================================
+
+  async function openEvidence(sid, { ctx = "ind", focus = null } = {}) {
+    let card;
     try {
-      const view = await api(`/api/grp/sessions/${encodeURIComponent(sid)}`);
-      state.grp.sessionId = view.session_id;
-      state.grp.view = view;
-      state.grp.activeViewer = (view.members[0] && view.members[0].member_id) || null;
-      renderGrpView();
+      card = await getFullCard(sid);
     } catch (err) {
-      showToast(`팀 세션 불러오기 오류: ${err.message}`);
+      toast(`근거 불러오기 오류: ${err.message}`, "error");
+      return;
     }
-  });
+    const modal = $("#evidence-modal");
+    setKids($("#evidence-title"), `${card.specimen_id} · ${card.name || ""}`);
 
-  document.getElementById("evidence-modal-close").addEventListener("click", () => {
-    document.getElementById("evidence-modal").close();
-  });
-  document.getElementById("open-annot-modal").addEventListener("click", () => {
-    document.getElementById("annot-modal").showModal();
-  });
-  document.getElementById("annot-modal-close").addEventListener("click", () => {
-    document.getElementById("annot-modal").close();
-  });
-  document.getElementById("annot-save-btn").addEventListener("click", async () => {
+    const join =
+      card.input_join_status === "verified_code_match"
+        ? callout("sage", icon("check"), h("span", h("b", "INPUT 코드 검증 · "), "카탈로그 행과 INPUT 시트가 샘플 코드로 연결되었습니다."))
+        : card.input_join_status === "code_conflict"
+        ? callout("clay", icon("alert"), h("span", h("b", "코드 상충 · 격리 · "), "카탈로그와 INPUT 코드가 충돌해 INPUT 속성을 근거로 쓰지 않습니다."))
+        : callout("", icon("alert"), h("span", h("b", "미검증 격리 · "), "INPUT 조인이 확인되지 않았습니다. 카탈로그 원문 속성만 근거로 씁니다."));
+
+    const facets = Object.entries(card.observed_facets || {});
+    const missing = card.missing_fields || [];
+    const unverified = card.unverified_modalities || [];
+    const observed = card.observation_modes || [];
+
+    const s = A.session;
+    const pinned = Boolean(s && (s.pinned_ids || []).includes(sid));
+    const rejected = Boolean(s && (s.rejected_ids || []).includes(sid));
+    const queuedInd = Boolean(s && (s.physical_check_queue || []).some((q) => q.specimen_id === sid));
+    const queuedGrp = Boolean(B.view && (B.view.physical_check_queue || []).some((q) => q.specimen_id === sid));
+
+    const actions =
+      ctx === "grp"
+        ? B.sessionId
+          ? h(
+              "div.evidence__actions",
+              { style: { "grid-template-columns": "minmax(0,1fr) auto" } },
+              h("input.input.input--sm", { type: "text", placeholder: "팀 실물 확인 사유", "aria-label": "실물 확인 사유", data: { role: "modal-reason" } }),
+              h("button.btn.btn--sm.btn--ochre", { type: "button", disabled: queuedGrp, data: { action: "modal-grp-physical", sid } }, icon("scan"), queuedGrp ? "팀 대기열에 있음" : "팀 실물 확인 추가")
+            )
+          : null
+        : h(
+            "div.evidence__actions",
+            h("input.input.input--sm", { type: "text", value: A.cardReasons[sid] || "", placeholder: "이유 메모 (선택)", "aria-label": "판단 이유", data: { role: "modal-reason" } }),
+            h(`button.btn.btn--sm.btn--sage${pinned ? ".is-on" : ""}`, { type: "button", data: { action: "modal-act", act: pinned ? "unpin" : "pin", sid } }, icon("pin"), pinned ? "핀 해제" : "핀"),
+            h(`button.btn.btn--sm.btn--clay${rejected ? ".is-on" : ""}`, { type: "button", data: { action: "modal-act", act: rejected ? "unreject" : "reject", sid } }, icon("reject"), rejected ? "반례 해제" : "반례"),
+            h(`button.btn.btn--sm.btn--ochre${queuedInd ? ".is-on" : ""}`, { type: "button", disabled: queuedInd, data: { action: "modal-act", act: "physical_check", sid } }, icon("scan"), queuedInd ? "대기 중" : "실물 확인")
+          );
+
+    setKids(
+      $("#evidence-body"),
+      h(
+        "div.evidence",
+        h(
+          "div.stack",
+          frame(card, { tag: card.code || null, focus }),
+          focus ? h("p.hint", `주목 지점 (${Math.round(focus.x * 100)}%, ${Math.round(focus.y * 100)}%)`) : null,
+          h("span.eyebrow", { style: { "margin-top": "8px" } }, "출처 · Provenance"),
+          h(
+            "table.kv",
+            h(
+              "tbody",
+              h("tr", h("th", "카탈로그 출처"), h("td", `${card.source_file || "-"} · 행 ${card.source_row ?? "-"}`)),
+              h("tr", h("th", "카테고리 · 순번"), h("td", `${card.category || "-"} · ${card.sequence ?? "-"}`)),
+              h("tr", h("th", "샘플 코드"), h("td.mono", card.code || "(없음)")),
+              h("tr", h("th", "사진 원본"), h("td", card.has_image ? card.workbook_name || "-" : "검증된 사진 없음")),
+              card.image_sha256 ? h("tr", h("th", "SHA-256"), h("td.mono", `${String(card.image_sha256).slice(0, 16)}…`)) : null
+            )
+          )
+        ),
+        h(
+          "div.stack",
+          join,
+          h("span.eyebrow", "감성 원문"),
+          h("blockquote.evidence__quote", card.affective_text || "(원문 없음)"),
+          h("span.eyebrow", `관측 속성 · ${facets.length}`),
+          facets.length ? h("table.kv", h("tbody", facets.map(([k, val]) => h("tr", h("th", k), h("td", val))))) : h("p.hint", "관측된 구조 속성이 없습니다."),
+          missing.length || unverified.length
+            ? callout(
+                "",
+                icon("scan"),
+                h(
+                  "div.stack.stack--tight",
+                  missing.length ? h("span", h("b", "결측 항목 · "), missing.join(", ")) : null,
+                  unverified.length ? h("span", h("b", "미검증 모달리티 · 실물 확인 필요 · "), unverified.join(", ")) : null
+                )
+              )
+            : null,
+          observed.length ? h("p.hint", `관찰된 모달리티 · ${observed.join(", ")}`) : null,
+          actions
+        )
+      )
+    );
+    if (!modal.open) modal.showModal();
+  }
+
+  async function submitAnnotation(ev) {
+    ev.preventDefault();
+    const btn = $("#annot-submit");
+    btn.disabled = true;
     try {
-      const splitIds = (id) =>
-        document
-          .getElementById(id)
-          .value.split(",")
-          .map((s) => s.trim())
-          .filter(Boolean);
       const rec = await api("/api/annotations", {
         method: "POST",
         body: {
-          query: document.getElementById("annot-query").value,
-          relevant_ids: splitIds("annot-relevant"),
-          avoid_ids: splitIds("annot-avoid"),
-          actor_id: document.getElementById("annot-actor").value,
-          notes: document.getElementById("annot-notes").value,
+          query: $("#annot-query").value,
+          relevant_ids: splitList($("#annot-relevant").value),
+          avoid_ids: splitList($("#annot-avoid").value),
+          actor_id: $("#annot-actor").value,
+          notes: $("#annot-notes").value,
         },
       });
-      document.getElementById("annot-query").value = "";
-      document.getElementById("annot-relevant").value = "";
-      document.getElementById("annot-avoid").value = "";
-      document.getElementById("annot-notes").value = "";
-      document.getElementById("annot-modal").close();
-      showToast(`독립 질의(${rec.query_id})가 저장소 밖 파일에 기록되었습니다.`);
+      ["#annot-query", "#annot-relevant", "#annot-avoid", "#annot-notes"].forEach((sel) => ($(sel).value = ""));
+      $("#annot-modal").close();
+      toast(`독립 질의 ${rec.query_id}를 저장소 밖 파일에 기록했습니다.`, "ok");
     } catch (err) {
-      showToast(`독립 질의 저장 오류: ${err.message}`);
+      toast(`독립 질의 저장 오류: ${err.message}`, "error");
+    } finally {
+      btn.disabled = false;
     }
-  });
+  }
 
-  document.getElementById("grp-export-md").addEventListener("click", () => {
-    if (!state.grp.sessionId) return;
-    window.location.href = `/api/grp/sessions/${state.grp.sessionId}/export?format=md`;
-  });
+  // =========================================================================
+  // 8. Event delegation
+  // =========================================================================
 
-  document.getElementById("grp-export-json").addEventListener("click", () => {
-    if (!state.grp.sessionId) return;
-    window.location.href = `/api/grp/sessions/${state.grp.sessionId}/export?format=json`;
-  });
+  const inflight = new Set();
 
-  loadMeta();
-  renderIndAll();
+  const ACTIONS = {
+    // Global
+    track: (el) => setTrack(el.dataset.track),
+    "open-annot": () => $("#annot-modal").showModal(),
+    "close-dialog": (el) => {
+      const dlg = el.closest("dialog");
+      if (dlg) dlg.close();
+    },
+    inspect: (el) => {
+      const { sid, ctx, side, jid } = el.dataset;
+      let focus = null;
+      if (jid && A.session) {
+        const j = (A.session.pair_judgments || []).find((x) => x.judgment_id === jid);
+        if (j && j.visual_focus_point && j.visual_focus_point.side === side) focus = j.visual_focus_point;
+      } else if (side && A.focus && A.focus.side === side) {
+        focus = A.focus;
+      }
+      return openEvidence(sid, { ctx: ctx || "ind", focus });
+    },
+
+    // Track A
+    "ind-search": () => runIndSearch(),
+    "ind-new": () => newIndSession(),
+    "ind-undo": async () => {
+      if (!A.sessionId) return;
+      try {
+        const res = await api(`/api/ind/sessions/${enc(A.sessionId)}/undo`, { method: "POST", body: {} });
+        if (A.search) A.stale = true;
+        applyIndView(res.view, { keepSearch: true });
+        toast(res.undone ? "이전 상태로 되돌렸습니다." : "되돌릴 작업이 없습니다.", res.undone ? "ok" : "info");
+      } catch (err) {
+        toast(`되돌리기 오류: ${err.message}`, "error");
+      }
+    },
+    "term-remove": (el) => removeTerm(el.dataset.kind, el.dataset.term),
+    "facet-remove": (el) => setFacet(el.dataset.kind, el.dataset.facet, null),
+    "neg-toggle": async (el) => {
+      const ok = await indAction(el.dataset.mode === "restore" ? "restore_negation" : "ignore_negation", { term: el.dataset.term });
+      if (ok) await runIndSearch();
+    },
+    "exp-add": (el) => indAction("add_keep_term", { term: el.dataset.term, reason: `제안어 채택 (${el.dataset.sources || ""})` }),
+    "tray-tab": (el) => {
+      A.tray = el.dataset.tray;
+      renderTray();
+    },
+    "ind-act": async (el) => {
+      const { act, sid } = el.dataset;
+      let reason = A.cardReasons[sid] || "";
+      if (act === "physical_check" && !reason) {
+        const missing = ((cardCache.get(sid) || {}).missing_fields || []).slice(0, 2);
+        if (missing.length) reason = `결측(${missing.join(", ")}) 실물 확인`;
+      }
+      if (await indAction(act, { specimen_id: sid, reason })) delete A.cardReasons[sid];
+    },
+    "free-select": (el) => {
+      const sid = el.dataset.sid;
+      A.freeSel = A.freeSel.includes(sid) ? A.freeSel.filter((x) => x !== sid) : [...A.freeSel.slice(-1), sid];
+      renderPairStage();
+      renderTray();
+      if (A.freeSel.length === 2) $("#ind-pair-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+    },
+    "pair-nav": (el) => {
+      const n = A.pairs.length;
+      if (!n) return;
+      A.pairCursor = (A.pairCursor + Number(el.dataset.dir) + n) % n;
+      renderPairStage();
+    },
+    "pair-choose": (el) => submitPairChoice(el.dataset.choice),
+    "pin-clear": () => {
+      A.focus = null;
+      renderPairStage();
+    },
+    "hyp-review": (el) => reviewHypothesis(el.dataset.jid, el.dataset.status),
+    "transfer-gen": async () => {
+      try {
+        const sid = await ensureIndSession();
+        const view = await api(`/api/ind/sessions/${enc(sid)}/transfer`, { method: "POST", body: { action: "generate", count: 4 } });
+        applyIndView(view, { keepSearch: true });
+        toast("점수를 숨긴 새 검증 쌍을 만들었습니다.", "ok");
+      } catch (err) {
+        toast(`검증 쌍 생성 오류: ${err.message}`, "error");
+      }
+    },
+    "transfer-judge": (el) => judgeTransfer(el.dataset.trial, el.dataset.choice),
+    "reflection-save": async () => {
+      try {
+        const sid = await ensureIndSession();
+        const type = ($('input[name="ind-reflection"]:checked') || {}).value || "";
+        const view = await api(`/api/ind/sessions/${enc(sid)}/reflection`, {
+          method: "POST",
+          body: { reflection_type: type, note: $("#ind-reflection-note").value },
+        });
+        applyIndView(view, { keepSearch: true });
+        toast("회고를 저장했습니다.", "ok");
+      } catch (err) {
+        toast(`회고 저장 오류: ${err.message}`, "error");
+      }
+    },
+    "ind-export": async (el) => {
+      if (!A.sessionId) {
+        toast("먼저 검색으로 세션을 시작하세요.", "error");
+        return;
+      }
+      const url = `/api/ind/sessions/${enc(A.sessionId)}/export?format=${el.dataset.format}`;
+      try {
+        if (el.dataset.format === "md") triggerDownload(url, `cmf-ind-${A.sessionId}.md`);
+        else await downloadJson(url, `cmf-ind-${A.sessionId}.json`);
+      } catch (err) {
+        toast(`내보내기 오류: ${err.message}`, "error");
+      }
+    },
+    "ind-clear-feedback": async () => {
+      if (!A.sessionId) return;
+      if (!window.confirm("긍정 핀·제외 반례·메모를 모두 비울까요? (되돌리기로 복구할 수 있습니다)")) return;
+      if (await indAction("clear_feedback")) toast("핀·반례를 비웠습니다.", "ok");
+    },
+    "ref-clear": () => clearRefPhoto(),
+
+    // Track B
+    "grp-step": (el) => {
+      const n = Number(el.dataset.step);
+      if (!stepAvailable(n)) return;
+      B.step = n;
+      renderGrp();
+    },
+    "grp-member-add": () => {
+      B.memberRows.push({ id: `M${B.memberRows.length + 1}`, name: "", role: "" });
+      renderMemberRows();
+    },
+    "grp-member-remove": (el) => {
+      B.memberRows.splice(Number(el.dataset.idx), 1);
+      renderMemberRows();
+    },
+    "grp-create": () => createGrpSession(),
+    "grp-member": (el) => selectMember(el.dataset.mid),
+    "shield-confirm": () => switchViewer(B.shieldFor),
+    "shield-cancel": () => {
+      B.shieldFor = null;
+      renderGrp();
+    },
+    "pick-toggle": (el) => {
+      const d = getDraft(B.viewer);
+      const key = el.dataset.kind === "personal" ? "personal" : "project";
+      const sid = el.dataset.sid;
+      d[key] = d[key].includes(sid) ? d[key].filter((x) => x !== sid) : [...d[key], sid];
+      renderSubmit();
+    },
+    "pick-remove": (el) => {
+      const d = getDraft(B.viewer);
+      const key = el.dataset.kind === "personal" ? "personal" : "project";
+      d[key] = d[key].filter((x) => x !== el.dataset.sid);
+      renderSubmit();
+    },
+    "grp-submit": () => submitMember(),
+    "grp-reveal": async () => {
+      try {
+        const res = await grpPost("reveal", {});
+        B.revealLatency = res.reveal_latency_ms ?? null;
+        B.step = 3;
+        renderGrp();
+        toast("모든 응답을 동시 공개하고 정렬 진단을 실행했습니다.", "ok");
+      } catch (err) {
+        toast(`동시 공개 오류: ${err.message}`, "error");
+      }
+    },
+    "diag-confirm": async (el) => {
+      const id = el.dataset.diag;
+      try {
+        await grpPost("confirm-diagnosis", { diagnosis_id: id, member_id: B.viewer, status: el.dataset.status, note: B.diagNotes[id] || "" });
+        B.diagNotes[id] = "";
+        renderGrp();
+        toast(`${memberName(B.viewer)}의 진단 확인을 기록했습니다.`, "ok");
+      } catch (err) {
+        toast(`진단 확인 오류: ${err.message}`, "error");
+      }
+    },
+    "diag-draft": async (el) => {
+      try {
+        await grpPost("rules", { action: "draft_from_diagnosis", diagnosis_id: el.dataset.diag });
+        B.step = 4;
+        renderGrp();
+        toast("쟁점에서 AI 규칙 초안을 만들었습니다. 검토 후 팀 승인하세요.", "ok");
+      } catch (err) {
+        toast(`초안 생성 오류: ${err.message}`, "error");
+      }
+    },
+    "grp-physical": async (el) => {
+      try {
+        await grpPost("physical-check", { specimen_id: el.dataset.sid, reason: el.dataset.reason || "", actor_id: B.viewer || "team" });
+        toast(`${el.dataset.sid}을(를) 팀 실물 확인 대기열에 추가했습니다.`, "ok");
+      } catch (err) {
+        toast(`실물 확인 추가 오류: ${err.message}`, "error");
+      }
+    },
+    "rule-save": (el) => saveRule(el.dataset.status),
+    "rule-clear": () => {
+      B.ruleForm = emptyRuleForm();
+      renderGrp();
+    },
+    "rule-load": (el) => {
+      const r = (B.view.rules || []).find((x) => x.version_uid === el.dataset.uid);
+      if (!r) return;
+      B.ruleForm = {
+        rule_id: r.rule_id,
+        scope: r.scope || "",
+        statement: r.statement || "",
+        include: (r.include_keywords || []).join(", "),
+        exclude: (r.exclude_keywords || []).join(", "),
+        pos: (r.positive_ids || []).join(", "),
+        ce: (r.counterexample_ids || []).join(", "),
+        deferred: r.deferred_reason || "",
+      };
+      renderGrp();
+      const st = $("#rule-statement");
+      if (st) st.focus();
+    },
+    "rule-approve": async (el) => {
+      const r = (B.view.rules || []).find((x) => x.version_uid === el.dataset.uid);
+      if (!r) return;
+      try {
+        await grpPost("rules", {
+          action: "upsert",
+          rule_id: r.rule_id,
+          scope: r.scope,
+          statement: r.statement,
+          include_keywords: r.include_keywords,
+          exclude_keywords: r.exclude_keywords,
+          positive_ids: r.positive_ids,
+          counterexample_ids: r.counterexample_ids,
+          deferred_reason: r.deferred_reason,
+          status: "team_approved",
+          author: B.viewer || "team",
+        });
+        toast(`${r.rule_id}을(를) 팀 기준으로 승인했습니다 (v${Number(r.version) + 1}).`, "ok");
+      } catch (err) {
+        toast(`규칙 승인 오류: ${err.message}`, "error");
+      }
+    },
+    "gt-gen": async () => {
+      try {
+        await grpPost("transfer", { action: "generate", count: 4 });
+        toast("팀이 아직 보지 않은 심사 시편을 만들었습니다.", "ok");
+      } catch (err) {
+        toast(`심사 시편 생성 오류: ${err.message}`, "error");
+      }
+    },
+    "gt-judge": async (el) => {
+      const d = gtDraft(el.dataset.trial);
+      try {
+        await grpPost("transfer", {
+          action: "judge",
+          trial_id: el.dataset.trial,
+          member_id: B.viewer,
+          decision: el.dataset.decision,
+          applied_rule_ids: d.rules,
+          constraints_met: d.met,
+          reason: d.reason,
+        });
+        d.reason = "";
+        renderGrp();
+        toast(`${memberName(B.viewer)}의 독립 판단을 비공개로 기록했습니다.`, "ok");
+      } catch (err) {
+        toast(`독립 심사 오류: ${err.message}`, "error");
+      }
+    },
+    "gt-reveal": async () => {
+      if (!window.confirm("집계를 공개하면 모든 구성원의 판단이 보이고 추가 판단이 잠깁니다. 공개할까요?")) return;
+      try {
+        await grpPost("transfer", { action: "reveal_transfer" });
+        toast("독립 심사 결과를 공개하고 일치율을 계산했습니다.", "ok");
+      } catch (err) {
+        toast(`심사 집계 오류: ${err.message}`, "error");
+      }
+    },
+    "grp-export": (el) => exportGrp(el.dataset.format),
+
+    // Modal quick actions
+    "modal-act": async (el) => {
+      const sid = el.dataset.sid;
+      const input = $('#evidence-body [data-role="modal-reason"]');
+      const reason = input ? input.value : "";
+      if (await indAction(el.dataset.act, { specimen_id: sid, reason })) {
+        delete A.cardReasons[sid];
+        $("#evidence-modal").close();
+        toast(`${sid} · 반영했습니다.`, "ok");
+      }
+    },
+    "modal-grp-physical": async (el) => {
+      const sid = el.dataset.sid;
+      const input = $('#evidence-body [data-role="modal-reason"]');
+      try {
+        await grpPost("physical-check", { specimen_id: sid, reason: input ? input.value : "", actor_id: B.viewer || "team" });
+        $("#evidence-modal").close();
+        toast(`${sid}을(를) 팀 실물 확인 대기열에 추가했습니다.`, "ok");
+      } catch (err) {
+        toast(`실물 확인 추가 오류: ${err.message}`, "error");
+      }
+    },
+  };
+
+  function onClick(ev) {
+    const pinFrame = ev.target.closest("[data-pin-side]");
+    if (pinFrame) {
+      placeFocusPin(pinFrame, ev.clientX, ev.clientY);
+      return;
+    }
+    const el = ev.target.closest("[data-action]");
+    if (!el || el.disabled) return;
+    const handler = ACTIONS[el.dataset.action];
+    if (!handler) return;
+    if (el.tagName === "A") ev.preventDefault();
+    const key = `${el.dataset.action}:${el.dataset.sid || el.dataset.trial || el.dataset.jid || el.dataset.diag || ""}`;
+    if (inflight.has(key)) return;
+    const result = handler(el, ev);
+    if (result && typeof result.then === "function") {
+      inflight.add(key);
+      el.setAttribute("aria-busy", "true");
+      el.classList.add("is-busy");
+      result.finally(() => {
+        inflight.delete(key);
+        el.removeAttribute("aria-busy");
+        el.classList.remove("is-busy");
+      });
+    }
+  }
+
+  function placeFocusPin(frameEl, clientX, clientY) {
+    const rect = frameEl.getBoundingClientRect();
+    const x = clientX === null ? 0.5 : Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    const y = clientY === null ? 0.5 : Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height)));
+    const side = frameEl.dataset.pinSide;
+    A.focus = { side, x, y };
+    if (!A.pairDraft.note.trim()) A.pairDraft.note = `${side} 사진 위치 (${Math.round(x * 100)}%, ${Math.round(y * 100)}%)`;
+    renderPairStage();
+    const again = $(`#ind-pair-stage [data-pin-side="${side}"]`);
+    if (again) again.focus({ preventScroll: true });
+  }
+
+  function onInput(ev) {
+    const el = ev.target;
+    const role = el.dataset && el.dataset.role;
+    if (!role) return;
+    switch (role) {
+      case "pair-reason":
+        A.pairDraft.reason = el.value;
+        break;
+      case "pair-note":
+        A.pairDraft.note = el.value;
+        break;
+      case "card-reason":
+        A.cardReasons[el.dataset.sid] = el.value;
+        break;
+      case "transfer-reason":
+        A.transferReason[el.dataset.trial] = el.value;
+        break;
+      case "member-field": {
+        const row = B.memberRows[Number(el.dataset.idx)];
+        if (row) row[el.dataset.field] = el.value;
+        break;
+      }
+      case "grp-brief":
+        getDraft(B.viewer).brief = el.value;
+        break;
+      case "grp-constraints":
+        getDraft(B.viewer).constraints = el.value;
+        break;
+      case "grp-reason":
+        getDraft(B.viewer).reasons[el.dataset.sid] = el.value;
+        break;
+      case "pred-picks":
+      case "pred-conf": {
+        const d = getDraft(B.viewer);
+        const t = el.dataset.target;
+        d.preds[t] = d.preds[t] || { picks: "", conf: 60 };
+        if (role === "pred-picks") d.preds[t].picks = el.value;
+        else {
+          d.preds[t].conf = Number(el.value);
+          const label = $(`[data-conf-label="${CSS.escape(t)}"]`);
+          if (label) label.textContent = `${el.value}%`;
+        }
+        break;
+      }
+      case "picker-q":
+        B.pickerQuery = el.value;
+        loadPickerDebounced(el.value.trim());
+        break;
+      case "diag-note":
+        B.diagNotes[el.dataset.diag] = el.value;
+        break;
+      case "rule-field":
+        B.ruleForm[el.dataset.field] = el.value;
+        if (el.dataset.field === "rule_id") {
+          const hint = $("#grp-rule-hint");
+          if (hint) setKids(hint, icon("layers"), ruleVersionHint());
+        }
+        break;
+      case "gt-reason":
+        gtDraft(el.dataset.trial).reason = el.value;
+        break;
+      default:
+        break;
+    }
+  }
+
+  function onChange(ev) {
+    const el = ev.target;
+    if (el.name === "ind-condition") {
+      if (el.value !== "free_compare") A.freeSel = [];
+      renderIndSignals();
+      renderPairStage();
+      renderHypothesis();
+      renderTray();
+      return;
+    }
+    if (el.id === "ind-mode" || el.id === "ind-rerank") {
+      renderIndSignals();
+      return;
+    }
+    if (el.id === "ind-facet-key") {
+      updateFacetDatalist();
+      return;
+    }
+    if (el.id === "ind-ref-photo") {
+      showRefPhoto(el.files && el.files[0]);
+      return;
+    }
+    if (el.id === "ind-session-select") {
+      const sid = el.value;
+      if (!sid) {
+        newIndSession();
+        return;
+      }
+      loadIndSession(sid).catch((err) => toast(`세션 불러오기 오류: ${err.message}`, "error"));
+      return;
+    }
+    if (el.id === "grp-session-select") {
+      if (!el.value) return;
+      loadGrp(el.value).catch((err) => toast(`팀 세션 불러오기 오류: ${err.message}`, "error"));
+      return;
+    }
+    const role = el.dataset && el.dataset.role;
+    if (role === "transfer-role") A.transferRole[el.dataset.trial] = el.value;
+    else if (role === "gt-met") gtDraft(el.dataset.trial).met = el.checked;
+    else if (role === "gt-rule") {
+      const d = gtDraft(el.dataset.trial);
+      const rid = el.dataset.rule;
+      d.rules = el.checked ? unique([...d.rules, rid]) : d.rules.filter((x) => x !== rid);
+    }
+  }
+
+  function onSubmit(ev) {
+    const form = ev.target;
+    if (form.id === "annot-form") {
+      submitAnnotation(ev);
+      return;
+    }
+    if (form.dataset.form === "term") {
+      ev.preventDefault();
+      const input = $("input", form);
+      const value = input.value;
+      input.value = "";
+      addTerm(form.dataset.kind, value);
+      return;
+    }
+    if (form.dataset.form === "facet") {
+      ev.preventDefault();
+      const kind = (ev.submitter && ev.submitter.dataset.facetKind) || "keep";
+      const key = $("#ind-facet-key").value;
+      const val = $("#ind-facet-val").value.trim();
+      if (!val) {
+        toast("속성 값을 입력하세요.", "error");
+        return;
+      }
+      $("#ind-facet-val").value = "";
+      setFacet(kind, key, val);
+    }
+  }
+
+  function onKeydown(ev) {
+    const pinFrame = ev.target.closest && ev.target.closest("[data-pin-side]");
+    if (pinFrame && (ev.key === "Enter" || ev.key === " ")) {
+      ev.preventDefault();
+      placeFocusPin(pinFrame, null, null);
+      return;
+    }
+    if (ev.target.id === "ind-raw-brief" && ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) {
+      ev.preventDefault();
+      runIndSearch();
+    }
+  }
+
+  // ---- Local reference photo (never leaves the browser) -----------------------
+  function showRefPhoto(file) {
+    if (A.refPhotoUrl) URL.revokeObjectURL(A.refPhotoUrl);
+    A.refPhotoUrl = null;
+    const img = $("#ind-ref-img");
+    if (file) {
+      A.refPhotoUrl = URL.createObjectURL(file);
+      img.src = A.refPhotoUrl;
+      img.hidden = false;
+      $("#ind-ref-empty").hidden = true;
+      $("#ind-ref-clear").hidden = false;
+    } else {
+      clearRefPhoto();
+    }
+  }
+
+  function clearRefPhoto() {
+    if (A.refPhotoUrl) URL.revokeObjectURL(A.refPhotoUrl);
+    A.refPhotoUrl = null;
+    const img = $("#ind-ref-img");
+    img.removeAttribute("src");
+    img.hidden = true;
+    $("#ind-ref-empty").hidden = false;
+    $("#ind-ref-clear").hidden = true;
+    $("#ind-ref-photo").value = "";
+  }
+
+  // =========================================================================
+  // 9. Boot
+  // =========================================================================
+
+  async function boot() {
+    document.addEventListener("click", onClick);
+    document.addEventListener("input", onInput);
+    document.addEventListener("change", onChange);
+    document.addEventListener("submit", onSubmit);
+    document.addEventListener("keydown", onKeydown);
+    $$("dialog").forEach((dlg) =>
+      dlg.addEventListener("click", (ev) => {
+        if (ev.target === dlg) dlg.close(); // backdrop click
+      })
+    );
+
+    setTrack(localStorage.getItem(LS_TRACK) || "ind");
+    renderInd();
+    renderGrp();
+
+    try {
+      applyMeta(await api("/api/meta"));
+    } catch (err) {
+      toast(`메타 정보 로드 실패: ${err.message}`, "error");
+    }
+    loadPicker("");
+    await refreshSessionLists();
+
+    const savedInd = localStorage.getItem(LS_IND);
+    if (savedInd) {
+      try {
+        await loadIndSession(savedInd, { quiet: true });
+      } catch (_) {
+        localStorage.removeItem(LS_IND);
+      }
+    }
+    const savedGrp = localStorage.getItem(LS_GRP);
+    if (savedGrp) {
+      try {
+        await loadGrp(savedGrp, { quiet: true });
+      } catch (_) {
+        localStorage.removeItem(LS_GRP);
+      }
+    }
+  }
+
+  boot();
 })();

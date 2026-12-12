@@ -3,484 +3,449 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
   <title>Multimodal CMF Studio · 개인 의도 &amp; 팀 공동 기준</title>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
+  <a class="sr-only" href="#main">본문으로 건너뛰기</a>
+
+  <!-- ===================================================================
+       Sticky studio bar
+       =================================================================== -->
   <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand">
-        <span class="brand-kicker">MULTIMODAL CMF RESEARCH STUDIO</span>
-        <h1>CMF 판단 기준 스튜디오</h1>
+    <div class="topbar__inner">
+      <div class="wordmark" aria-label="Multimodal CMF Studio">
+        <span class="wordmark__mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+        <span class="wordmark__text">MULTIMODAL CMF <span class="wordmark__dot">·</span> STUDIO</span>
       </div>
-      <nav class="track-tabs" aria-label="연구 트랙 선택">
-        <button type="button" class="tab-btn active" data-track="ind">Track A · 개인 의도 스튜디오</button>
-        <button type="button" class="tab-btn" data-track="grp">Track B · 팀 공동 기준 스튜디오</button>
-      </nav>
-      <div class="meta-badges" id="meta-badges" aria-live="polite">
-        <span class="badge">카탈로그 불러오는 중…</span>
+
+      <div class="track-switch" role="tablist" aria-label="연구 트랙">
+        <button type="button" class="track-switch__opt" role="tab" id="tab-ind" aria-controls="track-ind" aria-selected="true" data-action="track" data-track="ind"><b>A</b><span>Track A · 개인 의도 스튜디오</span></button>
+        <button type="button" class="track-switch__opt" role="tab" id="tab-grp" aria-controls="track-grp" aria-selected="false" data-action="track" data-track="grp"><b>B</b><span>Track B · 팀 공동 기준 스튜디오</span></button>
       </div>
-      <button type="button" id="open-annot-modal" class="btn secondary small">독립 질의 수집</button>
+
+      <div class="telemetry" id="telemetry" aria-live="polite">
+        <div class="telemetry__item"><span class="telemetry__label">카탈로그 불러오는 중…</span></div>
+      </div>
+
+      <button type="button" class="btn btn--ink btn--sm" data-action="open-annot">
+        <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+        독립 질의 수집
+      </button>
     </div>
   </header>
 
-  <main class="shell">
-    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <main class="main" id="main">
 
-    <!-- TRACK A: INDIVIDUAL INTENT STUDIO -->
-    <section id="track-ind" class="track-panel active">
-      <div class="studio-grid">
-        <aside class="sidebar">
-          <section class="panel">
-            <div class="panel-head">
-              <h2>1. 브리프 &amp; 조건 설정</h2>
-              <span id="ind-session-pill" class="pill muted">새 세션</span>
-            </div>
+    <!-- =================================================================
+         TRACK A · Individual Intent Studio
+         ================================================================= -->
+    <section id="track-ind" role="tabpanel" aria-labelledby="tab-ind">
+      <div class="track-intro">
+        <div>
+          <p class="eyebrow">Track A · Individual Intent</p>
+          <h1>개인 의도 스튜디오</h1>
+          <p>원문 브리프는 그대로 두고, 대비 쌍·핀·반례로 판단 기준을 드러냅니다. AI 가설은 내 선택이 기록된 뒤에만 공개됩니다.</p>
+        </div>
+      </div>
 
-            <div class="field-row">
-              <label for="ind-session-select">이전 세션 이어하기</label>
-              <select id="ind-session-select">
-                <option value="">-- 새 세션 시작 --</option>
+      <div class="ind-layout">
+        <div class="ind-stage">
+
+          <!-- Hero brief command card -->
+          <section class="panel brief-card" aria-labelledby="ind-brief-title">
+            <div class="brief-card__util">
+              <label class="sr-only" for="ind-session-select">이전 세션 이어하기</label>
+              <select id="ind-session-select" class="select select--sm">
+                <option value="">새 세션 (저장 전)</option>
               </select>
+              <button type="button" class="btn btn--sm" data-action="ind-new">새 세션</button>
+              <button type="button" class="btn btn--sm" id="ind-undo-btn" data-action="ind-undo" disabled>
+                <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+                <span id="ind-undo-label">되돌리기 (0)</span>
+              </button>
+              <span class="session-tag" id="ind-session-tag">세션 없음</span>
             </div>
 
-            <div class="field-row">
-              <label for="ind-condition">실험 조건</label>
-              <select id="ind-condition">
-                <option value="diagnostic_pair">진단 대비쌍 (Diagnostic Pair)</option>
-                <option value="free_compare">자유 비교 (Free Compare)</option>
-                <option value="list">기본 목록 (List)</option>
-              </select>
-            </div>
+            <div class="brief-card__body">
+              <div class="brief-card__label">
+                <label class="field__label" for="ind-raw-brief" id="ind-brief-title">원문 브리프 · 원문 고정</label>
+                <span class="hint">부정 표현(“~하지 않은”)은 자동으로 분리되어 확인할 수 있습니다</span>
+              </div>
+              <textarea id="ind-raw-brief" class="textarea textarea--brief" rows="3" placeholder="예: 차분하고 고급스럽지만 병원 기구처럼 차갑지 않은 손잡이"></textarea>
 
-            <div class="field-row">
-              <label for="ind-mode">검색 인덱스</label>
-              <select id="ind-mode">
-                <option value="raw">원문 감성어 BM25 (기본)</option>
-                <option value="rrf_metadata">원문 + 검증속성 RRF</option>
-                <option value="expanded">자동 확장 (대조 실험)</option>
-              </select>
-            </div>
-
-            <label class="checkbox-row">
-              <input type="checkbox" id="ind-rerank" checked>
-              <span>핀/반례 근거를 재검색 순위에 반영</span>
-            </label>
-
-            <div class="field-row">
-              <label for="ind-raw-brief">원문 브리프 (원문 고정)</label>
-              <textarea id="ind-raw-brief" rows="3" placeholder="예: 차분하고 고급스럽지만 병원 기구처럼 차갑지 않은 손잡이"></textarea>
-            </div>
-
-            <div class="ref-photo-box">
-              <label for="ind-ref-photo">로컬 참고 사진 미리보기 (외부 업로드 안 함)</label>
-              <input type="file" id="ind-ref-photo" accept="image/*">
-              <div id="ind-ref-preview" class="ref-preview" hidden>
-                <img id="ind-ref-img" alt="로컬 참고 사진 미리보기">
-                <div class="ref-notes">
-                  <input type="text" id="ind-ref-keep" placeholder="유지할 요소 (예: 은은한 반사)">
-                  <input type="text" id="ind-ref-change" placeholder="바꿀 요소 (예: 차가운 색감 제외)">
+              <div class="brief-controls">
+                <div class="field">
+                  <span class="field__label" id="ind-condition-label">실험 조건</span>
+                  <div class="seg" role="radiogroup" aria-labelledby="ind-condition-label">
+                    <label class="seg__opt"><input type="radio" name="ind-condition" value="diagnostic_pair" checked><span>진단 대비쌍</span></label>
+                    <label class="seg__opt"><input type="radio" name="ind-condition" value="free_compare"><span>자유 비교</span></label>
+                    <label class="seg__opt"><input type="radio" name="ind-condition" value="list"><span>기본 목록</span></label>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field__label" for="ind-mode">검색 인덱스</label>
+                  <select id="ind-mode" class="select">
+                    <option value="raw">원문 감성어 BM25</option>
+                    <option value="rrf_metadata">원문 + 검증속성 RRF</option>
+                    <option value="expanded">자동 확장 (대조 실험)</option>
+                  </select>
+                </div>
+                <label class="switch" title="긍정 핀과 제외 반례를 다음 검색 순위에 반영합니다">
+                  <input type="checkbox" id="ind-rerank" checked>
+                  <span class="switch__track" aria-hidden="true"></span>
+                  <span>핀·반례 재검색 반영</span>
+                </label>
+                <div class="brief-controls__cta">
+                  <button type="button" class="btn btn--primary btn--lg" id="ind-search-btn" data-action="ind-search">
+                    <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.6-4.6"/></svg>
+                    <span id="ind-search-label">검색</span>
+                  </button>
                 </div>
               </div>
             </div>
 
-            <div class="tag-editor">
-              <label for="ind-keep-input">유지 키워드 (Keep)</label>
-              <div class="inline-form">
-                <input type="text" id="ind-keep-input" placeholder="추가할 유지 감성어">
-                <button type="button" id="ind-keep-add" class="btn secondary small">추가</button>
-              </div>
-              <div id="ind-keep-chips" class="chip-list"></div>
-            </div>
+            <details class="drawer" id="ind-advanced">
+              <summary>
+                <svg class="svg-icon drawer__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                고급 조건 &amp; 참고 사진
+                <span class="badge badge--plain drawer__count" id="ind-advanced-count">조건 0</span>
+              </summary>
+              <div class="drawer__body">
+                <div class="tag-editor">
+                  <label class="field__label" for="ind-keep-input">유지 키워드 · Keep</label>
+                  <form class="tag-editor__form" data-form="term" data-kind="keep">
+                    <input id="ind-keep-input" class="input input--sm" type="text" placeholder="유지할 감성어" autocomplete="off">
+                    <button type="submit" class="btn btn--sm btn--sage">추가</button>
+                  </form>
+                  <div class="chips" id="ind-keep-chips"></div>
+                </div>
+                <div class="tag-editor">
+                  <label class="field__label" for="ind-avoid-input">회피 키워드 · Avoid</label>
+                  <form class="tag-editor__form" data-form="term" data-kind="avoid">
+                    <input id="ind-avoid-input" class="input input--sm" type="text" placeholder="예: 병원, 차가운, 번쩍임" autocomplete="off">
+                    <button type="submit" class="btn btn--sm btn--clay">추가</button>
+                  </form>
+                  <div class="chips" id="ind-avoid-chips"></div>
+                </div>
+                <div class="tag-editor">
+                  <label class="field__label" for="ind-unsure-input">아직 불확실한 점 · Unsure</label>
+                  <form class="tag-editor__form" data-form="term" data-kind="unsure">
+                    <input id="ind-unsure-input" class="input input--sm" type="text" placeholder="예: 무광 정도, 따뜻함 기준" autocomplete="off">
+                    <button type="submit" class="btn btn--sm btn--ochre">기록</button>
+                  </form>
+                  <div class="chips" id="ind-unsure-chips"></div>
+                </div>
+                <div class="tag-editor">
+                  <span class="field__label">관측 속성 조건 · 결측은 ‘미확인’으로 분리</span>
+                  <form class="facet-form" data-form="facet">
+                    <label class="sr-only" for="ind-facet-key">속성</label>
+                    <select id="ind-facet-key" class="select select--sm"></select>
+                    <label class="sr-only" for="ind-facet-val">값</label>
+                    <input id="ind-facet-val" class="input input--sm" type="text" list="facet-val-list" placeholder="값 (예: Glossy)" autocomplete="off">
+                    <button type="submit" class="btn btn--sm btn--sage" data-facet-kind="keep">유지</button>
+                    <button type="submit" class="btn btn--sm btn--clay" data-facet-kind="avoid">회피</button>
+                  </form>
+                  <datalist id="facet-val-list"></datalist>
+                  <div class="chips" id="ind-facet-chips"></div>
+                </div>
 
-            <div class="tag-editor">
-              <label for="ind-avoid-input">회피 키워드 (Avoid)</label>
-              <div class="inline-form">
-                <input type="text" id="ind-avoid-input" placeholder="예: 병원, 차가운, 번쩍임">
-                <button type="button" id="ind-avoid-add" class="btn secondary small">추가</button>
+                <div class="drawer__wide">
+                  <span class="field__label">참고 사진 · 이 브라우저에서만 미리보기 (업로드·저장 안 함)</span>
+                  <div class="ref-photo" style="margin-top:8px">
+                    <label class="ref-photo__drop" for="ind-ref-photo">
+                      <span id="ind-ref-empty">사진 선택</span>
+                      <img id="ind-ref-img" alt="로컬 참고 사진 미리보기" hidden>
+                      <input type="file" id="ind-ref-photo" accept="image/*">
+                    </label>
+                    <div class="stack">
+                      <div class="field">
+                        <label class="field__label" for="ind-ref-keep">유지할 요소</label>
+                        <input id="ind-ref-keep" class="input input--sm" type="text" placeholder="예: 은은한 반사, 미세 입자">
+                      </div>
+                      <div class="field">
+                        <label class="field__label" for="ind-ref-change">바꿀 요소</label>
+                        <input id="ind-ref-change" class="input input--sm" type="text" placeholder="예: 차가운 색감은 제외">
+                      </div>
+                      <div class="row">
+                        <button type="button" class="btn btn--sm btn--quiet" data-action="ref-clear" id="ind-ref-clear" hidden>사진 지우기</button>
+                        <span class="hint">메모는 화면 보조용이며 서버로 전송되지 않습니다.</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div id="ind-avoid-chips" class="chip-list"></div>
-            </div>
-
-            <div class="tag-editor">
-              <label for="ind-unsure-input">아직 불확실한 점 (Unsure)</label>
-              <div class="inline-form">
-                <input type="text" id="ind-unsure-input" placeholder="예: 무광 정도, 따뜻함 기준">
-                <button type="button" id="ind-unsure-add" class="btn secondary small">기록</button>
-              </div>
-              <div id="ind-unsure-chips" class="chip-list"></div>
-            </div>
-
-            <div class="facet-filter-box">
-              <label>관측 속성 조건 (결측 시 미확인으로 분리)</label>
-              <div class="facet-add-grid">
-                <select id="ind-facet-key">
-                  <option value="외관느낌">외관느낌</option>
-                  <option value="소재유형">소재유형</option>
-                  <option value="표면처리">표면처리</option>
-                  <option value="색상유형">색상유형</option>
-                  <option value="카테고리">카테고리</option>
-                </select>
-                <input type="text" id="ind-facet-val" list="facet-val-list" placeholder="값 (예: Glossy, 단일소재)">
-                <datalist id="facet-val-list"></datalist>
-              </div>
-              <div class="btn-row">
-                <button type="button" id="ind-facet-keep-btn" class="btn secondary small">속성 유지 추가</button>
-                <button type="button" id="ind-facet-avoid-btn" class="btn secondary small">속성 회피 추가</button>
-              </div>
-              <div id="ind-facet-chips" class="chip-list"></div>
-            </div>
-
-            <div class="action-stack">
-              <button type="button" id="ind-search-btn" class="btn primary">검색 / 근거 반영 재검색</button>
-              <div class="btn-row">
-                <button type="button" id="ind-undo-btn" class="btn secondary" disabled>되돌리기 (0)</button>
-                <button type="button" id="ind-new-btn" class="btn ghost">새 세션</button>
-              </div>
-            </div>
-            <p id="ind-stale-notice" class="notice-amber" hidden>
-              핀·반례가 변경되었습니다. 현재 카드 순서는 유지되며, 재정렬하려면 '근거 반영 재검색'을 누르세요.
-            </p>
+            </details>
           </section>
 
-          <section class="panel">
-            <div class="panel-head">
-              <h2>수집된 근거 &amp; 내보내기</h2>
-            </div>
-            <div class="evidence-buckets">
-              <div>
-                <h3>긍정 사례 (<span id="ind-pin-count">0</span>)</h3>
-                <ul id="ind-pin-list" class="mini-list"></ul>
-              </div>
-              <div>
-                <h3>제외 반례 (<span id="ind-reject-count">0</span>)</h3>
-                <ul id="ind-reject-list" class="mini-list"></ul>
-              </div>
-              <div>
-                <h3>실물 확인 대기열 (<span id="ind-queue-count">0</span>)</h3>
-                <ul id="ind-queue-list" class="mini-list"></ul>
-              </div>
-            </div>
-            <div class="btn-row export-row">
-              <button type="button" id="ind-export-md" class="btn secondary small">브리프 .md 저장</button>
-              <button type="button" id="ind-export-json" class="btn secondary small">브리프 .json 저장</button>
-            </div>
-          </section>
-        </aside>
+          <!-- Dynamic signal banners -->
+          <div class="signals" id="ind-signals" aria-live="polite"></div>
 
-        <div class="workspace">
-          <!-- Parsed Negation Banner -->
-          <section id="ind-negation-banner" class="panel compact" hidden>
-            <div class="panel-head">
-              <h2>부정·회피 표현 자동 분리</h2>
-              <span id="ind-latency-pill" class="pill slate"></span>
+          <!-- Diagnostic contrast pair stage -->
+          <section class="panel" id="ind-pair-panel" aria-labelledby="ind-pair-title">
+            <div class="panel__head">
+              <span class="panel__index">01</span>
+              <h2 class="panel__title" id="ind-pair-title">진단 대비 쌍</h2>
+              <span class="panel__sub">선택 → 이유 → AI 가설 공개 순서</span>
+              <div class="panel__aside" id="ind-pair-aside"></div>
             </div>
-            <p class="card-sub" id="ind-negation-summary"></p>
-            <div id="ind-negation-chips" class="chip-list"></div>
+            <div id="ind-pair-stage"></div>
+            <div id="ind-hyp"></div>
+            <div id="ind-history"></div>
           </section>
 
-          <!-- Expansion suggestions (explicit accept only) -->
-          <section id="ind-expansion-panel" class="panel compact" hidden>
-            <div class="panel-head">
-              <h2>카탈로그 출처 제안어 (자동 적용 안 함 · 선택 시 유지어 추가)</h2>
-            </div>
-            <div id="ind-expansion-list" class="expansion-list"></div>
-          </section>
-
-          <!-- Diagnostic Contrast Pair Panel -->
-          <section id="ind-pair-panel" class="panel">
-            <div class="panel-head">
-              <h2>2. 대비 쌍 판단 &amp; 가설 분리</h2>
-              <span id="ind-pair-count" class="pill">후보 검색 후 생성</span>
-            </div>
-            <div id="ind-pair-stage">
-              <p class="empty-state">왼쪽에 원문 브리프를 입력하고 검색하면 경쟁 가설을 가르는 대비 쌍이 제시됩니다.</p>
-            </div>
-            <div id="ind-judgments-history" class="history-block" hidden>
-              <h3>최근 쌍 판단 및 가설 승인 이력</h3>
-              <div id="ind-judgments-list"></div>
-            </div>
-          </section>
-
-          <!-- Stratified Candidates -->
-          <section class="panel">
-            <div class="panel-head">
-              <h2>3. 시편 근거 카드 (선택 중 순서 고정)</h2>
-              <div class="subtabs" id="ind-view-tabs">
-                <button type="button" class="subtab active" data-tray="candidates">전체 순위</button>
-                <button type="button" class="subtab" data-tray="stratified">대표 vs 가까운 반례</button>
-                <button type="button" class="subtab" data-tray="physical">실물 확인 권장</button>
+          <!-- Specimen tray -->
+          <section class="panel" aria-labelledby="ind-tray-title">
+            <div class="panel__head">
+              <span class="panel__index">02</span>
+              <h2 class="panel__title" id="ind-tray-title">시편 아카이브</h2>
+              <span class="panel__sub">판단 중에는 카드 순서가 고정됩니다</span>
+              <div class="panel__aside">
+                <div class="tabs" role="tablist" aria-label="시편 보기" id="ind-tray-tabs">
+                  <button type="button" class="tab" role="tab" aria-selected="true" data-action="tray-tab" data-tray="all">전체 순위<span class="tab__count" data-count="all"></span></button>
+                  <button type="button" class="tab" role="tab" aria-selected="false" data-action="tray-tab" data-tray="stratified">대표 vs 가까운 반례<span class="tab__count" data-count="stratified"></span></button>
+                  <button type="button" class="tab" role="tab" aria-selected="false" data-action="tray-tab" data-tray="physical">실물 확인 권장<span class="tab__count" data-count="physical"></span></button>
+                </div>
               </div>
             </div>
-            <div id="ind-cards-container" class="cards-grid">
-              <p class="empty-state">검색 결과가 여기에 표시됩니다. 각 카드는 원문 출처, INPUT 코드 검증 여부, 결측 속성을 함께 보여줍니다.</p>
-            </div>
+            <div class="tray-meta" id="ind-tray-meta" hidden></div>
+            <div id="ind-tray"></div>
           </section>
 
-          <!-- Transfer Check -->
-          <section class="panel">
-            <div class="panel-head">
-              <h2>4. 전이 검증 (추천 점수 숨긴 새 시편 쌍)</h2>
-              <button type="button" id="ind-transfer-gen" class="btn secondary small">새 검증 쌍 생성</button>
-            </div>
-            <div id="ind-transfer-metrics" class="metrics-strip"></div>
-            <div id="ind-transfer-list" class="transfer-grid">
-              <p class="empty-state">브리프 정리 후 '새 검증 쌍 생성'을 눌러 추천 없이 판단 일관성과 타인 전달 정확도를 점검하세요.</p>
-            </div>
-            <div id="ind-reflection-box" class="reflection-box">
-              <h3>세션 회고 (원래 의도 복원 vs 탐색 중 취향 발견)</h3>
-              <div class="facet-add-grid">
-                <select id="ind-reflection-type">
-                  <option value="">-- 회고 유형 선택 --</option>
-                  <option value="restored">처음부터 있던 의도를 언어로 복원함</option>
-                  <option value="discovered">시편 탐색 중 새로운 취향/기준을 발견함</option>
-                  <option value="mixed">의도 복원과 새 기준 발견이 함께 일어남</option>
-                </select>
-                <input type="text" id="ind-reflection-note" placeholder="판단 기준이 어떻게 구체화되었는지 메모">
+          <!-- Transfer & reflection -->
+          <section class="panel" aria-labelledby="ind-transfer-title">
+            <div class="panel__head">
+              <span class="panel__index">03</span>
+              <h2 class="panel__title" id="ind-transfer-title">전이 검증 &amp; 회고</h2>
+              <span class="panel__sub">추천 점수를 숨긴 새 쌍으로 판단 일관성을 점검</span>
+              <div class="panel__aside">
+                <button type="button" class="btn btn--sm btn--slate" data-action="transfer-gen">
+                  <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+                  새 검증 쌍 생성
+                </button>
               </div>
-              <button type="button" id="ind-reflection-save" class="btn secondary small">회고 저장</button>
+            </div>
+            <div id="ind-transfer-kpi"></div>
+            <div id="ind-transfer-list"></div>
+
+            <div class="reflection">
+              <div class="field">
+                <span class="field__label" id="ind-reflection-label">세션 회고</span>
+                <div class="seg" role="radiogroup" aria-labelledby="ind-reflection-label">
+                  <label class="seg__opt" title="처음부터 있던 의도를 언어로 복원함"><input type="radio" name="ind-reflection" value="restored"><span>의도 복원</span></label>
+                  <label class="seg__opt" title="시편 탐색 중 새로운 취향·기준을 발견함"><input type="radio" name="ind-reflection" value="discovered"><span>새 기준 발견</span></label>
+                  <label class="seg__opt" title="복원과 발견이 함께 일어남"><input type="radio" name="ind-reflection" value="mixed"><span>혼합</span></label>
+                </div>
+              </div>
+              <div class="field">
+                <label class="field__label" for="ind-reflection-note">메모</label>
+                <input id="ind-reflection-note" class="input" type="text" placeholder="판단 기준이 어떻게 구체화되었는지">
+              </div>
+              <button type="button" class="btn btn--sm" data-action="reflection-save" style="align-self:end">회고 저장</button>
             </div>
           </section>
         </div>
+
+        <!-- Sticky evidence & brief rail -->
+        <aside class="ind-rail" aria-label="수집된 근거">
+          <div class="ind-rail__scroll" id="ind-rail"></div>
+          <div class="rail-foot">
+            <button type="button" class="btn btn--sm" data-action="ind-export" data-format="md">
+              <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+              브리프 .md 저장
+            </button>
+            <button type="button" class="btn btn--sm" data-action="ind-export" data-format="json">
+              <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+              브리프 .json 저장
+            </button>
+            <button type="button" class="btn btn--sm btn--quiet" data-action="ind-clear-feedback">핀·반례 모두 비우기</button>
+          </div>
+        </aside>
       </div>
     </section>
 
-    <!-- TRACK B: GROUP SHARED CRITERIA STUDIO -->
-    <section id="track-grp" class="track-panel" hidden>
-      <div class="studio-grid">
-        <aside class="sidebar">
-          <section class="panel">
-            <div class="panel-head">
-              <h2>1. 팀 세션 &amp; 비공개 제어</h2>
-              <span id="grp-session-pill" class="pill muted">세션 시작 전</span>
-            </div>
-
-            <div class="field-row">
-              <label for="grp-session-select">이전 팀 세션 이어하기</label>
-              <select id="grp-session-select">
-                <option value="">-- 새 팀 세션 --</option>
-              </select>
-            </div>
-
-            <div class="field-row">
-              <label for="grp-condition">그룹 실험 조건</label>
-              <select id="grp-condition">
-                <option value="blind_reveal_diagnostic_rules">비공개 제출 → 동시 공개 + 진단쌍·규칙</option>
-                <option value="blind_reveal">비공개 제출 → 동시 공개</option>
-                <option value="shared_board">공유 보드 (대조군)</option>
-              </select>
-            </div>
-
-            <div class="field-row">
-              <label for="grp-project-brief">공통 프로젝트 브리프</label>
-              <textarea id="grp-project-brief" rows="2" placeholder="예: 거실 가전 손잡이 — 차분하고 따뜻하지만 의료기기처럼 차갑지 않게"></textarea>
-            </div>
-
-            <div class="field-row">
-              <label for="grp-constraints">사전 필수 제약 (쉼표 구분)</label>
-              <input type="text" id="grp-constraints" placeholder="예: 의료기기 인상 회피, 지문 오염 적은 마감">
-            </div>
-
-            <div class="field-row">
-              <label for="grp-members-input">참여 구성원 (ID:이름:역할, 줄바꿈 구분)</label>
-              <textarea id="grp-members-input" rows="3">M1:디자이너 A:CMF
-M2:디자이너 B:ID
-M3:디자이너 C:PM</textarea>
-            </div>
-
-            <button type="button" id="grp-create-btn" class="btn primary">팀 세션 시작 / 초기화</button>
-          </section>
-
-          <section class="panel" id="grp-status-panel" hidden>
-            <div class="panel-head">
-              <h2>제출 현황 &amp; 동시 공개</h2>
-            </div>
-            <div id="grp-member-switcher" class="member-pills"></div>
-            <div class="action-stack">
-              <button type="button" id="grp-reveal-btn" class="btn primary" disabled>동시 공개 및 정렬 진단 실행</button>
-              <div class="btn-row export-row">
-                <button type="button" id="grp-export-md" class="btn secondary small" disabled>결정 기록 .md</button>
-                <button type="button" id="grp-export-json" class="btn secondary small" disabled>결정 기록 .json</button>
-              </div>
-            </div>
-            <div style="margin-top:0.7rem;">
-              <h3>팀 실물 확인 대기열 (<span id="grp-queue-count">0</span>)</h3>
-              <ul id="grp-queue-list" class="mini-list"></ul>
-            </div>
-          </section>
-        </aside>
-
-        <div class="workspace">
-          <!-- Blind Private Submission -->
-          <section class="panel" id="grp-submit-panel">
-            <div class="panel-head">
-              <h2>2. 개별 비공개 제출 (<span id="grp-active-member-label">세션을 먼저 시작하세요</span>)</h2>
-              <span id="grp-privacy-badge" class="pill amber">공개 전 타인 응답 비공개</span>
-            </div>
-
-            <div id="grp-submit-form-wrap" hidden>
-              <div class="two-col-form">
-                <div>
-                  <div class="field-row">
-                    <label for="grp-member-brief">내 브리프 해석 및 판단 원문</label>
-                    <textarea id="grp-member-brief" rows="3" placeholder="내가 해석한 감성 기준과 피해야 할 인상을 적으세요"></textarea>
-                  </div>
-                  <div class="field-row">
-                    <label for="grp-member-constraints">내가 추가한 필수 제약 (쉼표 구분)</label>
-                    <input type="text" id="grp-member-constraints" placeholder="예: 2도 이하 반사, 금속 냉기 완화">
-                  </div>
-                  <div class="field-row">
-                    <label>내 선택 시편 (개인 취향 vs 프로젝트 적합 구분)</label>
-                    <div class="pick-summary-row">
-                      <span>개인 선호: <strong id="grp-personal-picks-txt">없음</strong></span>
-                      <span>프로젝트 적합: <strong id="grp-project-picks-txt">없음</strong></span>
-                    </div>
-                  </div>
-                  <div id="grp-pick-reasons" class="reason-inputs"></div>
-
-                  <div class="peer-pred-box">
-                    <h3>상대 선택 예측 (Brier 교정용)</h3>
-                    <div id="grp-peer-pred-inputs"></div>
-                  </div>
-
-                  <button type="button" id="grp-submit-btn" class="btn primary">내 응답 비공개 제출 저장</button>
-                </div>
-
-                <div class="picker-column">
-                  <div class="inline-form">
-                    <input type="text" id="grp-picker-search" placeholder="시편 검색 (ID, 이름, 감성어)">
-                    <button type="button" id="grp-picker-search-btn" class="btn secondary small">찾기</button>
-                  </div>
-                  <div id="grp-picker-grid" class="picker-grid"></div>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <!-- Simultaneous Reveal & Divergence Diagnosis -->
-          <section class="panel" id="grp-reveal-panel" hidden>
-            <div class="panel-head">
-              <h2>3. 동시 공개 &amp; 2×2 정렬 진단 · 상호 예측</h2>
-            </div>
-            <div id="grp-peer-metrics" class="metrics-strip"></div>
-            <div id="grp-submissions-compare" class="compare-columns"></div>
-            <div id="grp-diagnosis-list" class="diagnosis-stack"></div>
-          </section>
-
-          <!-- Versioned Conditional Rules & Rule-Breakers -->
-          <section class="panel" id="grp-rules-panel" hidden>
-            <div class="panel-head">
-              <h2>4. 조건부 공동 판단 규칙 (버전 관리) &amp; 경계 반례</h2>
-            </div>
-            <div class="two-col-form">
-              <div class="rule-editor">
-                <div class="field-row">
-                  <label for="grp-rule-id">규칙 ID (빈칸이면 신규, 기존 ID면 새 버전 생성)</label>
-                  <input type="text" id="grp-rule-id" placeholder="예: R-01">
-                </div>
-                <div class="field-row">
-                  <label for="grp-rule-scope">적용 범위 (Scope)</label>
-                  <input type="text" id="grp-rule-scope" placeholder="예: 넓은 전면 vs 손잡이">
-                </div>
-                <div class="field-row">
-                  <label for="grp-rule-statement">조건부 판단 기준 문장</label>
-                  <textarea id="grp-rule-statement" rows="2" placeholder="예: 넓은 전면은 강한 광택을 피하고, 손잡이는 은은한 유광까지 허용"></textarea>
-                </div>
-                <div class="facet-add-grid">
-                  <input type="text" id="grp-rule-include" placeholder="포함 키워드 (쉼표 구분)">
-                  <input type="text" id="grp-rule-exclude" placeholder="제외 키워드 (쉼표 구분)">
-                </div>
-                <div class="facet-add-grid">
-                  <input type="text" id="grp-rule-pos-ids" placeholder="긍정 시편 ID (쉼표)">
-                  <input type="text" id="grp-rule-ce-ids" placeholder="반례 시편 ID (쉼표)">
-                </div>
-                <div class="field-row">
-                  <label for="grp-rule-deferred">보류 조건 / 예외 사유</label>
-                  <input type="text" id="grp-rule-deferred" placeholder="예: 실물 촉감 확인 전 보류">
-                </div>
-                <div class="btn-row">
-                  <button type="button" id="grp-rule-draft-btn" class="btn secondary">AI 초안 저장</button>
-                  <button type="button" id="grp-rule-approve-btn" class="btn primary">팀 기준 승인 저장</button>
-                </div>
-              </div>
-              <div>
-                <h3>규칙 버전 이력</h3>
-                <div id="grp-rules-history" class="history-block"></div>
-              </div>
-            </div>
-            <div class="rule-eval-split">
-              <div>
-                <h3>규칙 부합 후보</h3>
-                <div id="grp-rule-ranked" class="cards-grid compact-grid"></div>
-              </div>
-              <div>
-                <h3>규칙 경계 반례 (Rule-Breakers)</h3>
-                <div id="grp-rule-breakers" class="cards-grid compact-grid"></div>
-              </div>
-            </div>
-          </section>
-
-          <!-- Independent Transfer Check -->
-          <section class="panel" id="grp-transfer-panel" hidden>
-            <div class="panel-head">
-              <h2>5. 미공개 사례 독립 적용 검증 (점수·타인 의견 숨김)</h2>
-              <div class="btn-row">
-                <button type="button" id="grp-transfer-gen" class="btn secondary small">새 심사 시편 생성</button>
-                <button type="button" id="grp-transfer-reveal" class="btn primary small">독립 심사 집계 공개</button>
-              </div>
-            </div>
-            <div id="grp-transfer-metrics" class="metrics-strip"></div>
-            <div id="grp-transfer-list" class="transfer-grid"></div>
-          </section>
+    <!-- =================================================================
+         TRACK B · Team Shared Criteria Studio
+         ================================================================= -->
+    <section id="track-grp" role="tabpanel" aria-labelledby="tab-grp" hidden>
+      <div class="track-intro">
+        <div>
+          <p class="eyebrow">Track B · Group Shared Criteria</p>
+          <h1>팀 공동 기준 스튜디오</h1>
+          <p>각자 비공개로 고르고 동시에 공개합니다. 같은 말·다른 선택(가짜 합의)과 다른 말·같은 선택(가짜 이견)을 경계 시편으로 드러냅니다.</p>
         </div>
       </div>
+
+      <div class="grp-head">
+        <label class="sr-only" for="grp-session-select">이전 팀 세션 이어하기</label>
+        <select id="grp-session-select" class="select select--sm">
+          <option value="">이전 팀 세션 이어하기…</option>
+        </select>
+        <div class="grp-head__session" id="grp-head-session">
+          <span class="session-tag">팀 세션 없음</span>
+        </div>
+      </div>
+
+      <nav class="stepper" aria-label="팀 세션 단계" id="grp-stepper">
+        <button type="button" class="step" data-action="grp-step" data-step="1"><span class="step__num">1</span><span class="step__label">세션 구성<span class="step__sub">브리프·제약·구성원</span></span></button>
+        <button type="button" class="step" data-action="grp-step" data-step="2"><span class="step__num">2</span><span class="step__label">비공개 개별 제출<span class="step__sub">선택·이유·상호 예측</span></span></button>
+        <button type="button" class="step" data-action="grp-step" data-step="3"><span class="step__num">3</span><span class="step__label">동시 공개 &amp; 2×2 진단<span class="step__sub">가짜 합의·가짜 이견</span></span></button>
+        <button type="button" class="step" data-action="grp-step" data-step="4"><span class="step__num">4</span><span class="step__label">조건부 규칙 &amp; 경계 반례<span class="step__sub">AI 초안 → 팀 승인</span></span></button>
+        <button type="button" class="step" data-action="grp-step" data-step="5"><span class="step__num">5</span><span class="step__label">블라인드 독립 심사<span class="step__sub">점수·타인 의견 숨김</span></span></button>
+      </nav>
+
+      <div class="members" id="grp-members-bar" hidden></div>
+
+      <!-- Step 1 · Setup -->
+      <section class="panel" data-step-panel="1">
+        <div class="panel__head">
+          <span class="panel__index">01</span>
+          <h2 class="panel__title">세션 구성</h2>
+          <span class="panel__sub">시작하면 새 팀 세션이 만들어집니다. 기존 세션은 위에서 이어할 수 있습니다.</span>
+        </div>
+        <div class="setup-grid">
+          <div class="stack stack--loose">
+            <div class="field">
+              <span class="field__label" id="grp-condition-label">그룹 실험 조건</span>
+              <div class="seg" role="radiogroup" aria-labelledby="grp-condition-label">
+                <label class="seg__opt"><input type="radio" name="grp-condition" value="blind_reveal_diagnostic_rules" checked><span>비공개→동시 공개 + 진단·규칙</span></label>
+                <label class="seg__opt"><input type="radio" name="grp-condition" value="blind_reveal"><span>비공개→동시 공개</span></label>
+                <label class="seg__opt"><input type="radio" name="grp-condition" value="shared_board"><span>공유 보드 (대조군)</span></label>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field__label" for="grp-project-brief">공통 프로젝트 브리프</label>
+              <textarea id="grp-project-brief" class="textarea" rows="3" placeholder="예: 거실 가전 손잡이 — 차분하고 따뜻하지만 의료기기처럼 차갑지 않게"></textarea>
+            </div>
+            <div class="field">
+              <label class="field__label" for="grp-constraints">사전 필수 제약 · 쉼표 구분</label>
+              <input id="grp-constraints" class="input" type="text" placeholder="예: 의료기기 인상 회피, 지문 오염 적은 마감">
+            </div>
+          </div>
+          <div class="stack">
+            <div class="row row--between">
+              <span class="field__label">참여 구성원 · ID / 이름 / 역할</span>
+              <button type="button" class="btn btn--sm btn--quiet" data-action="grp-member-add">+ 구성원 추가</button>
+            </div>
+            <div class="member-rows" id="grp-member-rows"></div>
+            <p class="hint">구성원은 2명 이상, ID는 서로 달라야 합니다.</p>
+            <button type="button" class="btn btn--primary btn--lg btn--block" data-action="grp-create" style="margin-top:auto">팀 세션 시작 / 초기화</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Step 2 · Private submission -->
+      <section class="panel" data-step-panel="2" hidden>
+        <div class="panel__head">
+          <span class="panel__index">02</span>
+          <h2 class="panel__title">비공개 개별 제출</h2>
+          <span class="panel__sub" id="grp-submit-sub"></span>
+          <div class="panel__aside" id="grp-privacy"></div>
+        </div>
+        <div id="grp-submit"></div>
+      </section>
+
+      <!-- Step 3 · Reveal & diagnosis -->
+      <section class="panel" data-step-panel="3" hidden>
+        <div class="panel__head">
+          <span class="panel__index">03</span>
+          <h2 class="panel__title">동시 공개 &amp; 2×2 진단</h2>
+          <span class="panel__sub">AI 진단은 제안일 뿐이며, 구성원이 동의·수정·거절합니다</span>
+          <div class="panel__aside" id="grp-reveal-aside"></div>
+        </div>
+        <div id="grp-reveal"></div>
+      </section>
+
+      <!-- Step 4 · Rules -->
+      <section class="panel" data-step-panel="4" hidden>
+        <div class="panel__head">
+          <span class="panel__index">04</span>
+          <h2 class="panel__title">조건부 규칙 &amp; 경계 반례</h2>
+          <span class="panel__sub">기존 ID로 저장하면 v+1 새 버전, 빈칸이면 새 규칙</span>
+        </div>
+        <div id="grp-rules"></div>
+      </section>
+
+      <!-- Step 5 · Blind transfer -->
+      <section class="panel" data-step-panel="5" hidden>
+        <div class="panel__head">
+          <span class="panel__index">05</span>
+          <h2 class="panel__title">블라인드 독립 심사</h2>
+          <span class="panel__sub">처음 보는 시편에 각자 규칙을 적용합니다. 점수와 다른 구성원의 판단은 집계 공개 전까지 숨겨집니다.</span>
+          <div class="panel__aside">
+            <button type="button" class="btn btn--sm btn--slate" data-action="gt-gen">새 심사 시편 생성</button>
+            <button type="button" class="btn btn--sm btn--primary" data-action="gt-reveal" id="gt-reveal-btn">독립 심사 집계 공개</button>
+          </div>
+        </div>
+        <div id="grp-transfer"></div>
+      </section>
     </section>
   </main>
 
-  <dialog id="evidence-modal" class="modal-dialog">
-    <div class="modal-card">
-      <div class="panel-head">
-        <h2 id="evidence-modal-title">시편 근거 상세</h2>
-        <button type="button" id="evidence-modal-close" class="btn ghost small">닫기</button>
+  <!-- ===================================================================
+       Evidence provenance modal
+       =================================================================== -->
+  <dialog class="dialog" id="evidence-modal" aria-labelledby="evidence-title">
+    <div class="dialog__head">
+      <div class="grow">
+        <p class="eyebrow">근거 상세 · Provenance</p>
+        <h2 class="dialog__title" id="evidence-title">시편</h2>
       </div>
-      <div id="evidence-modal-body"></div>
+      <button type="button" class="icon-btn" data-action="close-dialog" aria-label="닫기">
+        <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg>
+      </button>
     </div>
+    <div class="dialog__body" id="evidence-body"></div>
   </dialog>
 
-  <dialog id="annot-modal" class="modal-dialog">
-    <div class="modal-card">
-      <div class="panel-head">
-        <h2>독립 평가 질의 수집 (benchmark.py 호환 JSONL)</h2>
-        <button type="button" id="annot-modal-close" class="btn ghost small">닫기</button>
-      </div>
-      <p class="card-sub">카탈로그 문장을 복사하지 말고, 사진을 보고 디자이너가 원하는 표현과 적합/제외 시편 ID를 직접 기록하세요.</p>
-      <div class="field-row">
-        <label for="annot-query">독립 질의 문장</label>
-        <textarea id="annot-query" rows="2" placeholder="예: 따뜻한 질감이지만 거칠지 않고 생활 스크래치에 강해 보이는 무광 표면"></textarea>
-      </div>
-      <div class="facet-add-grid">
-        <div class="field-row">
-          <label for="annot-relevant">적합 시편 ID (쉼표 구분)</label>
-          <input type="text" id="annot-relevant" placeholder="예: 생활:026, 가전:011">
+  <!-- ===================================================================
+       Independent query annotation modal
+       =================================================================== -->
+  <dialog class="dialog dialog--narrow" id="annot-modal" aria-labelledby="annot-title">
+    <form id="annot-form" method="dialog">
+      <div class="dialog__head">
+        <div class="grow">
+          <p class="eyebrow">평가 데이터 · benchmark.py 호환 JSONL</p>
+          <h2 class="dialog__title" id="annot-title">독립 질의 수집</h2>
         </div>
-        <div class="field-row">
-          <label for="annot-avoid">회피/오답 시편 ID (선택, 쉼표 구분)</label>
-          <input type="text" id="annot-avoid" placeholder="예: 가전:047">
+        <button type="button" class="icon-btn" data-action="close-dialog" aria-label="닫기">
+          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div class="dialog__body stack">
+        <p class="callout callout--slate">카탈로그 문장을 복사하지 말고, 사진을 보고 디자이너가 원하는 표현과 적합·제외 시편 ID를 직접 적어주세요. 저장 위치는 저장소 밖 <span class="mono">independent_queries.jsonl</span>입니다.</p>
+        <div class="field">
+          <label class="field__label" for="annot-query">독립 질의 문장 *</label>
+          <textarea id="annot-query" class="textarea" rows="3" required placeholder="예: 따뜻한 질감이지만 거칠지 않고 생활 스크래치에 강해 보이는 무광 표면"></textarea>
+        </div>
+        <div class="rule-editor__grid">
+          <div class="field">
+            <label class="field__label" for="annot-relevant">적합 시편 ID * · 쉼표 구분</label>
+            <input id="annot-relevant" class="input mono" type="text" required placeholder="생활:026, 가전:011">
+          </div>
+          <div class="field">
+            <label class="field__label" for="annot-avoid">회피·오답 시편 ID · 선택</label>
+            <input id="annot-avoid" class="input mono" type="text" placeholder="가전:047">
+          </div>
+          <div class="field">
+            <label class="field__label" for="annot-actor">작성자 ID</label>
+            <input id="annot-actor" class="input" type="text" value="designer-1">
+          </div>
+          <div class="field">
+            <label class="field__label" for="annot-notes">비고</label>
+            <input id="annot-notes" class="input" type="text" placeholder="판단 맥락 메모">
+          </div>
         </div>
       </div>
-      <div class="facet-add-grid">
-        <div class="field-row">
-          <label for="annot-actor">작성자 ID</label>
-          <input type="text" id="annot-actor" value="designer-1">
-        </div>
-        <div class="field-row">
-          <label for="annot-notes">비고 (선택)</label>
-          <input type="text" id="annot-notes" placeholder="판단 맥락 메모">
-        </div>
+      <div class="dialog__foot">
+        <button type="button" class="btn" data-action="close-dialog">취소</button>
+        <button type="submit" class="btn btn--primary" id="annot-submit">독립 질의 저장</button>
       </div>
-      <button type="button" id="annot-save-btn" class="btn primary">저장소 밖 independent_queries.jsonl에 저장</button>
-    </div>
+    </form>
   </dialog>
+
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 
   <script src="/static/app.js"></script>
 </body>
