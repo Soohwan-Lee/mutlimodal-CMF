@@ -37,6 +37,10 @@ When a design brief asks for a handle finish that feels ***"calm and refined, no
   <img src="docs/assets/pipeline-flow-en.svg" alt="Multimodal CMF End-to-End Pipeline — Shared Retrieval Core and Tracks A & B" width="100%" />
 </p>
 
+<p align="center">
+  <img src="docs/assets/rag-rerank-flow-en.svg" alt="Fine-Tuned Embeddings + 3-Layer Reranking + Citation-Locked Multimodal RAG Pipeline" width="100%" />
+</p>
+
 ---
 
 ## Two Complementary Research Tracks
@@ -57,6 +61,10 @@ When a design brief asks for a handle finish that feels ***"calm and refined, no
 ---
 
 ## Verified Empirical Results
+
+<p align="center">
+  <img src="docs/assets/before-after-scorecard-en.svg" alt="Multimodal CMF Before and After Verified Impact Scorecard" width="100%" />
+</p>
 
 We strictly separate **confirmed prior results**, **implemented within-set LOPO ablations**, and **pending human-authored catalog benchmarks**:
 
@@ -120,6 +128,16 @@ We strictly separate **confirmed prior results**, **implemented within-set LOPO 
 | **Zero-Shot Cross-Modal** (`Text → Photo`) | `182` clusters (MRL `128–768d`) | Random `0.55%` R@1 (`Med Rank 91.5`) | **EG2 768d `45.60%` R@1 · `73.63%` R@5 · `80.22%` R@10** | **`83×`** random R@1 (`Med Rank 2.0`); 256d holds `41.76% / 70.33%` |
 | **Cross-Modal Backbone LoRA** | `110 / 36 / 36` unseen clusters (`299,008` params `0.068%`, `341.5s`) | Frozen `768d`: `55.56%` R@1 · `86.11%` R@5 · MRR `.6719` | **LoRA `768d`: `75.00%` R@1 · `94.44%` R@5 · `100.0%` R@10 · MRR `.8454`** | Bootstrap MRR `p=.0004`, Wilcoxon `p=.0090`; `512d` **`77.78%` R@1 / `.8630` MRR** |
 
+<p align="center">
+  <img src="docs/assets/finetune-ollama-map-en.svg" alt="Fine-Tuning Evolution (v1 Static MLP vs v2 Fixed Adapter vs Real Backbone LoRA) and Ollama vs HuggingFace Roles" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/assets/research-insights-atlas-en.svg" alt="Empirical Findings to System Design Decisions Atlas" width="100%" />
+</p>
+
+- **Standalone ACM CHI / UIST Paper Figures (`docs/assets/paper/`):** Every sub-experiment is also exported individually as clean single-topic vector figures (`fig01`–`fig10`, both `-en.svg` and `.svg`) ready for manuscript inclusion.
+
 ---
 
 ## Quick Start
@@ -168,7 +186,7 @@ Prevents mid-session switching of experimental conditions or retrieval modes and
 | **NLP & QBC Sim** | `python3 -m cmf.nlp_alignment ambiguity-audit`<br>`python3 -m cmf.committee simulate` | Run 4,032-response ambiguity audit (`BGE-M3`) and 182-cluster QBC hypothesis simulation |
 | **MRL / LoRA Train** | `python -m cmf.adapters.finetune adapt-cached --split-mode double_unseen --seeds 2025,2026,2027,2028,2029`<br>`python -m cmf.adapters.finetune lora-backbone --last-n-layers 8`<br>`python -m cmf.adapters.finetune lora-embeddinggemma2 --epochs 3` | Multi-seed MRL v2 (`5,000`-resample bootstrap) & real upper-layer `float32`-over-`bfloat16` Transformer LoRA (text + 2025 cross-modal) |
 | **Pilot Analyzer** | `python3 -m cmf.analyze_sessions --csv-out "$HOME/Desktop/CMF-private/results/261212/pilot-summary.csv"` | Privacy-safe Track A/B condition summary (`latency_ms`, focus pins, Jaccard/Brier, transfer) |
-| **Visual Report** | `python3 -m cmf.report --svg-dir docs/assets --lang both --html "$HOME/Desktop/CMF-private/results/261213/cmf-visual-report.html"` | Regenerate all 10 bilingual SVGs (5 chart pairs) + CSP-locked `0o600` offline HTML report |
+| **Visual Report** | `python3 -m cmf.report --svg-dir docs/assets --lang both --html "$HOME/Desktop/CMF-private/results/261213/cmf-visual-report.html"` | Regenerate all 38 bilingual SVGs (9 dashboards + 10 standalone paper pairs) + `0o600` offline HTML report |
 | **CLI Demo** | `python3 -m cmf.studio individual` · `python3 -m cmf.studio group` | Terminal retrieval/contrast demo & offline HTML sheets ([`STUDIO.md`](STUDIO.md)) |
 | **Test Suite** | `python3 -m unittest discover -s tests` | Run all stdlib unit/HTTP tests (+ `.venv-eg2` for ML/PyTorch LoRA tests) |
 
@@ -210,10 +228,11 @@ mutlimodal-CMF/
 │   ├── studio.py           # CLI search/contrast demo & offline HTML comparison sheets
 │   ├── gallery.py          # CSP-restricted offline HTML contact-sheet generator
 │   ├── report.py           # Reproducible bilingual SVGs & offline HTML visual report
+│   ├── paper_figures.py    # Sleek insight dashboards & standalone Fig01-10 paper vector renderer
 │   └── static/             # Zero-JS-dep editorial web studio UI (index.html, styles.css, app.js)
 ├── docs/
 │   ├── pilot-protocol.md   # Track A/B counterbalanced pilot protocol & query collection guide
-│   └── assets/             # Editorial illustrations (JPG) & EN/KO vector diagrams/charts (SVG)
+│   └── assets/             # Editorial JPGs, 9 dashboard SVG pairs & paper/ Fig01-10 SVG pairs
 ├── tests/                  # Unit & local HTTP integration test suite
 ├── README.md               # English README (Primary)
 ├── README.ko.md            # Korean README

@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 440" width="760" height="440" role="img" aria-label="Figure 09 Lexical Ambiguity Entropy">
+<title>Figure 09 Lexical Ambiguity Entropy</title>
+<style>
+  .pf-bg { fill: #f6f4ef; }
+  .pf-white { fill: #ffffff; stroke: #e2ddd3; stroke-width: 1; }
+  .pf-card { fill: #ffffff; stroke: #e2ddd3; stroke-width: 1; }
+  .pf-shadow { fill: #15171a; fill-opacity: 0.032; }
+  .pf-paper { fill: #efece4; stroke: #e2ddd3; stroke-width: 1; }
+  .pf-grid { stroke: #efece4; stroke-width: 1; }
+  .pf-grid-dot { stroke: #d8d2c6; stroke-width: 1; stroke-dasharray: 2 3; }
+  .pf-axis { stroke: #cdc6b8; stroke-width: 1; }
+  .pf-k { font: 700 9.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; letter-spacing: 0.1em; fill: #1b4965; }
+  .pf-h { font: 700 14.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.02em; }
+  .pf-h-lg { font: 700 17px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.025em; }
+  .pf-title-sm { font: 700 12.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.015em; }
+  .pf-sub { font: 500 10.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; }
+  .pf-body { font: 500 10.2px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
+  .pf-lbl { font: 600 10.4px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
+  .pf-lbl-b { font: 700 10.6px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #235c44; }
+  .pf-val { font: 700 10.2px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #15171a; font-variant-numeric: tabular-nums; }
+  .pf-val-lg { font: 700 20px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #15171a; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+  .pf-mono { font: 500 9.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #5e646e; font-variant-numeric: tabular-nums; }
+  .pf-foot { font: 500 9.8px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; }
+  .pf-slate { fill: #1b4965; }
+  .pf-sage { fill: #235c44; }
+  .pf-ochre { fill: #8f5d14; }
+  .pf-clay { fill: #a63d24; }
+  .pf-stone { fill: #5e646e; }
+  .pf-shuffle { fill: #c9c2b5; }
+  .pf-slate-tint { fill: #e7eef3; }
+  .pf-sage-tint { fill: #e5efe8; }
+  .pf-ochre-tint { fill: #f6eddc; }
+  .pf-clay-tint { fill: #f7e8e3; }
+</style>
+<rect x="0" y="0" width="760" height="440" fill="#ffffff" stroke="#e2ddd3" stroke-width="1" rx="8"/>
+<rect class="pf-ochre" x="24" y="0" width="44" height="3.5" rx="1.5"/>
+<text class="pf-k" x="24" y="28" style="fill:#8f5d14">FIG 09 · NLP LEXICAL AMBIGUITY AUDIT · 4,032 RESPONSES · 342 TERMS</text>
+<text class="pf-h-lg" x="24" y="51" style="font-size:15.5px">Abstract Sensory Words Scatter Across Specimens While Physical Terms Anchor</text>
+<text class="pf-sub" x="24" y="69">Normalized specimen entropy H_norm computed over 4,032 Korean CMF descriptions (BGE-M3)</text>
+<line class="pf-axis" x1="24" y1="80" x2="736" y2="80"/>
+<line class="pf-grid" x1="24" y1="406" x2="736" y2="406"/>
+<text class="pf-foot" x="24" y="425">Motivates Track B&#x27;s Lexicon-Referent Bridge linking vague terms (질감, 촉감) to physical anchors (우드, 헤어라인).</text>
+<text class="pf-lbl" x="24.0" y="117.0">질감 (texture)</text>
+<rect class="pf-clay" x="212.0" y="106.0" width="330.4" height="14" rx="3"/>
+<text class="pf-val" x="550.4" y="117.0" style="fill:#a63d24">H 0.961 · 167 specimens</text>
+<text class="pf-lbl" x="24.0" y="144.0">촉감 (tactile)</text>
+<rect class="pf-clay" x="212.0" y="133.0" width="314.9" height="14" rx="3"/>
+<text class="pf-val" x="534.9" y="144.0" style="fill:#a63d24">H 0.915 · 135 specimens</text>
+<text class="pf-lbl" x="24.0" y="171.0">부드러운 (soft)</text>
+<rect class="pf-clay" x="212.0" y="160.0" width="307.3" height="14" rx="3"/>
+<text class="pf-val" x="527.3" y="171.0" style="fill:#a63d24">H 0.893 · 123 specimens</text>
+<text class="pf-lbl" x="24.0" y="198.0">고급 (refined)</text>
+<rect class="pf-clay" x="212.0" y="187.0" width="304.1" height="14" rx="3"/>
+<text class="pf-val" x="524.1" y="198.0" style="fill:#a63d24">H 0.884 · 119 specimens</text>
+<text class="pf-lbl" x="24.0" y="225.0">차가운 (cold)</text>
+<rect class="pf-clay" x="212.0" y="214.0" width="302.5" height="14" rx="3"/>
+<text class="pf-val" x="522.5" y="225.0" style="fill:#a63d24">H 0.879 · 118 specimens</text>
+<line class="pf-axis" x1="24.0" y1="244.0" x2="736.0" y2="244.0" stroke-dasharray="3 3"/>
+<text class="pf-lbl" x="24.0" y="264.0">나뭇결 (woodgrain)</text>
+<rect class="pf-sage" x="212.0" y="253.0" width="151.5" height="14" rx="3"/>
+<text class="pf-val" x="371.5" y="264.0" style="fill:#235c44">H 0.441 · 11 specimens</text>
+<text class="pf-lbl" x="24.0" y="291.0">우드 (wood)</text>
+<rect class="pf-sage" x="212.0" y="280.0" width="147.1" height="14" rx="3"/>
+<text class="pf-val" x="367.1" y="291.0" style="fill:#235c44">H 0.428 · 11 specimens</text>
+<text class="pf-lbl" x="24.0" y="318.0">헤어라인 (hairline)</text>
+<rect class="pf-sage" x="212.0" y="307.0" width="146.3" height="14" rx="3"/>
+<text class="pf-val" x="366.3" y="318.0" style="fill:#235c44">H 0.425 · 11 specimens</text>
+<text class="pf-lbl" x="24.0" y="345.0">물결 (wave)</text>
+<rect class="pf-sage" x="212.0" y="334.0" width="138.2" height="14" rx="3"/>
+<text class="pf-val" x="358.2" y="345.0" style="fill:#235c44">H 0.402 · 10 specimens</text>
+<text class="pf-lbl" x="24.0" y="372.0">오렌지 (orange)</text>
+<rect class="pf-sage" x="212.0" y="361.0" width="119.8" height="14" rx="3"/>
+<text class="pf-val" x="339.8" y="372.0" style="fill:#235c44">H 0.348 · 7 specimens</text>
+</svg>

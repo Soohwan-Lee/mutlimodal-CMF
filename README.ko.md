@@ -37,6 +37,10 @@
   <img src="docs/assets/pipeline-flow.svg" alt="Multimodal CMF 전체 파이프라인 흐름도 — 공통 검색 코어와 Track A·B" width="100%" />
 </p>
 
+<p align="center">
+  <img src="docs/assets/rag-rerank-flow.svg" alt="파인튜닝 임베딩 + 3단 리랭킹 + 인용 잠금 멀티모달 RAG 흐름도" width="100%" />
+</p>
+
 ---
 
 ## 두 연구 트랙 한눈에 보기
@@ -57,6 +61,10 @@
 ---
 
 ## 검증된 정량 근거
+
+<p align="center">
+  <img src="docs/assets/before-after-scorecard.svg" alt="Multimodal CMF 개선 전후(Before → After) 검증 성과 스코어카드" width="100%" />
+</p>
 
 **선행 확정 결과**, **현 구현 내 within-set LOPO 절제 실험**, 그리고 **향후 독립 인간 질의셋 벤치마크**를 엄격히 구분합니다.
 
@@ -120,6 +128,16 @@
 | **영샷 크로스모달** (`감성→사진`) | `182` 클러스터 (`128–768d` MRL) | 무작위 `0.55%` R@1 (`Med Rank 91.5`) | **EG2 768d `45.60%` R@1 · `73.63%` R@5 · `80.22%` R@10** | 무작위 **`83배`** (`중앙순위 2.0위`) · 256d `41.76% / 70.33%` |
 | **크로스모달 백본 LoRA** | 미지 `36`종 (`110/36/36`, `299,008`개 `0.068%`, `341.5초`) | 동결 `768d`: `55.56%` R@1 · `86.11%` R@5 · MRR `.6719` | **LoRA `768d`: `75.00%` R@1 · `94.44%` R@5 · `100.0%` R@10 · MRR `.8454`** | 부트스트랩 MRR `p=.0004`, Wilcoxon `p=.0090`; `512d` **`77.78%` R@1 / `.8630` MRR** |
 
+<p align="center">
+  <img src="docs/assets/finetune-ollama-map.svg" alt="파인튜닝 진화 (v1 35초 MLP vs v2 수정 어댑터 vs 실제 백본 LoRA) 및 Ollama vs HuggingFace 역할 비교" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/assets/research-insights-atlas.svg" alt="데이터 실측 6대 인사이트 → 시스템 설계 결정 매핑 아틀라스" width="100%" />
+</p>
+
+- **논문용 단독 벡터 피규어 (`docs/assets/paper/`):** 각 세부 실험 결과를 주제별로 1장씩 깔끔히 분리한 `fig01`–`fig10` (국/영문 20종)을 함께 생성해 논문에 바로 삽입할 수 있습니다.
+
 ---
 
 ## 빠른 실행
@@ -168,7 +186,7 @@ python3 -m cmf.webapp --study-lock --open
 | **NLP & QBC 시뮬** | `python3 -m cmf.nlp_alignment ambiguity-audit`<br>`python3 -m cmf.committee simulate` | 4,032응답 어휘 모호성 감사(`BGE-M3`) 및 182클러스터 QBC 가설 시뮬레이션 실행 |
 | **MRL / LoRA 학습** | `python -m cmf.adapters.finetune adapt-cached --split-mode double_unseen --seeds 2025,2026,2027,2028,2029`<br>`python -m cmf.adapters.finetune lora-backbone --last-n-layers 8`<br>`python -m cmf.adapters.finetune lora-embeddinggemma2 --epochs 3` | 5시드 MRL v2(`5,000`회 부트스트랩) 및 상위층 `float32`-over-`bfloat16` 트랜스포머 백본 LoRA 학습(텍스트·크로스모달) |
 | **파일럿 집계** | `python3 -m cmf.analyze_sessions --csv-out "$HOME/Desktop/CMF-private/results/261212/pilot-summary.csv"` | Track A/B 조건별 익명 통계(`latency_ms`, 포커스 핀, Jaccard/Brier, 전이) |
-| **시각화 보고서** | `python3 -m cmf.report --svg-dir docs/assets --lang both --html "$HOME/Desktop/CMF-private/results/261213/cmf-visual-report.html"` | 국/영문 SVG 10종(5종×2언어) + CSP 적용 `0o600` 오프라인 HTML 종합 보고서 생성 |
+| **시각화 보고서** | `python3 -m cmf.report --svg-dir docs/assets --lang both --html "$HOME/Desktop/CMF-private/results/261213/cmf-visual-report.html"` | 국/영문 SVG 38종(종합 9쌍 + 논문용 단독 10쌍) + CSP 적용 `0o600` 오프라인 HTML 보고서 생성 |
 | **터미널 데모** | `python3 -m cmf.studio individual` · `python3 -m cmf.studio group` | CLI 검색·비교 및 오프라인 HTML 비교표 ([`STUDIO.md`](STUDIO.md)) |
 | **전체 테스트** | `python3 -m unittest discover -s tests` | stdlib 전체 테스트 실행 (+ `.venv-eg2`로 ML/LoRA 테스트 실행) |
 
@@ -209,11 +227,12 @@ mutlimodal-CMF/
 │   ├── adapters/           # 선택적 visual_cmf / Transformers / Ollama / EmbeddingGemma 2 / 순수 PyTorch LoRA+MRL
 │   ├── studio.py           # CLI 검색·비교 데모 & 오프라인 HTML 비교표
 │   ├── gallery.py          # CSP 적용 오프라인 HTML 접촉 시트 생성기
-│   ├── report.py           # 재현 가능한 국/영문 SVG 10종 & 오프라인 HTML 종합 보고서
+│   ├── report.py           # 재현 가능한 국/영문 SVG 대시보드 & 오프라인 HTML 종합 보고서
+│   ├── paper_figures.py    # 4종 인사이트 대시보드 & Fig01-10 논문용 단독 피규어 렌더러
 │   └── static/             # Zero-JS-dep 웹 스튜디오 UI (index.html, styles.css, app.js)
 ├── docs/
 │   ├── pilot-protocol.md   # Track A/B 파일럿 실험 진행·역균형·독립 질의 수집 가이드
-│   └── assets/             # 공개 일러스트 (JPG) 및 파이프라인·차트·아키텍처 SVG (국/영문)
+│   └── assets/             # 공개 일러스트 (JPG), 9종 대시보드 SVG 쌍 & paper/ Fig01-10 SVG 쌍
 ├── tests/                  # 단위·로컬 HTTP 통합 테스트 스위트
 ├── README.md               # English README (메인)
 ├── README.ko.md            # 한국어 README

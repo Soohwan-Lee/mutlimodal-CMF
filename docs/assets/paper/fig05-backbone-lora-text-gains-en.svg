@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 440" width="760" height="440" role="img" aria-label="Figure 05 Upper-Layer Text Backbone LoRA">
+<title>Figure 05 Upper-Layer Text Backbone LoRA</title>
+<style>
+  .pf-bg { fill: #f6f4ef; }
+  .pf-white { fill: #ffffff; stroke: #e2ddd3; stroke-width: 1; }
+  .pf-card { fill: #ffffff; stroke: #e2ddd3; stroke-width: 1; }
+  .pf-shadow { fill: #15171a; fill-opacity: 0.032; }
+  .pf-paper { fill: #efece4; stroke: #e2ddd3; stroke-width: 1; }
+  .pf-grid { stroke: #efece4; stroke-width: 1; }
+  .pf-grid-dot { stroke: #d8d2c6; stroke-width: 1; stroke-dasharray: 2 3; }
+  .pf-axis { stroke: #cdc6b8; stroke-width: 1; }
+  .pf-k { font: 700 9.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; letter-spacing: 0.1em; fill: #1b4965; }
+  .pf-h { font: 700 14.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.02em; }
+  .pf-h-lg { font: 700 17px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.025em; }
+  .pf-title-sm { font: 700 12.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.015em; }
+  .pf-sub { font: 500 10.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; }
+  .pf-body { font: 500 10.2px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
+  .pf-lbl { font: 600 10.4px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
+  .pf-lbl-b { font: 700 10.6px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #235c44; }
+  .pf-val { font: 700 10.2px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #15171a; font-variant-numeric: tabular-nums; }
+  .pf-val-lg { font: 700 20px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #15171a; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+  .pf-mono { font: 500 9.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #5e646e; font-variant-numeric: tabular-nums; }
+  .pf-foot { font: 500 9.8px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; }
+  .pf-slate { fill: #1b4965; }
+  .pf-sage { fill: #235c44; }
+  .pf-ochre { fill: #8f5d14; }
+  .pf-clay { fill: #a63d24; }
+  .pf-stone { fill: #5e646e; }
+  .pf-shuffle { fill: #c9c2b5; }
+  .pf-slate-tint { fill: #e7eef3; }
+  .pf-sage-tint { fill: #e5efe8; }
+  .pf-ochre-tint { fill: #f6eddc; }
+  .pf-clay-tint { fill: #f7e8e3; }
+</style>
+<rect x="0" y="0" width="760" height="440" fill="#ffffff" stroke="#e2ddd3" stroke-width="1" rx="8"/>
+<rect class="pf-sage" x="24" y="0" width="44" height="3.5" rx="1.5"/>
+<text class="pf-k" x="24" y="28" style="fill:#235c44">FIG 05 · REAL TRANSFORMER BACKBONE LoRA (&lt;0.14% PARAMS · MPS)</text>
+<text class="pf-h-lg" x="24" y="51" style="font-size:15.5px">Upper-Layer Backbone LoRA Improves Both EG2 Top-1 &amp; BGE Double-Unseen</text>
+<text class="pf-sub" x="24" y="69">Last-8 encoder layers in float32 over frozen bfloat16 (93–172s/run, zero NaNs)</text>
+<line class="pf-axis" x1="24" y1="80" x2="736" y2="80"/>
+<line class="pf-grid" x1="24" y1="406" x2="736" y2="406"/>
+<text class="pf-foot" x="24" y="425">Overcomes post-hoc MLP Top-1 drop on EG2 (+4.66%p, p=.0002) and lifts BGE double-unseen Top-5 +8.57%p (p=.0008).</text>
+<rect class="pf-paper" x="24.0" y="92.0" width="346" height="296" rx="10"/>
+<text class="pf-title-sm" x="40.0" y="116.0">EG2 Text · Unseen Users (828q)</text>
+<text class="pf-mono" x="40.0" y="132.0">370,688 params (0.1366%) · 172s</text>
+<line class="pf-axis" x1="40.0" y1="142.0" x2="354.0" y2="142.0"/>
+<text class="pf-lbl" x="40.0" y="166.0">Top-1</text>
+<text class="pf-val" x="354.0" y="166.0" text-anchor="end" style="fill:#235c44">+4.7%p (p=.0002)</text>
+<rect class="pf-card" x="40.0" y="172.0" width="314.0" height="9" rx="3"/>
+<rect class="pf-shuffle" x="40.0" y="172.0" width="108.5" height="9" rx="3"/>
+<rect class="pf-card" x="40.0" y="184.0" width="314.0" height="12" rx="3"/>
+<rect class="pf-sage" x="40.0" y="184.0" width="123.2" height="12" rx="3"/>
+<text class="pf-lbl" x="40.0" y="224.0">Top-5 (256d)</text>
+<text class="pf-val" x="354.0" y="224.0" text-anchor="end" style="fill:#235c44">+1.0%p (3× smaller)</text>
+<rect class="pf-card" x="40.0" y="230.0" width="314.0" height="9" rx="3"/>
+<rect class="pf-shuffle" x="40.0" y="230.0" width="227.5" height="9" rx="3"/>
+<rect class="pf-card" x="40.0" y="242.0" width="314.0" height="12" rx="3"/>
+<rect class="pf-sage" x="40.0" y="242.0" width="230.6" height="12" rx="3"/>
+<text class="pf-lbl" x="40.0" y="282.0">Top-10</text>
+<text class="pf-val" x="354.0" y="282.0" text-anchor="end" style="fill:#235c44">+1.3%p</text>
+<rect class="pf-card" x="40.0" y="288.0" width="314.0" height="9" rx="3"/>
+<rect class="pf-shuffle" x="40.0" y="288.0" width="270.4" height="9" rx="3"/>
+<rect class="pf-card" x="40.0" y="300.0" width="314.0" height="12" rx="3"/>
+<rect class="pf-sage" x="40.0" y="300.0" width="274.6" height="12" rx="3"/>
+<text class="pf-lbl" x="40.0" y="340.0">nDCG@10 (×100)</text>
+<text class="pf-val" x="354.0" y="340.0" text-anchor="end" style="fill:#235c44">.587 → .618 (p=.0002)</text>
+<rect class="pf-card" x="40.0" y="346.0" width="314.0" height="9" rx="3"/>
+<rect class="pf-shuffle" x="40.0" y="346.0" width="184.4" height="9" rx="3"/>
+<rect class="pf-card" x="40.0" y="358.0" width="314.0" height="12" rx="3"/>
+<rect class="pf-sage" x="40.0" y="358.0" width="194.1" height="12" rx="3"/>
+<rect class="pf-paper" x="390.0" y="92.0" width="346" height="296" rx="10"/>
+<text class="pf-title-sm" x="406.0" y="116.0">BGE-M3 · Double Unseen (161q)</text>
+<text class="pf-mono" x="406.0" y="132.0">393,216 params (0.0692%) · 93s</text>
+<line class="pf-axis" x1="406.0" y1="142.0" x2="720.0" y2="142.0"/>
+<text class="pf-lbl" x="406.0" y="166.0">Top-1</text>
+<text class="pf-val" x="720.0" y="166.0" text-anchor="end" style="fill:#235c44">+4.9%p (RRF p=.007)</text>
+<rect class="pf-card" x="406.0" y="172.0" width="314.0" height="9" rx="3"/>
+<rect class="pf-shuffle" x="406.0" y="172.0" width="109.5" height="9" rx="3"/>
+<rect class="pf-card" x="406.0" y="184.0" width="314.0" height="12" rx="3"/>
+<rect class="pf-sage" x="406.0" y="184.0" width="124.7" height="12" rx="3"/>
+<text class="pf-lbl" x="406.0" y="224.0">Top-5</text>
+<text class="pf-val" x="720.0" y="224.0" text-anchor="end" style="fill:#235c44">+8.6%p (p=.0008)</text>
+<rect class="pf-card" x="406.0" y="230.0" width="314.0" height="9" rx="3"/>
+<rect class="pf-shuffle" x="406.0" y="230.0" width="209.0" height="9" rx="3"/>
+<rect class="pf-card" x="406.0" y="242.0" width="314.0" height="12" rx="3"/>
+<rect class="pf-sage" x="406.0" y="242.0" width="235.9" height="12" rx="3"/>
+<text class="pf-lbl" x="406.0" y="282.0">nDCG@10 (×100)</text>
+<text class="pf-val" x="720.0" y="282.0" text-anchor="end" style="fill:#235c44">.562 → .607 (p=.0002)</text>
+<rect class="pf-card" x="406.0" y="288.0" width="314.0" height="9" rx="3"/>
+<rect class="pf-shuffle" x="406.0" y="288.0" width="176.4" height="9" rx="3"/>
+<rect class="pf-card" x="406.0" y="300.0" width="314.0" height="12" rx="3"/>
+<rect class="pf-sage" x="406.0" y="300.0" width="190.4" height="12" rx="3"/>
+<text class="pf-lbl" x="406.0" y="340.0">BM25+LoRA nDCG</text>
+<text class="pf-val" x="720.0" y="340.0" text-anchor="end" style="fill:#235c44">.588 → .625 (p=.0008)</text>
+<rect class="pf-card" x="406.0" y="346.0" width="314.0" height="9" rx="3"/>
+<rect class="pf-shuffle" x="406.0" y="346.0" width="184.5" height="9" rx="3"/>
+<rect class="pf-card" x="406.0" y="358.0" width="314.0" height="12" rx="3"/>
+<rect class="pf-sage" x="406.0" y="358.0" width="196.2" height="12" rx="3"/>
+</svg>

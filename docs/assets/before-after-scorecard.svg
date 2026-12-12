@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 608" width="1120" height="608" role="img" aria-label="Multimodal CMF 개선 전후(Before → After) 검증 성과 스코어카드">
+<title>Multimodal CMF 개선 전후(Before → After) 검증 성과 스코어카드</title>
+<style>
+  .pf-bg { fill: #f6f4ef; }
+  .pf-white { fill: #ffffff; stroke: #e2ddd3; stroke-width: 1; }
+  .pf-card { fill: #ffffff; stroke: #e2ddd3; stroke-width: 1; }
+  .pf-shadow { fill: #15171a; fill-opacity: 0.032; }
+  .pf-paper { fill: #efece4; stroke: #e2ddd3; stroke-width: 1; }
+  .pf-grid { stroke: #efece4; stroke-width: 1; }
+  .pf-grid-dot { stroke: #d8d2c6; stroke-width: 1; stroke-dasharray: 2 3; }
+  .pf-axis { stroke: #cdc6b8; stroke-width: 1; }
+  .pf-k { font: 700 9.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; letter-spacing: 0.1em; fill: #1b4965; }
+  .pf-h { font: 700 14.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.02em; }
+  .pf-h-lg { font: 700 17px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.025em; }
+  .pf-title-sm { font: 700 12.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.015em; }
+  .pf-sub { font: 500 10.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; }
+  .pf-body { font: 500 10.2px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
+  .pf-lbl { font: 600 10.4px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
+  .pf-lbl-b { font: 700 10.6px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #235c44; }
+  .pf-val { font: 700 10.2px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #15171a; font-variant-numeric: tabular-nums; }
+  .pf-val-lg { font: 700 20px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #15171a; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+  .pf-mono { font: 500 9.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #5e646e; font-variant-numeric: tabular-nums; }
+  .pf-foot { font: 500 9.8px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; }
+  .pf-slate { fill: #1b4965; }
+  .pf-sage { fill: #235c44; }
+  .pf-ochre { fill: #8f5d14; }
+  .pf-clay { fill: #a63d24; }
+  .pf-stone { fill: #5e646e; }
+  .pf-shuffle { fill: #c9c2b5; }
+  .pf-slate-tint { fill: #e7eef3; }
+  .pf-sage-tint { fill: #e5efe8; }
+  .pf-ochre-tint { fill: #f6eddc; }
+  .pf-clay-tint { fill: #f7e8e3; }
+</style>
+<rect class="pf-bg" x="0" y="0" width="1120" height="608" rx="14"/>
+<rect class="pf-shadow" x="24" y="22" width="1072" height="72" rx="12"/>
+<rect class="pf-card" x="24" y="20" width="1072" height="72" rx="12"/>
+<rect class="pf-sage" x="44" y="34" width="28" height="3" rx="1.5"/>
+<text class="pf-k" x="80" y="38">BEFORE → AFTER · VERIFIED IMPACT SCORECARD</text>
+<text class="pf-h-lg" x="44" y="61">검색·부정어·순수 비전·크로스모달 백본 LoRA 6대 핵심 개선 성적표</text>
+<text class="pf-sub" x="44" y="80">선행 180종 LOPO와 2025 신규 190종(182클러스터) 범위를 엄격히 분리해 실측한 Before → After 요약</text>
+<rect x="953.9" y="34.0" width="120.1" height="20" rx="10" fill="#e7eef3" stroke="#1b4965" stroke-width="0.7"/>
+<text class="pf-val" x="1013.9" y="47.5" text-anchor="middle" style="fill:#1b4965;font-size:9.2px">ALL VERIFIED · 0o600</text>
+<rect class="pf-shadow" x="24" y="110" width="344" height="232" rx="12"/>
+<rect class="pf-card" x="24" y="108" width="344" height="232" rx="12"/>
+<rect class="pf-sage" x="44" y="108" width="36" height="3.5" rx="1.5"/>
+<text class="pf-k" x="44" y="134" style="fill:#235c44">01 · 한국어 부정어 감사</text>
+<text class="pf-title-sm" x="44" y="154">Top-5 냉감·병원 오답</text>
+<text class="pf-val-lg" x="44" y="192"><tspan style="fill:#5e646e;font-size:15px">4/5 → </tspan><tspan style="fill:#235c44">0/5</tspan></text>
+<rect x="267.9" y="174.0" width="80.1" height="20" rx="10" fill="#e5efe8" stroke="#235c44" stroke-width="0.7"/>
+<text class="pf-val" x="307.9" y="187.5" text-anchor="middle" style="fill:#235c44;font-size:9.0px">-100% errors</text>
+<text class="pf-mono" x="44" y="222">BEFORE  BM25: 4/5</text>
+<rect class="pf-paper" x="44" y="228" width="304" height="9" rx="3"/>
+<rect class="pf-shuffle" x="44" y="228" width="243.2" height="9" rx="3"/>
+<text class="pf-mono" x="44" y="258" style="fill:#235c44;font-weight:700">AFTER   Neg-Split: 0/5</text>
+<rect class="pf-paper" x="44" y="264" width="304" height="12" rx="3.5"/>
+<rect class="pf-sage" x="44" y="264" width="6.1" height="12" rx="3.5"/>
+<line class="pf-axis" x1="44" y1="296" x2="348" y2="296"/>
+<text class="pf-foot" x="44" y="317">&#x27;차갑지 않은&#x27; 부정절 분리·감점 (~46ms)</text>
+<rect class="pf-shadow" x="388" y="110" width="344" height="232" rx="12"/>
+<rect class="pf-card" x="388" y="108" width="344" height="232" rx="12"/>
+<rect class="pf-slate" x="408" y="108" width="36" height="3.5" rx="1.5"/>
+<text class="pf-k" x="408" y="134" style="fill:#1b4965">02 · 단일 속성 대비쌍</text>
+<text class="pf-title-sm" x="408" y="154">1개 속성만 다른 대비 쌍</text>
+<text class="pf-val-lg" x="408" y="192"><tspan style="fill:#5e646e;font-size:15px">0/3 → </tspan><tspan style="fill:#1b4965">3/3</tspan></text>
+<rect x="613.0" y="174.0" width="99.0" height="20" rx="10" fill="#e7eef3" stroke="#1b4965" stroke-width="0.7"/>
+<text class="pf-val" x="662.5" y="187.5" text-anchor="middle" style="fill:#1b4965;font-size:9.0px">100% clean focus</text>
+<text class="pf-mono" x="408" y="222">BEFORE  Text-only: 0/3</text>
+<rect class="pf-paper" x="408" y="228" width="304" height="9" rx="3"/>
+<rect class="pf-shuffle" x="408" y="228" width="9.1" height="9" rx="3"/>
+<text class="pf-mono" x="408" y="258" style="fill:#1b4965;font-weight:700">AFTER   Facet-first: 3/3</text>
+<rect class="pf-paper" x="408" y="264" width="304" height="12" rx="3.5"/>
+<rect class="pf-slate" x="408" y="264" width="304.0" height="12" rx="3.5"/>
+<line class="pf-axis" x1="408" y1="296" x2="712" y2="296"/>
+<text class="pf-foot" x="408" y="317">첫 선택 후 가설 공개 → 원클릭 필터 반영</text>
+<rect class="pf-shadow" x="752" y="110" width="344" height="232" rx="12"/>
+<rect class="pf-card" x="752" y="108" width="344" height="232" rx="12"/>
+<rect class="pf-slate" x="772" y="108" width="36" height="3.5" rx="1.5"/>
+<text class="pf-k" x="772" y="134" style="fill:#1b4965">03 · 텍스트 LOPO (4,032질의)</text>
+<text class="pf-title-sm" x="772" y="154">5세트 평균 Top-5 적중률</text>
+<text class="pf-val-lg" x="772" y="192"><tspan style="fill:#5e646e;font-size:15px">53.1% → </tspan><tspan style="fill:#1b4965">68.8%</tspan></text>
+<rect x="1014.0" y="174.0" width="62.0" height="20" rx="10" fill="#e7eef3" stroke="#1b4965" stroke-width="0.7"/>
+<text class="pf-val" x="1045.0" y="187.5" text-anchor="middle" style="fill:#1b4965;font-size:9.0px">+15.6%p</text>
+<text class="pf-mono" x="772" y="222">BEFORE  Raw BM25: 53.1%</text>
+<rect class="pf-paper" x="772" y="228" width="304" height="9" rx="3"/>
+<rect class="pf-shuffle" x="772" y="228" width="161.5" height="9" rx="3"/>
+<text class="pf-mono" x="772" y="258" style="fill:#1b4965;font-weight:700">AFTER   EG2 768d: 68.8%</text>
+<rect class="pf-paper" x="772" y="264" width="304" height="12" rx="3.5"/>
+<rect class="pf-slate" x="772" y="264" width="209.0" height="12" rx="3.5"/>
+<line class="pf-axis" x1="772" y1="296" x2="1076" y2="296"/>
+<text class="pf-foot" x="772" y="317">BGE-M3 RRF 63.6% · EG2 nDCG 0.569</text>
+<rect class="pf-shadow" x="24" y="356" width="344" height="232" rx="12"/>
+<rect class="pf-card" x="24" y="354" width="344" height="232" rx="12"/>
+<rect class="pf-sage" x="44" y="354" width="36" height="3.5" rx="1.5"/>
+<text class="pf-k" x="44" y="380" style="fill:#235c44">04 · 순수 이미지 분류 (텍스트 0%)</text>
+<text class="pf-title-sm" x="44" y="400">&#x27;외관느낌&#x27; 순수 사진 분류</text>
+<text class="pf-val-lg" x="44" y="438"><tspan style="fill:#5e646e;font-size:15px">35.8% → </tspan><tspan style="fill:#235c44">56.1%</tspan></text>
+<rect x="286.0" y="420.0" width="62.0" height="20" rx="10" fill="#e5efe8" stroke="#235c44" stroke-width="0.7"/>
+<text class="pf-val" x="317.0" y="433.5" text-anchor="middle" style="fill:#235c44;font-size:9.0px">+20.3%p</text>
+<text class="pf-mono" x="44" y="468">BEFORE  64d Optical: 35.8%</text>
+<rect class="pf-paper" x="44" y="474" width="304" height="9" rx="3"/>
+<rect class="pf-shuffle" x="44" y="474" width="108.9" height="9" rx="3"/>
+<text class="pf-mono" x="44" y="504" style="fill:#235c44;font-weight:700">AFTER   EG2 Vision: 56.1%</text>
+<rect class="pf-paper" x="44" y="510" width="304" height="12" rx="3.5"/>
+<rect class="pf-sage" x="44" y="510" width="170.5" height="12" rx="3.5"/>
+<line class="pf-axis" x1="44" y1="542" x2="348" y2="542"/>
+<text class="pf-foot" x="44" y="563">4축 평균 57.1% → 68.0% · 복제쌍 87.5%</text>
+<rect class="pf-shadow" x="388" y="356" width="344" height="232" rx="12"/>
+<rect class="pf-card" x="388" y="354" width="344" height="232" rx="12"/>
+<rect class="pf-ochre" x="408" y="354" width="36" height="3.5" rx="1.5"/>
+<text class="pf-k" x="408" y="380" style="fill:#8f5d14">05 · 텍스트 백본 LoRA</text>
+<text class="pf-title-sm" x="408" y="400">미지 사용자 Top-1 · 완전미지 Top-5</text>
+<text class="pf-val-lg" x="408" y="438"><tspan style="fill:#5e646e;font-size:15px">34.6% → </tspan><tspan style="fill:#8f5d14">39.2%</tspan></text>
+<rect x="599.5" y="420.0" width="112.5" height="20" rx="10" fill="#f6eddc" stroke="#8f5d14" stroke-width="0.7"/>
+<text class="pf-val" x="655.8" y="433.5" text-anchor="middle" style="fill:#8f5d14;font-size:9.0px">p=.0002 · BGE 75.1%</text>
+<text class="pf-mono" x="408" y="468">BEFORE  EG2 Frozen: 34.6%</text>
+<rect class="pf-paper" x="408" y="474" width="304" height="9" rx="3"/>
+<rect class="pf-shuffle" x="408" y="474" width="105.1" height="9" rx="3"/>
+<text class="pf-mono" x="408" y="504" style="fill:#8f5d14;font-weight:700">AFTER   EG2 LoRA: 39.2%</text>
+<rect class="pf-paper" x="408" y="510" width="304" height="12" rx="3.5"/>
+<rect class="pf-ochre" x="408" y="510" width="119.2" height="12" rx="3.5"/>
+<line class="pf-axis" x1="408" y1="542" x2="712" y2="542"/>
+<text class="pf-foot" x="408" y="563">BGE 완전미지 Top-5 66.6% → 75.1% (p=.0008)</text>
+<rect class="pf-shadow" x="752" y="356" width="344" height="232" rx="12"/>
+<rect class="pf-card" x="752" y="354" width="344" height="232" rx="12"/>
+<rect class="pf-sage" x="772" y="354" width="36" height="3.5" rx="1.5"/>
+<text class="pf-k" x="772" y="380" style="fill:#235c44">06 · 2025 크로스모달 백본 LoRA</text>
+<text class="pf-title-sm" x="772" y="400">감성 문장 → 미지 36종 사진 R@1</text>
+<text class="pf-val-lg" x="772" y="438"><tspan style="fill:#5e646e;font-size:15px">55.6% → </tspan><tspan style="fill:#235c44">75.0%</tspan></text>
+<rect x="971.6" y="420.0" width="104.4" height="20" rx="10" fill="#e5efe8" stroke="#235c44" stroke-width="0.7"/>
+<text class="pf-val" x="1023.8" y="433.5" text-anchor="middle" style="fill:#235c44;font-size:9.0px">+19.4%p · p=.0004</text>
+<text class="pf-mono" x="772" y="468">BEFORE  Frozen: 55.6%</text>
+<rect class="pf-paper" x="772" y="474" width="304" height="9" rx="3"/>
+<rect class="pf-shuffle" x="772" y="474" width="168.9" height="9" rx="3"/>
+<text class="pf-mono" x="772" y="504" style="fill:#235c44;font-weight:700">AFTER   LoRA 768d: 75.0%</text>
+<rect class="pf-paper" x="772" y="510" width="304" height="12" rx="3.5"/>
+<rect class="pf-sage" x="772" y="510" width="228.0" height="12" rx="3.5"/>
+<line class="pf-axis" x1="772" y1="542" x2="1076" y2="542"/>
+<text class="pf-foot" x="772" y="563">R@10 100.0% · 512d R@1 77.8% · MRR .863</text>
+</svg>

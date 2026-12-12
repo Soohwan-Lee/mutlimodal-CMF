@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 440" width="760" height="440" role="img" aria-label="Figure 03 Three-Split Disjoint Generalization">
+<title>Figure 03 Three-Split Disjoint Generalization</title>
+<style>
+  .pf-bg { fill: #f6f4ef; }
+  .pf-white { fill: #ffffff; stroke: #e2ddd3; stroke-width: 1; }
+  .pf-card { fill: #ffffff; stroke: #e2ddd3; stroke-width: 1; }
+  .pf-shadow { fill: #15171a; fill-opacity: 0.032; }
+  .pf-paper { fill: #efece4; stroke: #e2ddd3; stroke-width: 1; }
+  .pf-grid { stroke: #efece4; stroke-width: 1; }
+  .pf-grid-dot { stroke: #d8d2c6; stroke-width: 1; stroke-dasharray: 2 3; }
+  .pf-axis { stroke: #cdc6b8; stroke-width: 1; }
+  .pf-k { font: 700 9.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; letter-spacing: 0.1em; fill: #1b4965; }
+  .pf-h { font: 700 14.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.02em; }
+  .pf-h-lg { font: 700 17px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.025em; }
+  .pf-title-sm { font: 700 12.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.015em; }
+  .pf-sub { font: 500 10.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; }
+  .pf-body { font: 500 10.2px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
+  .pf-lbl { font: 600 10.4px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
+  .pf-lbl-b { font: 700 10.6px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #235c44; }
+  .pf-val { font: 700 10.2px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #15171a; font-variant-numeric: tabular-nums; }
+  .pf-val-lg { font: 700 20px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #15171a; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+  .pf-mono { font: 500 9.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #5e646e; font-variant-numeric: tabular-nums; }
+  .pf-foot { font: 500 9.8px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; }
+  .pf-slate { fill: #1b4965; }
+  .pf-sage { fill: #235c44; }
+  .pf-ochre { fill: #8f5d14; }
+  .pf-clay { fill: #a63d24; }
+  .pf-stone { fill: #5e646e; }
+  .pf-shuffle { fill: #c9c2b5; }
+  .pf-slate-tint { fill: #e7eef3; }
+  .pf-sage-tint { fill: #e5efe8; }
+  .pf-ochre-tint { fill: #f6eddc; }
+  .pf-clay-tint { fill: #f7e8e3; }
+</style>
+<rect x="0" y="0" width="760" height="440" fill="#ffffff" stroke="#e2ddd3" stroke-width="1" rx="8"/>
+<rect class="pf-slate" x="24" y="0" width="44" height="3.5" rx="1.5"/>
+<text class="pf-k" x="24" y="28" style="fill:#1b4965">FIG 03 · STRICT DISJOINT GENERALIZATION · 5-SEED BOOTSTRAP (n=5,000)</text>
+<text class="pf-h-lg" x="24" y="51" style="font-size:15.5px">Performance Across Unseen Users, Unseen Specimens &amp; Double-Unseen Splits</text>
+<text class="pf-sub" x="24" y="69">Top-5 accuracy across 3 disjoint evaluation regimes; zero user/specimen leakage</text>
+<line class="pf-axis" x1="24" y1="80" x2="736" y2="80"/>
+<line class="pf-grid" x1="24" y1="406" x2="736" y2="406"/>
+<text class="pf-foot" x="24" y="425">p-values from 5,000 paired bootstraps vs frozen baselines; BGE v2+RRF significant on all 3 splits.</text>
+<rect class="pf-stone" x="24.0" y="96.0" width="10" height="8" rx="2"/>
+<text class="pf-mono" x="39.0" y="104.0">BM25</text>
+<rect class="pf-shuffle" x="79.8" y="96.0" width="10" height="8" rx="2"/>
+<text class="pf-mono" x="94.8" y="104.0">Frozen BGE</text>
+<rect class="pf-slate" x="166.9" y="96.0" width="10" height="8" rx="2"/>
+<text class="pf-mono" x="181.9" y="104.0">BGE v2+RRF (5s)</text>
+<rect class="pf-ochre" x="279.8" y="96.0" width="10" height="8" rx="2"/>
+<text class="pf-mono" x="294.8" y="104.0">Frozen EG2</text>
+<rect class="pf-sage" x="366.9" y="96.0" width="10" height="8" rx="2"/>
+<text class="pf-mono" x="381.9" y="104.0">LoRA / EG2 v2</text>
+<line class="pf-grid-dot" x1="360.0" y1="120.0" x2="360.0" y2="380.0"/>
+<text class="pf-mono" x="360.0" y="395.0" text-anchor="middle">25%</text>
+<line class="pf-grid-dot" x1="480.0" y1="120.0" x2="480.0" y2="380.0"/>
+<text class="pf-mono" x="480.0" y="395.0" text-anchor="middle">50%</text>
+<line class="pf-grid-dot" x1="600.0" y1="120.0" x2="600.0" y2="380.0"/>
+<text class="pf-mono" x="600.0" y="395.0" text-anchor="middle">75%</text>
+<text class="pf-title-sm" x="24.0" y="146.0">Unseen Users (828q)</text>
+<text class="pf-mono" x="24.0" y="166.0" style="fill:#235c44;font-weight:700">EG2 LoRA Top-1 +4.7%p (p=.0002)</text>
+<rect class="pf-stone" x="240.0" y="128.0" width="267.2" height="10" rx="2"/>
+<text class="pf-val" x="514.2" y="136.5" style="font-size:9.5px">55.7%</text>
+<rect class="pf-shuffle" x="240.0" y="142.5" width="302.7" height="10" rx="2"/>
+<text class="pf-val" x="549.7" y="151.0" style="font-size:9.5px">63.1%</text>
+<rect class="pf-slate" x="240.0" y="157.0" width="329.6" height="10" rx="2"/>
+<text class="pf-val" x="576.6" y="165.5" style="font-size:9.5px">68.7%</text>
+<rect class="pf-ochre" x="240.0" y="171.5" width="347.7" height="10" rx="2"/>
+<text class="pf-val" x="594.7" y="180.0" style="font-size:9.5px">72.4%</text>
+<rect class="pf-sage" x="240.0" y="186.0" width="352.5" height="10" rx="2"/>
+<text class="pf-val" x="599.5" y="194.5" style="font-size:9.5px">73.4%</text>
+<line class="pf-grid" x1="24.0" y1="204.0" x2="736.0" y2="204.0"/>
+<text class="pf-title-sm" x="24.0" y="232.0">Unseen Specimens (784q)</text>
+<text class="pf-mono" x="24.0" y="252.0" style="fill:#235c44;font-weight:700">BGE v2+RRF p=.0004 (±0.51)</text>
+<rect class="pf-stone" x="240.0" y="214.0" width="271.1" height="10" rx="2"/>
+<text class="pf-val" x="518.1" y="222.5" style="font-size:9.5px">56.5%</text>
+<rect class="pf-shuffle" x="240.0" y="228.5" width="302.9" height="10" rx="2"/>
+<text class="pf-val" x="549.9" y="237.0" style="font-size:9.5px">63.1%</text>
+<rect class="pf-slate" x="240.0" y="243.0" width="336.3" height="10" rx="2"/>
+<text class="pf-val" x="583.3" y="251.5" style="font-size:9.5px">70.1%</text>
+<rect class="pf-ochre" x="240.0" y="257.5" width="339.7" height="10" rx="2"/>
+<text class="pf-val" x="586.7" y="266.0" style="font-size:9.5px">70.8%</text>
+<rect class="pf-sage" x="240.0" y="272.0" width="343.2" height="10" rx="2"/>
+<text class="pf-val" x="590.2" y="280.5" style="font-size:9.5px">71.5%</text>
+<line class="pf-grid" x1="24.0" y1="290.0" x2="736.0" y2="290.0"/>
+<text class="pf-title-sm" x="24.0" y="318.0">Double Unseen (161q)</text>
+<text class="pf-mono" x="24.0" y="338.0" style="fill:#235c44;font-weight:700">BGE LoRA 75.1% (p=.0008)</text>
+<rect class="pf-stone" x="240.0" y="300.0" width="285.3" height="10" rx="2"/>
+<text class="pf-val" x="532.3" y="308.5" style="font-size:9.5px">59.4%</text>
+<rect class="pf-shuffle" x="240.0" y="314.5" width="319.5" height="10" rx="2"/>
+<text class="pf-val" x="566.5" y="323.0" style="font-size:9.5px">66.6%</text>
+<rect class="pf-slate" x="240.0" y="329.0" width="355.4" height="10" rx="2"/>
+<text class="pf-val" x="602.4" y="337.5" style="font-size:9.5px">74.0%</text>
+<rect class="pf-ochre" x="240.0" y="343.5" width="362.1" height="10" rx="2"/>
+<text class="pf-val" x="609.1" y="352.0" style="font-size:9.5px">75.4%</text>
+<rect class="pf-sage" x="240.0" y="358.0" width="360.7" height="10" rx="2"/>
+<text class="pf-val" x="607.7" y="366.5" style="font-size:9.5px">75.1%</text>
+</svg>

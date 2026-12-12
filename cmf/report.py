@@ -1509,6 +1509,18 @@ def write_visual_html_report(
     exp_charts_svg = render_experiments_charts_svg(stats, lang="ko")
     multimodal_svg = render_multimodal_deepdive_svg(stats, lang="ko")
     arch_svg = render_architecture_svg(lang="ko")
+    from cmf.paper_figures import render_extra_dashboards_bundle, render_paper_figures_bundle
+
+    extra_svgs = render_extra_dashboards_bundle(stats, lang="ko")
+    paper_svgs = render_paper_figures_bundle(stats, lang="ko")
+    scorecard_svg = extra_svgs["before-after-scorecard"]
+    rag_flow_svg = extra_svgs["rag-rerank-flow"]
+    finetune_map_svg = extra_svgs["finetune-ollama-map"]
+    insights_svg = extra_svgs["research-insights-atlas"]
+    paper_gallery_html = "\n".join(
+        f'<figure class="paper-fig svg-wrap">{svg_txt}</figure>'
+        for svg_txt in paper_svgs.values()
+    )
     prior = stats["prior_confirmed"]
     m0 = stats["m0_bm25"]
     dense = stats.get("dense_lopo", DEFAULT_REPORT_STATS["dense_lopo"])
@@ -1570,6 +1582,8 @@ def write_visual_html_report(
   .caption {{ margin-top: .2rem; font-size: .8125rem; color: var(--stone); }}
   .svg-wrap {{ overflow-x: auto; }}
   .svg-wrap svg {{ width: 100%; min-width: 720px; height: auto; display: block; }}
+  .paper-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 1rem; margin-top: 1rem; }}
+  .paper-fig svg {{ width: 100%; min-width: 0; height: auto; display: block; }}
   table {{ width: 100%; border-collapse: collapse; font-size: .865rem; }}
   th, td {{ text-align: left; vertical-align: top; padding: .72rem .82rem; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }}
   th {{ font: 600 .6875rem/1.2 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--stone); background: var(--paper); }}
@@ -1634,8 +1648,17 @@ def write_visual_html_report(
   </div>
 
   <section class="panel">
-    <div class="panel-head"><span class="num">01</span><div><h2>전체 파이프라인 한눈에 보기 (Track A · Track B)</h2><p class="caption">감성 브리프 입력 → 부정어·클러스터 정제 → 하이브리드 RRF → 개인 의도 스튜디오 / 팀 공동 기준 스튜디오</p></div></div>
+    <div class="panel-head"><span class="num">00</span><div><h2>개선 전후 핵심 스코어카드 &amp; 6대 실측 인사이트</h2><p class="caption">핵심 정량 변화(Before → After)와 데이터 발견 → 시스템 설계 매핑</p></div></div>
+    <figure class="svg-wrap">{scorecard_svg}</figure>
+    <div style="margin-top:1.4rem"></div>
+    <figure class="svg-wrap">{insights_svg}</figure>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><span class="num">01</span><div><h2>전체 파이프라인 &amp; 임베딩·3단 리랭킹·멀티모달 RAG 작동 구조</h2><p class="caption">감성 브리프 입력 → 파인튜닝 임베딩(Recall) → 3단 리랭킹(Rerank) → 인용 잠금 RAG(Ground) · Track A/B 스튜디오</p></div></div>
     <figure class="svg-wrap">{pipeline_svg}</figure>
+    <div style="margin-top:1.4rem"></div>
+    <figure class="svg-wrap">{rag_flow_svg}</figure>
   </section>
 
   <section class="panel">
@@ -1664,8 +1687,10 @@ def write_visual_html_report(
   </section>
 
   <section class="panel">
-    <div class="panel-head"><span class="num">03</span><div><h2>멀티모달 비전 감사 · 크로스모달 영샷 · 실제 백본 LoRA 파인튜닝</h2><p class="caption">2025 카탈로그 182 클러스터 순수 이미지 분류 + 감성↔사진 영샷 + 트랜스포머 백본 LoRA 4종 실측</p></div></div>
+    <div class="panel-head"><span class="num">03</span><div><h2>멀티모달 비전 감사 · 크로스모달 영샷 · 파인튜닝 진화 &amp; Ollama 역할</h2><p class="caption">2025 카탈로그 182 클러스터 순수 이미지 · 크로스모달 백본 LoRA · v1→v2→LoRA 비교</p></div></div>
     <figure class="svg-wrap">{multimodal_svg}</figure>
+    <div style="margin-top:1.4rem"></div>
+    <figure class="svg-wrap">{finetune_map_svg}</figure>
     <h3>3-A. 3종 엄격 미지 분할 5시드 &amp; 백본 LoRA Top-5 요약</h3>
     <div class="table-wrap">
     <table>
@@ -1695,7 +1720,12 @@ def write_visual_html_report(
   </section>
 
   <section class="panel">
-    <div class="panel-head"><span class="num">04</span><div><h2>시스템 아키텍처 및 프라이버시 경계</h2><p class="caption">데이터 자산 분리 → 검색·어댑터 → 상태·텔레메트리(0o600) → Track A·B 스튜디오</p></div></div>
+    <div class="panel-head"><span class="num">04</span><div><h2>논문용 단독 피규어 10종 (ACM CHI / UIST 형식 · Fig 01–10)</h2><p class="caption">주제당 1개 차트·표로 분리해 논문에 바로 삽입할 수 있는 고해상도 벡터 피규어</p></div></div>
+    <div class="paper-grid">{paper_gallery_html}</div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><span class="num">05</span><div><h2>시스템 아키텍처 및 프라이버시 경계</h2><p class="caption">데이터 자산 분리 → 검색·어댑터 → 상태·텔레메트리(0o600) → Track A·B 스튜디오</p></div></div>
     <figure class="svg-wrap">{arch_svg}</figure>
   </section>
 
@@ -1779,8 +1809,15 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         if args.svg_dir is not None:
+            from cmf.paper_figures import (
+                render_extra_dashboards_bundle,
+                render_paper_figures_bundle,
+            )
+
             svg_dir = args.svg_dir.expanduser()
             svg_dir.mkdir(parents=True, exist_ok=True)
+            paper_dir = svg_dir / "paper"
+            paper_dir.mkdir(parents=True, exist_ok=True)
             if args.lang in ("ko", "both"):
                 (svg_dir / "pipeline-flow.svg").write_text(
                     render_pipeline_flow_svg(lang="ko"), encoding="utf-8"
@@ -1797,6 +1834,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 (svg_dir / "architecture-overview.svg").write_text(
                     render_architecture_svg(lang="ko"), encoding="utf-8"
                 )
+                for stem, svg_txt in render_extra_dashboards_bundle(stats, lang="ko").items():
+                    (svg_dir / f"{stem}.svg").write_text(svg_txt, encoding="utf-8")
+                for stem, svg_txt in render_paper_figures_bundle(stats, lang="ko").items():
+                    (paper_dir / f"{stem}.svg").write_text(svg_txt, encoding="utf-8")
             if args.lang in ("en", "both"):
                 (svg_dir / "pipeline-flow-en.svg").write_text(
                     render_pipeline_flow_svg(lang="en"), encoding="utf-8"
@@ -1813,6 +1854,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 (svg_dir / "architecture-overview-en.svg").write_text(
                     render_architecture_svg(lang="en"), encoding="utf-8"
                 )
+                for stem, svg_txt in render_extra_dashboards_bundle(stats, lang="en").items():
+                    (svg_dir / f"{stem}-en.svg").write_text(svg_txt, encoding="utf-8")
+                for stem, svg_txt in render_paper_figures_bundle(stats, lang="en").items():
+                    (paper_dir / f"{stem}-en.svg").write_text(svg_txt, encoding="utf-8")
         if args.html is not None:
             written = write_visual_html_report(args.html, stats)
             print(f"Visual report written to {written}")
