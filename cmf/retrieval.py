@@ -1,8 +1,9 @@
-"""Provenance-aware retrieval, RRF fusion, constraint checking, and diagnostic contrast."""
+"""Provenance-aware retrieval, negation parsing, RRF fusion, and diagnostic contrast."""
 
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+import re
 import unicodedata
 
 from cmf.evidence import EvidenceCard
@@ -11,20 +12,148 @@ from cmf.generation import QueryExpansion, RetrievalIndex, _words, contrast_face
 
 RankerFn = Callable[[str], Sequence[tuple[str, float]]]
 
-DIAGNOSTIC_FACETS: tuple[str, ...] = (
+STRUCTURED_DIAGNOSTIC_FACETS: tuple[str, ...] = (
     "외관느낌",
     "표면처리",
     "소재유형",
     "색상유형",
     "카테고리",
     "제품유형별",
+)
+
+PROSE_FALLBACK_FACETS: tuple[str, ...] = (
     "제품 특징",
     "소재 기술",
 )
 
+DIAGNOSTIC_FACETS: tuple[str, ...] = STRUCTURED_DIAGNOSTIC_FACETS + PROSE_FALLBACK_FACETS
+
+_CLAUSE_SPLIT_RE = re.compile(r"[,.;/\n]+")
+_NEGATION_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"(?:(?P<context>[^\s,.;/\n]+(?:\s+[^\s,.;/\n]+){0,2})\s*(?:처럼|같이|같은)\s+)?"
+        r"(?P<stem>[^\s,.;/\n]+?)(?:지\s*(?:않게|않은|않고|않아|않으며|않도록)|"
+        r"하지\s*(?:않게|않은|않고|않아|않으며|않도록))(?=\s|$)"
+    ),
+    re.compile(r"(?P<stem>[^\s,.;/\n]{2,}?)(?:이|가)?\s*아닌(?=\s|$)"),
+    re.compile(r"(?P<stem>[^\s,.;/\n]{2,}?)\s*(?:말고|없이|없는|제외|피하고|피해)(?=\s|$)"),
+    re.compile(r"(?:^|\s)안\s+(?P<stem>[^\s,.;/\n]{2,})(?=\s|$)"),
+)
+_CONTEXT_STOP_WORDS = frozenset({"같은", "느낌", "느낌의", "기구", "인상", "스타일", "분위기"})
+
 
 def _norm(value: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+
+
+def _expand_korean_negated_stem(token: str) -> list[str]:
+    clean = _norm(token)
+    for suffix in ("처럼", "같이", "같은", "은", "는", "이", "가", "을", "를", "의", "한", "적", "인"):
+        if len(clean) > len(suffix) + 1 and clean.endswith(suffix):
+            clean = clean[: -len(suffix)]
+            break
+    if len(clean) < 2:
+        return []
+
+    forms: list[str] = [clean]
+    if clean.endswith("하") and len(clean) >= 3:
+        forms.append(clean[:-1])
+    if clean.endswith(("스럽", "스러")) and len(clean) >= 4:
+        forms.append(clean[:-2])
+    if len(clean) >= 2:
+        last = clean[-1]
+        prefix = clean[:-1]
+        irregular_b = {
+            "갑": "가",
+            "겁": "거",
+            "볍": "벼",
+            "럽": "러",
+            "둡": "두",
+            "답": "다",
+        }
+        if last in irregular_b:
+            forms.append(prefix + irregular_b[last])
+        if clean.endswith(("가운", "가움")):
+            forms.extend([clean[:-2] + "갑", clean[:-1]])
+        elif clean.endswith(("거운", "거움")):
+            forms.extend([clean[:-2] + "겁", clean[:-1]])
+        elif clean.endswith(("벼운", "벼움")):
+            forms.extend([clean[:-2] + "볍", clean[:-1]])
+        elif clean.endswith(("러운", "러움")):
+            forms.extend([clean[:-2] + "럽", clean[:-1]])
+        elif clean.endswith(("두운", "두움")):
+            forms.extend([clean[:-2] + "둡", clean[:-1]])
+        elif clean.endswith("친"):
+            forms.append(prefix + "칠")
+        elif clean.endswith("칠"):
+            forms.append(prefix + "친")
+    return list(dict.fromkeys(term for term in forms if len(term) >= 2))
+
+
+@dataclass(frozen=True)
+class ParsedNegation:
+    raw_query: str
+    positive_query: str
+    avoid_terms: tuple[str, ...]
+    clauses: tuple[str, ...]
+
+
+def parse_negated_clauses(query: str) -> ParsedNegation:
+    """Separate Korean negation phrases so BM25 does not reward avoided concepts."""
+    raw = query.strip()
+    if not raw:
+        return ParsedNegation(raw_query="", positive_query="", avoid_terms=(), clauses=())
+
+    positive_segments: list[str] = []
+    avoid_terms: list[str] = []
+    clauses: list[str] = []
+
+    for segment in _CLAUSE_SPLIT_RE.split(raw):
+        working = segment.strip()
+        if not working:
+            continue
+        spans: list[tuple[int, int]] = []
+        for pattern in _NEGATION_PATTERNS:
+            for match in pattern.finditer(working):
+                group_dict = match.groupdict()
+                context = (group_dict.get("context") or "").strip()
+                stem = (group_dict.get("stem") or "").strip()
+                if not stem and not context:
+                    continue
+                clauses.append(match.group(0).strip())
+                spans.append(match.span())
+                for word in _words(context):
+                    if len(word) >= 2 and word not in _CONTEXT_STOP_WORDS:
+                        for form in _expand_korean_negated_stem(word):
+                            if form not in avoid_terms:
+                                avoid_terms.append(form)
+                for form in _expand_korean_negated_stem(stem):
+                    if form not in avoid_terms:
+                        avoid_terms.append(form)
+
+        if not spans:
+            positive_segments.append(working)
+        else:
+            spans.sort()
+            kept_chars: list[str] = []
+            cursor = 0
+            for start, end in spans:
+                if start > cursor:
+                    kept_chars.append(working[cursor:start])
+                cursor = max(cursor, end)
+            if cursor < len(working):
+                kept_chars.append(working[cursor:])
+            remainder = " ".join("".join(kept_chars).split())
+            if remainder:
+                positive_segments.append(remainder)
+
+    positive_query = " ".join(positive_segments).strip()
+    return ParsedNegation(
+        raw_query=raw,
+        positive_query=positive_query,
+        avoid_terms=tuple(avoid_terms),
+        clauses=tuple(dict.fromkeys(clauses)),
+    )
 
 
 def reciprocal_rank_fusion(
@@ -160,7 +289,7 @@ def select_diagnostic_pairs(
     max_pairs: int = 3,
     pool_limit: int = 12,
 ) -> list[DiagnosticPair]:
-    """Select high-information contrast pairs that isolate 1–2 observed facets when possible."""
+    """Select contrast pairs prioritizing single structured CMF facet isolation."""
     seen = {frozenset((left, right)) for left, right in seen_pairs}
     pool = [sid for sid in candidate_ids if sid in cards][:pool_limit]
     if len(pool) < 2 or max_pairs < 1:
@@ -179,23 +308,29 @@ def select_diagnostic_pairs(
             raw_diff = contrast_facets(observed_map, first_id, second_id)
             differing = {
                 facet: raw_diff[facet]
-                for facet in DIAGNOSTIC_FACETS
+                for facet in STRUCTURED_DIAGNOSTIC_FACETS
                 if facet in raw_diff
             }
-            if not differing and raw_diff:
-                differing = dict(raw_diff)
+            used_prose_fallback = False
+            if not differing:
+                differing = {
+                    facet: raw_diff[facet]
+                    for facet in PROSE_FALLBACK_FACETS
+                    if facet in raw_diff
+                }
+                used_prose_fallback = bool(differing)
 
             shared: dict[str, str] = {}
             first_facets = observed_map[first_id]
             second_facets = observed_map[second_id]
-            for facet in DIAGNOSTIC_FACETS:
+            for facet in STRUCTURED_DIAGNOSTIC_FACETS:
                 v1 = first_facets.get(facet, "").strip()
                 v2 = second_facets.get(facet, "").strip()
                 if v1 and v2 and _norm(v1) == _norm(v2):
                     shared[facet] = v1
 
             diff_count = len(differing)
-            single_focus = diff_count == 1
+            single_focus = diff_count == 1 and not used_prose_fallback
             rank_bonus = 1.0 / (1.0 + 0.25 * (i + j))
             if diff_count == 0:
                 score = 0.2 + 0.4 * len(shared) + rank_bonus
@@ -209,10 +344,17 @@ def select_diagnostic_pairs(
                 )
                 prompt = f"{first_id}와 {second_id}의 감성 묘사와 사진 중 어느 쪽이 의도에 더 가깝습니까?"
             else:
-                focus_bonus = 5.0 if single_focus else (2.5 if diff_count == 2 else 0.0)
-                score = focus_bonus + 1.1 * len(shared) - 1.2 * max(0, diff_count - 1) + rank_bonus
+                if single_focus and shared:
+                    focus_bonus = 6.5
+                elif single_focus:
+                    focus_bonus = 4.5
+                elif diff_count == 2 and not used_prose_fallback:
+                    focus_bonus = 2.5
+                else:
+                    focus_bonus = 0.5 if not used_prose_fallback else 0.0
+                score = focus_bonus + 1.15 * len(shared) - 1.2 * max(0, diff_count - 1) + rank_bonus
                 shared_desc = (
-                    ", ".join(f"{k}={v}" for k, v in list(shared.items())[:2])
+                    ", ".join(f"{k}={v}" for k, v in list(shared.items())[:3])
                     if shared
                     else "공통 구조 속성 미확인"
                 )
@@ -296,6 +438,8 @@ class SearchResponse:
     near_counterexamples: tuple[SearchCandidate, ...]
     physical_check_recommended: tuple[SearchCandidate, ...]
     expansion: QueryExpansion
+    detected_negations: tuple[str, ...] = ()
+    negation_clauses: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -303,6 +447,8 @@ class SearchResponse:
             "executed_query": self.executed_query,
             "mode": self.mode,
             "use_feedback_rerank": self.use_feedback_rerank,
+            "detected_negations": list(self.detected_negations),
+            "negation_clauses": list(self.negation_clauses),
             "candidates": [item.to_dict() for item in self.candidates],
             "representatives": [item.to_dict() for item in self.representatives],
             "near_counterexamples": [item.to_dict() for item in self.near_counterexamples],
@@ -318,7 +464,7 @@ class SearchResponse:
 
 
 class CMFSearchEngine:
-    """Search engine supporting raw BM25, expansion ablation, metadata RRF, and external rankers."""
+    """Search engine supporting raw BM25, negation parsing, RRF, and external rankers."""
 
     def __init__(self, cards: Mapping[str, EvidenceCard]):
         self.cards = dict(cards)
@@ -382,10 +528,26 @@ class CMFSearchEngine:
         positive_ids: Sequence[str] = (),
         negative_ids: Sequence[str] = (),
         use_feedback_rerank: bool = True,
+        parse_negations: bool = True,
+        ignored_negations: Sequence[str] = (),
     ) -> SearchResponse:
         clean_raw = query.strip()
         clean_keep = [term.strip() for term in keep_terms if term.strip()]
-        executed_query = " ".join(part for part in (clean_raw, *clean_keep) if part)
+        ignored_norm = {_norm(term) for term in ignored_negations if term.strip()}
+
+        if parse_negations and clean_raw:
+            parsed = parse_negated_clauses(clean_raw)
+            detected_negations = tuple(
+                term for term in parsed.avoid_terms if _norm(term) not in ignored_norm
+            )
+            negation_clauses = parsed.clauses
+            positive_base = parsed.positive_query or clean_raw
+        else:
+            detected_negations = ()
+            negation_clauses = ()
+            positive_base = clean_raw
+
+        executed_query = " ".join(part for part in (positive_base, *clean_keep) if part).strip()
         if not executed_query:
             return SearchResponse(
                 raw_query=clean_raw,
@@ -399,10 +561,15 @@ class CMFSearchEngine:
                 expansion=QueryExpansion(
                     query="", terms=(), evidence_ids=(), term_evidence={}
                 ),
+                detected_negations=detected_negations,
+                negation_clauses=negation_clauses,
             )
 
+        merged_avoid = list(
+            dict.fromkeys([*(t.strip() for t in avoid_terms if t.strip()), *detected_negations])
+        )
         base_scores = self._base_scores(executed_query, mode)
-        expansion = self.raw_index.expand(clean_raw or executed_query)
+        expansion = self.raw_index.expand(positive_base or executed_query)
 
         pos_tokens: set[str] = set()
         pos_facets: dict[str, set[str]] = defaultdict(set)
@@ -423,7 +590,6 @@ class CMFSearchEngine:
 
         query_tokens = [tok for tok in _words(executed_query) if len(tok) >= 2]
         candidates_all: list[SearchCandidate] = []
-        checks: dict[str, ConstraintCheck] = {}
 
         for sid, base_score in base_scores.items():
             card = self.cards[sid]
@@ -431,10 +597,16 @@ class CMFSearchEngine:
                 card,
                 keep_facets=keep_facets,
                 avoid_facets=avoid_facets,
-                avoid_terms=avoid_terms,
+                avoid_terms=merged_avoid,
             )
-            checks[sid] = check
             score = base_score
+
+            # Query-intrinsic negation/avoid demotion always applies independently of feedback rerank.
+            if check.status == "violated":
+                score *= 0.25
+            elif check.matched and not use_feedback_rerank:
+                score *= 1.0 + min(0.15, 0.04 * len(check.matched))
+
             if use_feedback_rerank:
                 if sid in positive_ids:
                     score *= 1.2
@@ -453,9 +625,7 @@ class CMFSearchEngine:
                     if neg_overlap:
                         score *= max(0.5, 1.0 - 0.03 * neg_overlap)
 
-                if check.status == "violated":
-                    score *= 0.45
-                elif check.matched:
+                if check.matched:
                     score *= 1.0 + min(0.25, 0.08 * len(check.matched))
 
             searchable = _norm(f"{card.affective_text} {card.metadata_text()}")
@@ -488,7 +658,6 @@ class CMFSearchEngine:
             for idx, item in enumerate(candidates_all[:top], 1)
         )
 
-        # Preserve raw-ranked pool for surfacing near counterexamples and physical checks
         raw_pool = sorted(
             candidates_all,
             key=lambda item: (-item.base_score, item.specimen_id),
@@ -500,7 +669,11 @@ class CMFSearchEngine:
         rep_ids = {item.specimen_id for item in representatives}
 
         counterexamples: list[SearchCandidate] = []
-        anchor = representatives[0].card if representatives else (ranked_candidates[0].card if ranked_candidates else None)
+        anchor = (
+            representatives[0].card
+            if representatives
+            else (ranked_candidates[0].card if ranked_candidates else None)
+        )
         for item in raw_pool:
             if item.specimen_id in positive_ids:
                 continue
@@ -509,7 +682,10 @@ class CMFSearchEngine:
                 anchor is not None
                 and item.specimen_id not in rep_ids
                 and contrast_facets(
-                    {anchor.specimen_id: anchor.observed_facets(), item.specimen_id: item.card.observed_facets()},
+                    {
+                        anchor.specimen_id: anchor.observed_facets(),
+                        item.specimen_id: item.card.observed_facets(),
+                    },
                     anchor.specimen_id,
                     item.specimen_id,
                 )
@@ -535,4 +711,6 @@ class CMFSearchEngine:
             near_counterexamples=tuple(counterexamples),
             physical_check_recommended=physical_checks,
             expansion=expansion,
+            detected_negations=detected_negations,
+            negation_clauses=negation_clauses,
         )

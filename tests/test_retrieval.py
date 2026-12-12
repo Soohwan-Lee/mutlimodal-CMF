@@ -4,6 +4,7 @@ from cmf.evidence import EvidenceCard, UNVERIFIED_MODALITIES
 from cmf.retrieval import (
     CMFSearchEngine,
     evaluate_constraints,
+    parse_negated_clauses,
     reciprocal_rank_fusion,
     select_diagnostic_pairs,
 )
@@ -135,6 +136,59 @@ class RetrievalEngineTests(unittest.TestCase):
             seen_pairs=[("가전:1", "가전:2")],
         )
         self.assertFalse(any({p.first_id, p.second_id} == {"가전:1", "가전:2"} for p in skipped))
+
+    def test_korean_negation_parsing_demotes_avoided_specimens_and_keeps_counterexample(self):
+        query = "차분하고 고급스럽게, 병원 기구처럼 차갑지 않게"
+        parsed = parse_negated_clauses(query)
+        self.assertEqual(parsed.positive_query, "차분하고 고급스럽게")
+        self.assertIn("병원", parsed.avoid_terms)
+        self.assertIn("차가", parsed.avoid_terms)
+        self.assertIn("차갑", parsed.avoid_terms)
+
+        cards = {
+            "가전:1": _card(
+                "가전:1",
+                "차분하고 고급스러운 따뜻한 무광 표면",
+                input_facets={"소재유형": "금속", "외관느낌": "무광"},
+            ),
+            "뷰티:1": _card(
+                "뷰티:1",
+                "차분하고 고급스럽지만 병원 기구처럼 차가운 스틸",
+                input_facets={"소재유형": "금속", "외관느낌": "유광"},
+            ),
+        }
+        eng = CMFSearchEngine(cards)
+        res = eng.search(query, mode="raw", use_feedback_rerank=False)
+        self.assertEqual(res.candidates[0].specimen_id, "가전:1")
+        self.assertEqual([c.specimen_id for c in res.representatives], ["가전:1"])
+        self.assertTrue(any(c.specimen_id == "뷰티:1" for c in res.near_counterexamples))
+        self.assertEqual(res.near_counterexamples[0].constraint_check.status, "violated")
+
+    def test_structured_single_facet_isolation_beats_prose_differences(self):
+        cards = {
+            "A:1": _card(
+                "A:1",
+                "차분한 표면",
+                input_facets={"소재유형": "금속", "외관느낌": "무광"},
+                catalog_facets={"제품 특징": "긴 서술 1", "소재 기술": "기술 A"},
+            ),
+            "A:2": _card(
+                "A:2",
+                "차분한 표면",
+                input_facets={"소재유형": "금속", "외관느낌": "유광"},
+                catalog_facets={"제품 특징": "전혀 다른 서술 2", "소재 기술": "기술 B"},
+            ),
+            "A:3": _card(
+                "A:3",
+                "차분한 표면",
+                input_facets={"소재유형": "플라스틱", "외관느낌": "유광"},
+                catalog_facets={"제품 특징": "긴 서술 1", "소재 기술": "기술 A"},
+            ),
+        }
+        pairs = select_diagnostic_pairs(cards, ["A:1", "A:2", "A:3"], max_pairs=2)
+        self.assertEqual({pairs[0].first_id, pairs[0].second_id}, {"A:1", "A:2"})
+        self.assertTrue(pairs[0].single_facet_focus)
+        self.assertEqual(list(pairs[0].differing_facets.keys()), ["외관느낌"])
 
 
 if __name__ == "__main__":
