@@ -1,0 +1,1006 @@
+"""Local stdlib HTTP server for CMF Intent Studio (Track A) and Shared Criteria Studio (Track B)."""
+
+import argparse
+from collections.abc import Mapping
+from dataclasses import dataclass
+from functools import partial
+from hashlib import sha256
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import threading
+from typing import Any
+from urllib.parse import parse_qs, unquote, urlparse
+import webbrowser
+
+from cmf.evidence import EvidenceCard, discover_default_workbook, load_evidence_cards
+from cmf.retrieval import CMFSearchEngine, select_diagnostic_pairs
+from cmf.sessions import (
+    DEFAULT_SESSIONS_DIR,
+    SessionStore,
+    apply_ind_action,
+    compute_ind_transfer_metrics,
+    confirm_grp_diagnosis,
+    create_grp_session,
+    create_grp_transfer_trials,
+    create_ind_session,
+    create_ind_transfer_trials,
+    export_brief_dict,
+    export_brief_markdown,
+    export_decision_record_dict,
+    export_decision_record_markdown,
+    record_grp_transfer_judgment,
+    record_ind_pair_judgment,
+    record_ind_transfer_choice,
+    reveal_grp_session,
+    serialize_grp_for_viewer,
+    submit_grp_member,
+    undo_ind_session,
+    update_ind_hypothesis,
+    upsert_grp_rule,
+)
+from cmf.splits import git_head_short
+from cmf.workbook import read_image_bytes
+
+
+DEFAULT_CATALOG = Path.home() / "Desktop" / "CMF-private" / "raw" / "2025"
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+STATIC_MIME = {
+    "index.html": "text/html; charset=utf-8",
+    "styles.css": "text/css; charset=utf-8",
+    "app.js": "application/javascript; charset=utf-8",
+}
+
+CSP_HEADER = (
+    "default-src 'self'; img-src 'self' data: blob:; "
+    "style-src 'self' 'unsafe-inline'; script-src 'self'"
+)
+
+
+def _compute_dataset_hash(cards: Mapping[str, EvidenceCard]) -> str:
+    digest = sha256()
+    for sid in sorted(cards):
+        card = cards[sid]
+        digest.update(sid.encode("utf-8"))
+        digest.update(card.affective_text.encode("utf-8"))
+        digest.update(card.input_join_status.encode("utf-8"))
+        if card.image_ref is not None:
+            digest.update(card.image_ref.sha256.encode("utf-8"))
+    return digest.hexdigest()[:16]
+
+
+@dataclass
+class StudioContext:
+    cards: dict[str, EvidenceCard]
+    engine: CMFSearchEngine
+    store: SessionStore
+    workbook_path: Path | None
+    dataset_hash: str
+    engine_version: str
+    lock: threading.Lock
+
+    def ind_view(
+        self,
+        session: dict[str, Any],
+        *,
+        search_payload: dict[str, Any] | None = None,
+        diagnostic_pairs: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        referenced_ids: set[str] = set(session.get("pinned_ids", ()))
+        referenced_ids.update(session.get("rejected_ids", ()))
+        for entry in session.get("physical_check_queue", ()):
+            referenced_ids.add(entry["specimen_id"])
+        for entry in session.get("pair_judgments", ()):
+            referenced_ids.add(entry["first_id"])
+            referenced_ids.add(entry["second_id"])
+        for trial in session.get("transfer_trials", ()):
+            referenced_ids.add(trial["first_id"])
+            referenced_ids.add(trial["second_id"])
+
+        if diagnostic_pairs is None:
+            candidate_ids = list(session.get("last_search_candidate_ids", ()))
+            seen_pairs = [
+                (j["first_id"], j["second_id"]) for j in session.get("pair_judgments", ())
+            ]
+            pairs = select_diagnostic_pairs(
+                self.cards, candidate_ids, seen_pairs=seen_pairs, max_pairs=3
+            )
+            diagnostic_pairs = [pair.to_dict() for pair in pairs]
+
+        for pair in diagnostic_pairs:
+            referenced_ids.add(pair["first_id"])
+            referenced_ids.add(pair["second_id"])
+
+        referenced_cards = {
+            sid: self.cards[sid].to_public_dict()
+            for sid in sorted(referenced_ids)
+            if sid in self.cards
+        }
+        clean_session = {k: v for k, v in session.items() if k != "undo_stack"}
+        clean_session["undo_depth"] = len(session.get("undo_stack", ()))
+
+        return {
+            "session": clean_session,
+            "search": search_payload,
+            "diagnostic_pairs": diagnostic_pairs,
+            "referenced_cards": referenced_cards,
+            "transfer_metrics": compute_ind_transfer_metrics(session),
+        }
+
+    def grp_view(
+        self, session: dict[str, Any], *, viewer_id: str | None = None
+    ) -> dict[str, Any]:
+        payload = serialize_grp_for_viewer(session, self.cards, viewer_id=viewer_id)
+        referenced_ids: set[str] = set()
+        for sub in payload["submissions"].values():
+            referenced_ids.update(sub.get("personal_picks", ()))
+            referenced_ids.update(sub.get("project_fit_picks", ()))
+        for rule in payload["rules"]:
+            referenced_ids.update(rule.get("positive_ids", ()))
+            referenced_ids.update(rule.get("counterexample_ids", ()))
+        for trial in payload["transfer_trials"]:
+            referenced_ids.add(trial["specimen_id"])
+        for diag in payload["diagnosis_items"]:
+            bp = diag.get("boundary_pair")
+            if bp:
+                referenced_ids.add(bp["first_id"])
+                referenced_ids.add(bp["second_id"])
+
+        payload["referenced_cards"] = {
+            sid: self.cards[sid].to_public_dict()
+            for sid in sorted(referenced_ids)
+            if sid in self.cards
+        }
+        return payload
+
+
+def build_context(
+    catalog_dir: Path,
+    *,
+    workbook_path: Path | None = None,
+    sessions_dir: Path | None = None,
+) -> StudioContext:
+    cards = load_evidence_cards(catalog_dir.expanduser(), workbook_path=workbook_path)
+    engine = CMFSearchEngine(cards)
+    dataset_hash = _compute_dataset_hash(cards)
+    engine_version = git_head_short() or "local"
+    store = SessionStore(
+        sessions_dir or DEFAULT_SESSIONS_DIR,
+        dataset_hash=dataset_hash,
+        engine_version=engine_version,
+    )
+    return StudioContext(
+        cards=cards,
+        engine=engine,
+        store=store,
+        workbook_path=workbook_path.expanduser() if workbook_path else None,
+        dataset_hash=dataset_hash,
+        engine_version=engine_version,
+        lock=threading.Lock(),
+    )
+
+
+def _draft_rule_from_diagnosis(
+    session: Mapping[str, Any],
+    cards: Mapping[str, EvidenceCard],
+    diagnosis_id: str,
+) -> dict[str, Any]:
+    diag = next(
+        (d for d in session.get("diagnosis_items", ()) if d["diagnosis_id"] == diagnosis_id),
+        None,
+    )
+    if diag is None:
+        raise KeyError(f"Diagnosis item not found: {diagnosis_id}")
+    bp = diag.get("boundary_pair")
+    positives = list(diag.get("shared_picks", ()))
+    counterexamples = list(diag.get("only_a_picks", ())) + list(diag.get("only_b_picks", ()))
+    include_kws: list[str] = []
+    exclude_kws: list[str] = []
+    if bp and bp.get("differing_facets"):
+        facet, values = next(iter(bp["differing_facets"].items()))
+        statement = (
+            f"[{diag['member_a']} vs {diag['member_b']}] '{facet}' 차이"
+            f"({values[0]} vs {values[1]})에 대한 적용 조건 합의 초안"
+        )
+        include_kws.append(values[0])
+        exclude_kws.append(values[1])
+    else:
+        statement = (
+            f"[{diag['member_a']} vs {diag['member_b']}] {diag['divergence_type']} 쟁점 "
+            "조건부 기준 초안"
+        )
+    return upsert_grp_rule(
+        session,  # type: ignore[arg-type]
+        scope="적용 부위/맥락 지정 필요",
+        statement=statement,
+        include_keywords=include_kws,
+        exclude_keywords=exclude_kws,
+        positive_ids=positives[:2],
+        counterexample_ids=counterexamples[:2],
+        deferred_reason="AI 초안 — 팀 검토 후 적용 범위와 예외 확정 필요",
+        status="ai_draft",
+        author="ai_draft",
+    )
+
+
+class CMFRequestHandler(BaseHTTPRequestHandler):
+    context: StudioContext
+
+    def __init__(self, *args: Any, context: StudioContext, **kwargs: Any):
+        self.context = context
+        super().__init__(*args, **kwargs)
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        # Keep console clean and avoid logging decoded query parameters.
+        return
+
+    def _send_security_headers(self) -> None:
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", CSP_HEADER)
+
+    def _send_bytes(
+        self,
+        status: int,
+        content_type: str,
+        payload: bytes,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> None:
+        self.send_response(status)
+        self._send_security_headers()
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(payload)))
+        for key, value in (extra_headers or {}).items():
+            self.send_header(key, value)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(payload)
+
+    def _send_json(self, status: int, data: Any) -> None:
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self._send_bytes(status, "application/json; charset=utf-8", body)
+
+    def _send_error_json(self, status: int, message: str) -> None:
+        self._send_json(status, {"error": message})
+
+    def _read_json_body(self) -> dict[str, Any]:
+        raw_len = self.headers.get("Content-Length", "0")
+        try:
+            length = int(raw_len)
+        except ValueError as exc:
+            raise ValueError("Invalid Content-Length header") from exc
+        if length < 0 or length > 2 * 1024 * 1024:
+            raise ValueError("Request body size out of bounds")
+        if length == 0:
+            return {}
+        raw = self.rfile.read(length)
+        data = json.loads(raw.decode("utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("JSON body must be an object")
+        return data
+
+    def _serve_static(self, filename: str) -> None:
+        if filename not in STATIC_MIME:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Not found")
+            return
+        path = (STATIC_DIR / filename).resolve()
+        if not path.is_file() or not path.is_relative_to(STATIC_DIR.resolve()):
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Not found")
+            return
+        self._send_bytes(HTTPStatus.OK, STATIC_MIME[filename], path.read_bytes())
+
+    def do_GET(self) -> None:
+        parsed = urlparse(self.path)
+        path = parsed.path
+        query = parse_qs(parsed.query)
+
+        if path == "/":
+            self._serve_static("index.html")
+            return
+        if path.startswith("/static/"):
+            self._serve_static(path[len("/static/"):])
+            return
+
+        try:
+            if path == "/api/meta":
+                self._handle_meta()
+                return
+            if path == "/api/specimens":
+                self._handle_specimens_list(query)
+                return
+            if path.startswith("/api/specimens/"):
+                sid = unquote(path[len("/api/specimens/"):])
+                card = self.context.cards.get(sid)
+                if card is None:
+                    self._send_error_json(HTTPStatus.NOT_FOUND, f"Unknown specimen: {sid}")
+                    return
+                self._send_json(HTTPStatus.OK, card.to_public_dict())
+                return
+            if path.startswith("/api/image/"):
+                sid = unquote(path[len("/api/image/"):])
+                self._handle_image(sid)
+                return
+
+            parts = [unquote(seg) for seg in path.strip("/").split("/") if seg]
+            if len(parts) >= 3 and parts[:2] == ["api", "ind"] and parts[2] == "sessions":
+                self._handle_ind_get(parts[3:], query)
+                return
+            if len(parts) >= 3 and parts[:2] == ["api", "grp"] and parts[2] == "sessions":
+                self._handle_grp_get(parts[3:], query)
+                return
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Unknown endpoint")
+        except KeyError as exc:
+            self._send_error_json(HTTPStatus.NOT_FOUND, str(exc))
+        except ValueError as exc:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
+
+    def do_POST(self) -> None:
+        parsed = urlparse(self.path)
+        parts = [unquote(seg) for seg in parsed.path.strip("/").split("/") if seg]
+        try:
+            body = self._read_json_body()
+            if len(parts) >= 3 and parts[:2] == ["api", "ind"] and parts[2] == "sessions":
+                self._handle_ind_post(parts[3:], body)
+                return
+            if len(parts) >= 3 and parts[:2] == ["api", "grp"] and parts[2] == "sessions":
+                self._handle_grp_post(parts[3:], body)
+                return
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Unknown endpoint")
+        except KeyError as exc:
+            self._send_error_json(HTTPStatus.NOT_FOUND, str(exc))
+        except (ValueError, json.JSONDecodeError) as exc:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
+
+    def _handle_meta(self) -> None:
+        cards = self.context.cards
+        facet_values: dict[str, set[str]] = {}
+        for card in cards.values():
+            for facet, val in card.observed_facets().items():
+                if facet in ("카테고리", "소재유형", "외관느낌", "색상유형", "표면처리"):
+                    facet_values.setdefault(facet, set()).add(val)
+        self._send_json(
+            HTTPStatus.OK,
+            {
+                "catalog_specimens": len(cards),
+                "verified_photos": sum(c.image_ref is not None for c in cards.values()),
+                "verified_input_joins": sum(
+                    c.input_join_status == "verified_code_match" for c in cards.values()
+                ),
+                "dataset_hash": self.context.dataset_hash,
+                "engine_version": self.context.engine_version,
+                "retrieval_modes": list(self.context.engine.available_modes()),
+                "ind_conditions": ["list", "free_compare", "diagnostic_pair"],
+                "grp_conditions": [
+                    "shared_board",
+                    "blind_reveal",
+                    "blind_reveal_diagnostic_rules",
+                ],
+                "facet_options": {
+                    facet: sorted(values)[:30] for facet, values in sorted(facet_values.items())
+                },
+            },
+        )
+
+    def _handle_specimens_list(self, query: Mapping[str, list[str]]) -> None:
+        q = query.get("q", [""])[0].strip().casefold()
+        category = query.get("category", [""])[0].strip()
+        limit = min(200, max(1, int(query.get("limit", ["190"])[0])))
+        items = []
+        for sid in sorted(self.context.cards):
+            card = self.context.cards[sid]
+            if category and card.category != category:
+                continue
+            if q and q not in card.affective_text.casefold() and q not in card.name.casefold() and q not in sid.casefold():
+                continue
+            items.append(
+                {
+                    "specimen_id": card.specimen_id,
+                    "category": card.category,
+                    "name": card.name,
+                    "code": card.code,
+                    "affective_text": card.affective_text,
+                    "has_image": card.image_ref is not None,
+                    "image_url": card.to_public_dict()["image_url"],
+                    "input_join_status": card.input_join_status,
+                    "observed_facets": card.observed_facets(),
+                    "missing_fields": list(card.missing_fields),
+                }
+            )
+            if len(items) >= limit:
+                break
+        self._send_json(HTTPStatus.OK, {"specimens": items, "total": len(items)})
+
+    def _handle_image(self, sid: str) -> None:
+        card = self.context.cards.get(sid)
+        if card is None or card.image_ref is None or self.context.workbook_path is None:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Verified image unavailable")
+            return
+        ref = card.image_ref
+        etag = f'"{ref.sha256}"'
+        if self.headers.get("If-None-Match") == etag:
+            self.send_response(HTTPStatus.NOT_MODIFIED)
+            self._send_security_headers()
+            self.send_header("ETag", etag)
+            self.end_headers()
+            return
+        data = read_image_bytes(self.context.workbook_path, ref.target)
+        self._send_bytes(
+            HTTPStatus.OK,
+            ref.mime,
+            data,
+            extra_headers={"ETag": etag, "Cache-Control": "private, max-age=3600"},
+        )
+
+    def _run_ind_search(
+        self, session: dict[str, Any], top: int = 12
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        resp = self.context.engine.search(
+            str(session.get("raw_brief", "")),
+            mode=str(session.get("retrieval_mode", "raw")),
+            top=top,
+            keep_terms=session.get("keep_terms", ()),
+            avoid_terms=session.get("avoid_terms", ()),
+            keep_facets=session.get("keep_facets", {}),
+            avoid_facets=session.get("avoid_facets", {}),
+            positive_ids=session.get("pinned_ids", ()),
+            negative_ids=session.get("rejected_ids", ()),
+            use_feedback_rerank=bool(session.get("use_feedback_rerank", True)),
+        )
+        candidate_ids = [item.specimen_id for item in resp.candidates]
+        session["last_search_candidate_ids"] = candidate_ids
+        seen_pairs = [(j["first_id"], j["second_id"]) for j in session.get("pair_judgments", ())]
+        pairs = select_diagnostic_pairs(
+            self.context.cards, candidate_ids, seen_pairs=seen_pairs, max_pairs=3
+        )
+        return resp.to_dict(), [p.to_dict() for p in pairs]
+
+    def _handle_ind_get(self, rest: list[str], query: Mapping[str, list[str]]) -> None:
+        if not rest:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Missing session id")
+            return
+        sid = rest[0]
+        with self.context.lock:
+            session = self.context.store.load_state("ind", sid)
+            if len(rest) == 1:
+                search_dict = None
+                pairs = None
+                if str(session.get("raw_brief", "")).strip() or session.get("keep_terms"):
+                    search_dict, pairs = self._run_ind_search(session)
+                self._send_json(
+                    HTTPStatus.OK,
+                    self.context.ind_view(session, search_payload=search_dict, diagnostic_pairs=pairs),
+                )
+                return
+            if len(rest) == 2 and rest[1] == "export":
+                fmt = query.get("format", ["json"])[0]
+                if fmt == "md":
+                    md = export_brief_markdown(session, self.context.cards).encode("utf-8")
+                    self._send_bytes(
+                        HTTPStatus.OK,
+                        "text/markdown; charset=utf-8",
+                        md,
+                        extra_headers={
+                            "Content-Disposition": f'attachment; filename="cmf-ind-{sid}.md"'
+                        },
+                    )
+                else:
+                    self._send_json(HTTPStatus.OK, export_brief_dict(session, self.context.cards))
+                return
+        self._send_error_json(HTTPStatus.NOT_FOUND, "Unknown individual endpoint")
+
+    def _handle_ind_post(self, rest: list[str], body: dict[str, Any]) -> None:
+        if not rest:
+            with self.context.lock:
+                session = create_ind_session(
+                    condition=str(body.get("condition", "diagnostic_pair")),
+                    retrieval_mode=str(body.get("retrieval_mode", "raw")),
+                    raw_brief=str(body.get("raw_brief", "")),
+                    use_feedback_rerank=bool(body.get("use_feedback_rerank", True)),
+                )
+                search_dict = None
+                pairs = None
+                if session["raw_brief"]:
+                    search_dict, pairs = self._run_ind_search(session)
+                self.context.store.save_state("ind", session)
+                self.context.store.append_event(
+                    session_id=str(session["session_id"]),
+                    track="ind",
+                    condition=str(session["condition"]),
+                    event_type="session_created",
+                    actor_id="user",
+                    candidates_shown=session["last_search_candidate_ids"],
+                    reason=str(session["raw_brief"]),
+                    visibility_scope="private",
+                    approval_state="user_authored",
+                    payload={"retrieval_mode": session["retrieval_mode"]},
+                )
+                self._send_json(
+                    HTTPStatus.CREATED,
+                    self.context.ind_view(session, search_payload=search_dict, diagnostic_pairs=pairs),
+                )
+                return
+
+        sid = rest[0]
+        if len(rest) != 2:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Unknown individual endpoint")
+            return
+        endpoint = rest[1]
+
+        with self.context.lock:
+            session = self.context.store.load_state("ind", sid)
+            if endpoint == "search":
+                if "raw_brief" in body:
+                    session["raw_brief"] = str(body["raw_brief"]).strip()
+                if "keep_terms" in body:
+                    session["keep_terms"] = [str(t).strip() for t in body["keep_terms"] if str(t).strip()]
+                if "avoid_terms" in body:
+                    session["avoid_terms"] = [str(t).strip() for t in body["avoid_terms"] if str(t).strip()]
+                if "unsure_notes" in body:
+                    session["unsure_notes"] = [str(t).strip() for t in body["unsure_notes"] if str(t).strip()]
+                if "keep_facets" in body and isinstance(body["keep_facets"], dict):
+                    session["keep_facets"] = {
+                        str(k): str(v).strip() for k, v in body["keep_facets"].items() if str(v).strip()
+                    }
+                if "avoid_facets" in body and isinstance(body["avoid_facets"], dict):
+                    session["avoid_facets"] = {
+                        str(k): str(v).strip() for k, v in body["avoid_facets"].items() if str(v).strip()
+                    }
+                if "retrieval_mode" in body:
+                    session["retrieval_mode"] = str(body["retrieval_mode"])
+                if "condition" in body:
+                    session["condition"] = str(body["condition"])
+                if "use_feedback_rerank" in body:
+                    session["use_feedback_rerank"] = bool(body["use_feedback_rerank"])
+                top = max(1, min(30, int(body.get("top", 12))))
+                search_dict, pairs = self._run_ind_search(session, top=top)
+                self.context.store.save_state("ind", session)
+                self.context.store.append_event(
+                    session_id=sid,
+                    track="ind",
+                    condition=str(session["condition"]),
+                    event_type="search",
+                    actor_id="user",
+                    candidates_shown=session["last_search_candidate_ids"],
+                    reason=str(session["raw_brief"]),
+                    visibility_scope="private",
+                    approval_state="user_authored",
+                    payload={
+                        "retrieval_mode": session["retrieval_mode"],
+                        "use_feedback_rerank": session["use_feedback_rerank"],
+                    },
+                )
+                self._send_json(
+                    HTTPStatus.OK,
+                    self.context.ind_view(session, search_payload=search_dict, diagnostic_pairs=pairs),
+                )
+                return
+
+            if endpoint == "action":
+                action = str(body.get("action", ""))
+                specimen_id = body.get("specimen_id")
+                term = body.get("term")
+                reason = str(body.get("reason", ""))
+                apply_ind_action(
+                    session,
+                    action=action,
+                    specimen_id=str(specimen_id) if specimen_id else None,
+                    term=str(term) if term else None,
+                    reason=reason,
+                )
+                self.context.store.save_state("ind", session)
+                self.context.store.append_event(
+                    session_id=sid,
+                    track="ind",
+                    condition=str(session["condition"]),
+                    event_type=f"action:{action}",
+                    actor_id="user",
+                    candidates_shown=session.get("last_search_candidate_ids", ()),
+                    selected_ids=[str(specimen_id)] if specimen_id else (),
+                    reason=reason or str(term or ""),
+                    visibility_scope="private",
+                    approval_state="user_authored",
+                )
+                self._send_json(HTTPStatus.OK, self.context.ind_view(session))
+                return
+
+            if endpoint == "judge-pair":
+                first_id = str(body.get("first_id", ""))
+                second_id = str(body.get("second_id", ""))
+                pairs = select_diagnostic_pairs(self.context.cards, [first_id, second_id], max_pairs=1)
+                computed_hyp = pairs[0].hypothesis_text if pairs else ""
+                computed_warn = pairs[0].confounds_warning if pairs else ""
+                judgment = record_ind_pair_judgment(
+                    session,
+                    first_id=first_id,
+                    second_id=second_id,
+                    choice=str(body.get("choice", "")),
+                    reason=str(body.get("reason", "")),
+                    visual_focus_note=str(body.get("visual_focus_note", "")),
+                    ai_hypothesis=str(body.get("ai_hypothesis") or computed_hyp),
+                    confounds_warning=str(body.get("confounds_warning") or computed_warn),
+                )
+                self.context.store.save_state("ind", session)
+                self.context.store.append_event(
+                    session_id=sid,
+                    track="ind",
+                    condition=str(session["condition"]),
+                    event_type="pair_judgment",
+                    actor_id="user",
+                    candidates_shown=[first_id, second_id],
+                    selected_ids=[str(judgment["choice"])],
+                    reason=str(judgment["reason"]),
+                    visibility_scope="private",
+                    approval_state="ai_proposed",
+                    payload={"judgment_id": judgment["judgment_id"]},
+                )
+                self._send_json(
+                    HTTPStatus.OK,
+                    {"judgment": judgment, "view": self.context.ind_view(session)},
+                )
+                return
+
+            if endpoint == "hypothesis":
+                item = update_ind_hypothesis(
+                    session,
+                    judgment_id=str(body.get("judgment_id", "")),
+                    status=str(body.get("status", "")),
+                    edited_hypothesis=str(body.get("edited_hypothesis", "")),
+                )
+                self.context.store.save_state("ind", session)
+                self.context.store.append_event(
+                    session_id=sid,
+                    track="ind",
+                    condition=str(session["condition"]),
+                    event_type="hypothesis_review",
+                    actor_id="user",
+                    candidates_shown=[str(item["first_id"]), str(item["second_id"])],
+                    reason=str(item["edited_hypothesis"] or item["ai_hypothesis"]),
+                    visibility_scope="private",
+                    approval_state=str(item["hypothesis_status"]),
+                    payload={"judgment_id": item["judgment_id"]},
+                )
+                self._send_json(
+                    HTTPStatus.OK,
+                    {"judgment": item, "view": self.context.ind_view(session)},
+                )
+                return
+
+            if endpoint == "undo":
+                undone = undo_ind_session(session)
+                self.context.store.save_state("ind", session)
+                self.context.store.append_event(
+                    session_id=sid,
+                    track="ind",
+                    condition=str(session["condition"]),
+                    event_type="undo",
+                    actor_id="user",
+                    candidates_shown=session.get("last_search_candidate_ids", ()),
+                    visibility_scope="private",
+                    approval_state="user_authored",
+                    payload={"undone": undone},
+                )
+                self._send_json(
+                    HTTPStatus.OK,
+                    {"undone": undone, "view": self.context.ind_view(session)},
+                )
+                return
+
+            if endpoint == "transfer":
+                action = str(body.get("action", "generate"))
+                if action == "generate":
+                    create_ind_transfer_trials(
+                        session, self.context.cards, count=max(1, min(8, int(body.get("count", 4))))
+                    )
+                    self.context.store.save_state("ind", session)
+                elif action == "judge":
+                    trial = record_ind_transfer_choice(
+                        session,
+                        trial_id=str(body.get("trial_id", "")),
+                        actor_role=str(body.get("actor_role", "self")),
+                        choice=str(body.get("choice", "")),
+                        reason=str(body.get("reason", "")),
+                    )
+                    self.context.store.save_state("ind", session)
+                    self.context.store.append_event(
+                        session_id=sid,
+                        track="ind",
+                        condition=str(session["condition"]),
+                        event_type="transfer_judgment",
+                        actor_id=str(body.get("actor_role", "self")),
+                        candidates_shown=[str(trial["first_id"]), str(trial["second_id"])],
+                        selected_ids=[str(body.get("choice", ""))],
+                        reason=str(body.get("reason", "")),
+                        visibility_scope="private",
+                        approval_state="user_authored",
+                    )
+                else:
+                    raise ValueError(f"Unsupported transfer action: {action}")
+                self._send_json(HTTPStatus.OK, self.context.ind_view(session))
+                return
+
+        self._send_error_json(HTTPStatus.NOT_FOUND, "Unknown individual endpoint")
+
+    def _handle_grp_get(self, rest: list[str], query: Mapping[str, list[str]]) -> None:
+        if not rest:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Missing session id")
+            return
+        sid = rest[0]
+        viewer = query.get("viewer", [None])[0]
+        with self.context.lock:
+            session = self.context.store.load_state("grp", sid)
+            if len(rest) == 1:
+                self._send_json(HTTPStatus.OK, self.context.grp_view(session, viewer_id=viewer))
+                return
+            if len(rest) == 2 and rest[1] == "export":
+                fmt = query.get("format", ["json"])[0]
+                if fmt == "md":
+                    md = export_decision_record_markdown(session, self.context.cards).encode("utf-8")
+                    self._send_bytes(
+                        HTTPStatus.OK,
+                        "text/markdown; charset=utf-8",
+                        md,
+                        extra_headers={
+                            "Content-Disposition": f'attachment; filename="cmf-grp-{sid}.md"'
+                        },
+                    )
+                else:
+                    self._send_json(
+                        HTTPStatus.OK, export_decision_record_dict(session, self.context.cards)
+                    )
+                return
+        self._send_error_json(HTTPStatus.NOT_FOUND, "Unknown group endpoint")
+
+    def _handle_grp_post(self, rest: list[str], body: dict[str, Any]) -> None:
+        if not rest:
+            with self.context.lock:
+                session = create_grp_session(
+                    project_brief=str(body.get("project_brief", "")),
+                    required_constraints=body.get("required_constraints", ()),
+                    members=body.get("members"),
+                    condition=str(body.get("condition", "blind_reveal_diagnostic_rules")),
+                )
+                self.context.store.save_state("grp", session)
+                self.context.store.append_event(
+                    session_id=str(session["session_id"]),
+                    track="grp",
+                    condition=str(session["condition"]),
+                    event_type="session_created",
+                    actor_id="facilitator",
+                    reason=str(session["project_brief"]),
+                    visibility_scope="shared",
+                    approval_state="user_authored",
+                )
+                self._send_json(HTTPStatus.CREATED, self.context.grp_view(session))
+                return
+
+        sid = rest[0]
+        if len(rest) != 2:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Unknown group endpoint")
+            return
+        endpoint = rest[1]
+
+        with self.context.lock:
+            session = self.context.store.load_state("grp", sid)
+            if endpoint == "submit":
+                member_id = str(body.get("member_id", ""))
+                sub = submit_grp_member(
+                    session,
+                    member_id=member_id,
+                    brief_text=str(body.get("brief_text", "")),
+                    personal_picks=body.get("personal_picks", ()),
+                    project_fit_picks=body.get("project_fit_picks", ()),
+                    must_constraints=body.get("must_constraints", ()),
+                    reasons=body.get("reasons"),
+                    peer_predictions=body.get("peer_predictions"),
+                )
+                self.context.store.save_state("grp", session)
+                self.context.store.append_event(
+                    session_id=sid,
+                    track="grp",
+                    condition=str(session["condition"]),
+                    event_type="member_submit",
+                    actor_id=member_id,
+                    selected_ids=sub["project_fit_picks"],
+                    reason=str(sub["brief_text"]),
+                    visibility_scope="private",
+                    approval_state="user_authored",
+                )
+                self._send_json(HTTPStatus.OK, self.context.grp_view(session, viewer_id=member_id))
+                return
+
+            if endpoint == "reveal":
+                reveal_grp_session(session, self.context.cards)
+                self.context.store.save_state("grp", session)
+                self.context.store.append_event(
+                    session_id=sid,
+                    track="grp",
+                    condition=str(session["condition"]),
+                    event_type="simultaneous_reveal",
+                    actor_id="system",
+                    visibility_scope="shared",
+                    approval_state="ai_proposed",
+                    payload={
+                        "diagnoses": len(session["diagnosis_items"]),
+                        "peer_metrics": session["peer_prediction_metrics"],
+                    },
+                )
+                self._send_json(HTTPStatus.OK, self.context.grp_view(session))
+                return
+
+            if endpoint == "confirm-diagnosis":
+                member_id = str(body.get("member_id", ""))
+                item = confirm_grp_diagnosis(
+                    session,
+                    diagnosis_id=str(body.get("diagnosis_id", "")),
+                    member_id=member_id,
+                    status=str(body.get("status", "")),
+                    note=str(body.get("note", "")),
+                )
+                self.context.store.save_state("grp", session)
+                self.context.store.append_event(
+                    session_id=sid,
+                    track="grp",
+                    condition=str(session["condition"]),
+                    event_type="confirm_diagnosis",
+                    actor_id=member_id,
+                    reason=str(body.get("note", "")),
+                    visibility_scope="shared",
+                    approval_state=str(body.get("status", "user_approved")),
+                    payload={"diagnosis_id": item["diagnosis_id"]},
+                )
+                self._send_json(HTTPStatus.OK, self.context.grp_view(session))
+                return
+
+            if endpoint == "rules":
+                action = str(body.get("action", "upsert"))
+                if action == "draft_from_diagnosis":
+                    rule = _draft_rule_from_diagnosis(
+                        session, self.context.cards, str(body.get("diagnosis_id", ""))
+                    )
+                elif action == "upsert":
+                    rule = upsert_grp_rule(
+                        session,
+                        rule_id=body.get("rule_id"),
+                        scope=str(body.get("scope", "")),
+                        statement=str(body.get("statement", "")),
+                        include_keywords=body.get("include_keywords", ()),
+                        exclude_keywords=body.get("exclude_keywords", ()),
+                        positive_ids=body.get("positive_ids", ()),
+                        counterexample_ids=body.get("counterexample_ids", ()),
+                        deferred_reason=str(body.get("deferred_reason", "")),
+                        status=str(body.get("status", "ai_draft")),
+                        author=str(body.get("author", "team")),
+                    )
+                else:
+                    raise ValueError(f"Unsupported rules action: {action}")
+                self.context.store.save_state("grp", session)
+                self.context.store.append_event(
+                    session_id=sid,
+                    track="grp",
+                    condition=str(session["condition"]),
+                    event_type="rule_upsert",
+                    actor_id=str(rule["author"]),
+                    selected_ids=rule["positive_ids"],
+                    reason=str(rule["statement"]),
+                    visibility_scope="shared",
+                    approval_state=(
+                        "ai_proposed" if rule["status"] == "ai_draft" else "user_approved"
+                    ),
+                    payload={"rule_id": rule["rule_id"], "version": rule["version"]},
+                )
+                self._send_json(HTTPStatus.OK, self.context.grp_view(session))
+                return
+
+            if endpoint == "transfer":
+                action = str(body.get("action", "generate"))
+                if action == "generate":
+                    create_grp_transfer_trials(
+                        session, self.context.cards, count=max(1, min(8, int(body.get("count", 4))))
+                    )
+                    self.context.store.save_state("grp", session)
+                elif action == "judge":
+                    member_id = str(body.get("member_id", ""))
+                    trial = record_grp_transfer_judgment(
+                        session,
+                        trial_id=str(body.get("trial_id", "")),
+                        member_id=member_id,
+                        decision=str(body.get("decision", "")),
+                        applied_rule_ids=body.get("applied_rule_ids", ()),
+                        constraints_met=bool(body.get("constraints_met", True)),
+                        reason=str(body.get("reason", "")),
+                    )
+                    self.context.store.save_state("grp", session)
+                    self.context.store.append_event(
+                        session_id=sid,
+                        track="grp",
+                        condition=str(session["condition"]),
+                        event_type="grp_transfer_judgment",
+                        actor_id=member_id,
+                        candidates_shown=[str(trial["specimen_id"])],
+                        selected_ids=[str(body.get("decision", ""))],
+                        reason=str(body.get("reason", "")),
+                        visibility_scope="private",
+                        approval_state="user_authored",
+                    )
+                else:
+                    raise ValueError(f"Unsupported transfer action: {action}")
+                self._send_json(HTTPStatus.OK, self.context.grp_view(session))
+                return
+
+        self._send_error_json(HTTPStatus.NOT_FOUND, "Unknown group endpoint")
+
+
+class _QuietThreadingHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+def create_server(
+    *,
+    host: str = "127.0.0.1",
+    port: int = 8765,
+    catalog_dir: Path = DEFAULT_CATALOG,
+    workbook_path: Path | None = None,
+    use_workbook: bool = True,
+    sessions_dir: Path | None = None,
+) -> tuple[ThreadingHTTPServer, StudioContext]:
+    resolved_catalog = catalog_dir.expanduser()
+    resolved_wb = (
+        workbook_path.expanduser()
+        if workbook_path is not None
+        else (discover_default_workbook(resolved_catalog) if use_workbook else None)
+    )
+    context = build_context(
+        resolved_catalog,
+        workbook_path=resolved_wb,
+        sessions_dir=sessions_dir,
+    )
+    handler = partial(CMFRequestHandler, context=context)
+    server = _QuietThreadingHTTPServer((host, port), handler)
+    return server, context
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG)
+    parser.add_argument("--workbook", type=Path)
+    parser.add_argument("--no-workbook", action="store_true")
+    parser.add_argument("--sessions-dir", type=Path, default=DEFAULT_SESSIONS_DIR)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--open", action="store_true", help="Open studio URL in local browser")
+    args = parser.parse_args(argv)
+
+    try:
+        server, context = create_server(
+            host=args.host,
+            port=args.port,
+            catalog_dir=args.catalog,
+            workbook_path=args.workbook,
+            use_workbook=not args.no_workbook,
+            sessions_dir=args.sessions_dir,
+        )
+    except (OSError, ValueError) as exc:
+        parser.exit(1, f"{exc}\n")
+
+    actual_host, actual_port = server.server_address[:2]
+    url = f"http://{actual_host}:{actual_port}/"
+    photos = sum(c.image_ref is not None for c in context.cards.values())
+    print(
+        f"CMF Studio ready at {url} "
+        f"(specimens={len(context.cards)}, verified_photos={photos}, hash={context.dataset_hash})"
+    )
+    if args.open:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nCMF Studio stopped.")
+    finally:
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

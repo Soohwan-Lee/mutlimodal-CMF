@@ -1,0 +1,302 @@
+import csv
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import quote
+from urllib.request import ProxyHandler, Request, build_opener
+
+from cmf.webapp import create_server
+from tests.test_workbook import write_fixture
+
+
+def _write_csv(path: Path, rows: list[list[str]]) -> None:
+    with path.open("w", encoding="utf-8-sig", newline="") as handle:
+        csv.writer(handle).writerows(rows)
+
+
+class WebAppTests(unittest.TestCase):
+    def setUp(self):
+        self.catalog_tmp = tempfile.TemporaryDirectory()
+        self.sessions_tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.catalog_tmp.cleanup)
+        self.addCleanup(self.sessions_tmp.cleanup)
+
+        root = Path(self.catalog_tmp.name)
+        header = [
+            "구분", "샘플명", "샘플 코드명", "감성 언어",
+            "제품 특징", "소재 기술", "적용 가능한 제품 영역", "디자이너 입장에서 유용한 추가 서술 정보 제안",
+        ]
+        _write_csv(
+            root / "demo - 가전.csv",
+            [
+                header,
+                ["1", "은은한 금속", "C-100", "예시", "견고함", "아노다이징", "손잡이", ""],
+                ["2", "차분한 유광", "C-200", "차분하고 은은한 유광 금속", "광택", "도장", "전면", ""],
+            ],
+        )
+        _write_csv(
+            root / "demo - 뷰티.csv",
+            [
+                header,
+                ["1", "차가운 무광", "C-300", "차분하지만 차가운 무광 금속", "경량", "사출", "캡", ""],
+            ],
+        )
+        _write_csv(
+            root / "demo - 생활.csv",
+            [
+                header,
+                ["1", "따뜻한 직물", "C-400", "차분하고 보송한 직물 표면", "포근함", "직조", "그립", ""],
+            ],
+        )
+        _write_csv(
+            root / "demo - INPUT.csv",
+            [
+                ["구분", "샘플명 국문", "샘플고유코드", "소재유형", "외관느낌", "표면처리"],
+                ["가전", "", "", "", "", ""],
+                ["1", "은은한 금속", "c-100", "금속", "무광", "아노다이징"],
+                ["2", "차분한 유광", "c-200", "금속", "유광", "아노다이징"],
+                ["뷰티", "", "", "", "", ""],
+                ["1", "차가운 무광", "c-300", "금속", "무광", "블라스팅"],
+                ["생활", "", "", "", "", ""],
+                ["1", "따뜻한 직물", "c-400", "직물", "무광", "직조"],
+            ],
+        )
+
+        self.png_bytes = b"\x89PNG\r\n\x1a\nweb-test-image"
+        workbook = root / "demo.xlsx"
+        write_fixture(workbook, inline=True, image=self.png_bytes, media_name="a.png", image_rows=(2,))
+
+        self.server, self.context = create_server(
+            host="127.0.0.1",
+            port=0,
+            catalog_dir=root,
+            workbook_path=workbook,
+            sessions_dir=Path(self.sessions_tmp.name),
+        )
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.addCleanup(self._stop_server)
+        self.base_url = f"http://127.0.0.1:{self.server.server_address[1]}"
+        self.opener = build_opener(ProxyHandler({}))
+
+    def _stop_server(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+
+    def _request(self, path: str, *, method: str = "GET", body: dict | None = None, headers: dict | None = None):
+        data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
+        req_headers = dict(headers or {})
+        if data is not None:
+            req_headers["Content-Type"] = "application/json"
+        req = Request(f"{self.base_url}{path}", data=data, method=method, headers=req_headers)
+        with self.opener.open(req, timeout=5) as resp:
+            raw = resp.read()
+            ctype = resp.headers.get("Content-Type", "")
+            return resp.status, dict(resp.headers), json.loads(raw.decode("utf-8")) if "application/json" in ctype else raw
+
+    def test_static_security_headers_and_image_streaming(self):
+        status, headers, html = self._request("/")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(headers["Referrer-Policy"], "no-referrer")
+        self.assertIn("default-src 'self'", headers["Content-Security-Policy"])
+        self.assertIn(b"CMF", html)
+
+        with self.assertRaises(HTTPError) as ctx:
+            self._request("/static/../webapp.py")
+        self.assertEqual(ctx.exception.code, 404)
+
+        _, _, meta = self._request("/api/meta")
+        self.assertEqual(meta["catalog_specimens"], 4)
+        self.assertEqual(meta["verified_photos"], 1)
+        self.assertEqual(meta["verified_input_joins"], 4)
+
+        img_path = f"/api/image/{quote('가전:1', safe='')}"
+        status, img_headers, payload = self._request(img_path)
+        self.assertEqual(status, 200)
+        self.assertEqual(payload, self.png_bytes)
+
+        with self.assertRaises(HTTPError) as not_mod:
+            self._request(img_path, headers={"If-None-Match": img_headers["ETag"]})
+        self.assertEqual(not_mod.exception.code, 304)
+
+    def test_individual_end_to_end_flow(self):
+        status, _, created = self._request(
+            "/api/ind/sessions",
+            method="POST",
+            body={"condition": "diagnostic_pair", "retrieval_mode": "rrf_metadata", "raw_brief": "차분한 금속"},
+        )
+        self.assertEqual(status, 201)
+        sid = created["session"]["session_id"]
+        self.assertTrue(created["search"]["candidates"])
+        self.assertTrue(created["diagnostic_pairs"])
+
+        # Pin then undo
+        _, _, pinned = self._request(
+            f"/api/ind/sessions/{sid}/action",
+            method="POST",
+            body={"action": "pin", "specimen_id": "가전:2", "reason": "은은한 유광"},
+        )
+        self.assertEqual(pinned["session"]["pinned_ids"], ["가전:2"])
+        _, _, undone = self._request(f"/api/ind/sessions/{sid}/undo", method="POST", body={})
+        self.assertTrue(undone["undone"])
+        self.assertEqual(undone["view"]["session"]["pinned_ids"], [])
+
+        # Judge pair (hypothesis gated until after choice), then edit hypothesis
+        _, _, judged = self._request(
+            f"/api/ind/sessions/{sid}/judge-pair",
+            method="POST",
+            body={
+                "first_id": "가전:2",
+                "second_id": "뷰티:1",
+                "choice": "A",
+                "reason": "차가운 느낌 제외",
+            },
+        )
+        jid = judged["judgment"]["judgment_id"]
+        self.assertTrue(judged["judgment"]["hypothesis_revealed_after_choice"])
+        self.assertEqual(judged["judgment"]["hypothesis_status"], "ai_proposed")
+
+        _, _, reviewed = self._request(
+            f"/api/ind/sessions/{sid}/hypothesis",
+            method="POST",
+            body={"judgment_id": jid, "status": "user_edited", "edited_hypothesis": "온기 있는 금속 선호"},
+        )
+        self.assertEqual(reviewed["judgment"]["hypothesis_status"], "user_edited")
+
+        # Transfer check
+        _, _, tgen = self._request(
+            f"/api/ind/sessions/{sid}/transfer",
+            method="POST",
+            body={"action": "generate", "count": 2},
+        )
+        tid = tgen["session"]["transfer_trials"][0]["trial_id"]
+        for role in ("self", "partner"):
+            _, _, tdone = self._request(
+                f"/api/ind/sessions/{sid}/transfer",
+                method="POST",
+                body={"action": "judge", "trial_id": tid, "actor_role": role, "choice": "A"},
+            )
+        self.assertEqual(tdone["transfer_metrics"]["self_partner_agreement"], 1.0)
+
+        # Exports & M2 JSONL log check
+        _, _, md_bytes = self._request(f"/api/ind/sessions/{sid}/export?format=md")
+        self.assertIn("온기 있는 금속 선호", md_bytes.decode("utf-8"))
+        events_file = Path(self.sessions_tmp.name) / f"ind_{sid}.events.jsonl"
+        self.assertTrue(events_file.is_file())
+        self.assertGreaterEqual(len(events_file.read_text(encoding="utf-8").splitlines()), 5)
+
+    def test_group_blind_privacy_reveal_rules_and_transfer(self):
+        status, _, created = self._request(
+            "/api/grp/sessions",
+            method="POST",
+            body={
+                "project_brief": "차분한 손잡이",
+                "required_constraints": ["차가운 인상 회피"],
+                "members": [
+                    {"member_id": "M1", "display_name": "디자이너 A", "role": "CMF"},
+                    {"member_id": "M2", "display_name": "디자이너 B", "role": "ID"},
+                ],
+            },
+        )
+        self.assertEqual(status, 201)
+        sid = created["session_id"]
+
+        # M1 submits privately
+        self._request(
+            f"/api/grp/sessions/{sid}/submit",
+            method="POST",
+            body={
+                "member_id": "M1",
+                "brief_text": "차분하고 은은한 금속 표면",
+                "project_fit_picks": ["가전:2"],
+                "reasons": {"가전:2": "차분한 유광"},
+                "peer_predictions": {"M2": {"predicted_picks": ["가전:2"], "confidence": 0.9}},
+            },
+        )
+        # Before reveal, M2 cannot inspect M1's submission
+        _, _, m2_pre = self._request(f"/api/grp/sessions/{sid}?viewer=M2")
+        self.assertFalse(m2_pre["revealed"])
+        self.assertEqual(m2_pre["submitted_members"], ["M1"])
+        self.assertEqual(m2_pre["submissions"], {})
+
+        # M2 submits & simultaneous reveal runs
+        self._request(
+            f"/api/grp/sessions/{sid}/submit",
+            method="POST",
+            body={
+                "member_id": "M2",
+                "brief_text": "차분하고 은은한 금속 질감",
+                "project_fit_picks": ["뷰티:1"],
+                "reasons": {"뷰티:1": "무광이라 안정적"},
+                "peer_predictions": {"M1": {"predicted_picks": ["가전:2"], "confidence": 1.0}},
+            },
+        )
+        _, _, revealed = self._request(f"/api/grp/sessions/{sid}/reveal", method="POST", body={})
+        self.assertTrue(revealed["revealed"])
+        self.assertEqual(revealed["diagnosis_items"][0]["divergence_type"], "same_words_different_picks")
+        self.assertAlmostEqual(revealed["peer_prediction_metrics"]["hit_rate"], 0.5)
+
+        diag_id = revealed["diagnosis_items"][0]["diagnosis_id"]
+        self._request(
+            f"/api/grp/sessions/{sid}/confirm-diagnosis",
+            method="POST",
+            body={"diagnosis_id": diag_id, "member_id": "M1", "status": "user_approved", "note": "확인"},
+        )
+
+        # Draft from diagnosis then approve explicit rule to surface rule-breakers
+        _, _, drafted = self._request(
+            f"/api/grp/sessions/{sid}/rules",
+            method="POST",
+            body={"action": "draft_from_diagnosis", "diagnosis_id": diag_id},
+        )
+        self.assertEqual(drafted["rules"][0]["status"], "ai_draft")
+
+        _, _, approved = self._request(
+            f"/api/grp/sessions/{sid}/rules",
+            method="POST",
+            body={
+                "action": "upsert",
+                "rule_id": drafted["rules"][0]["rule_id"],
+                "scope": "손잡이",
+                "statement": "무광 금속 우선, 차가운 인상 제외",
+                "include_keywords": ["무광", "금속"],
+                "exclude_keywords": ["차가운"],
+                "positive_ids": ["가전:1"],
+                "status": "team_approved",
+                "author": "M1",
+            },
+        )
+        self.assertTrue(
+            any(b["specimen_id"] == "뷰티:1" for b in approved["rule_evaluation"]["rule_breakers"])
+        )
+
+        # Independent transfer evaluation
+        _, _, tgen = self._request(
+            f"/api/grp/sessions/{sid}/transfer",
+            method="POST",
+            body={"action": "generate", "count": 2},
+        )
+        tid = tgen["transfer_trials"][0]["trial_id"]
+        self._request(
+            f"/api/grp/sessions/{sid}/transfer",
+            method="POST",
+            body={"action": "judge", "trial_id": tid, "member_id": "M1", "decision": "accept", "constraints_met": True},
+        )
+        _, _, tdone = self._request(
+            f"/api/grp/sessions/{sid}/transfer",
+            method="POST",
+            body={"action": "judge", "trial_id": tid, "member_id": "M2", "decision": "accept", "constraints_met": True},
+        )
+        self.assertEqual(tdone["transfer_metrics"]["pairwise_agreement_rate"], 1.0)
+
+        _, _, md_bytes = self._request(f"/api/grp/sessions/{sid}/export?format=md")
+        self.assertIn("뷰티:1", md_bytes.decode("utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()
