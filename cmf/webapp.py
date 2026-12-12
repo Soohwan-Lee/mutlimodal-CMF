@@ -15,6 +15,7 @@ from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 import webbrowser
 
+from cmf.adapters.multimodal import register_cached_ranker
 from cmf.evidence import EvidenceCard, discover_default_workbook, load_evidence_cards
 from cmf.retrieval import CMFSearchEngine, select_diagnostic_pairs
 from cmf.sessions import (
@@ -164,9 +165,19 @@ def build_context(
     *,
     workbook_path: Path | None = None,
     sessions_dir: Path | None = None,
+    embedding_caches: tuple[str, ...] = (),
+    ollama_model: str | None = None,
+    matryoshka_dim: int | None = None,
 ) -> StudioContext:
     cards = load_evidence_cards(catalog_dir.expanduser(), workbook_path=workbook_path)
     engine = CMFSearchEngine(cards)
+    for spec in embedding_caches:
+        register_cached_ranker(
+            engine,
+            spec,
+            ollama_model=ollama_model,
+            matryoshka_dim=matryoshka_dim,
+        )
     dataset_hash = _compute_dataset_hash(cards)
     engine_version = git_head_short() or "local"
     store = SessionStore(
@@ -1034,6 +1045,9 @@ def create_server(
     workbook_path: Path | None = None,
     use_workbook: bool = True,
     sessions_dir: Path | None = None,
+    embedding_caches: tuple[str, ...] = (),
+    ollama_model: str | None = None,
+    matryoshka_dim: int | None = None,
 ) -> tuple[ThreadingHTTPServer, StudioContext]:
     resolved_catalog = catalog_dir.expanduser()
     resolved_wb = (
@@ -1045,6 +1059,9 @@ def create_server(
         resolved_catalog,
         workbook_path=resolved_wb,
         sessions_dir=sessions_dir,
+        embedding_caches=embedding_caches,
+        ollama_model=ollama_model,
+        matryoshka_dim=matryoshka_dim,
     )
     handler = partial(CMFRequestHandler, context=context)
     server = _QuietThreadingHTTPServer((host, port), handler)
@@ -1057,6 +1074,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--workbook", type=Path)
     parser.add_argument("--no-workbook", action="store_true")
     parser.add_argument("--sessions-dir", type=Path, default=DEFAULT_SESSIONS_DIR)
+    parser.add_argument(
+        "--embedding-cache",
+        action="append",
+        default=[],
+        help="Optional outside-repo cache spec (<name>=<path> or <path>) to expose in studio modes",
+    )
+    parser.add_argument("--ollama-model", help="Optional Ollama model override for cached dense modes")
+    parser.add_argument("--matryoshka-dim", type=int, help="Optional Matryoshka truncation dim")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--open", action="store_true", help="Open studio URL in local browser")
@@ -1070,8 +1095,11 @@ def main(argv: list[str] | None = None) -> int:
             workbook_path=args.workbook,
             use_workbook=not args.no_workbook,
             sessions_dir=args.sessions_dir,
+            embedding_caches=tuple(args.embedding_cache),
+            ollama_model=args.ollama_model,
+            matryoshka_dim=args.matryoshka_dim,
         )
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"{exc}\n")
 
     actual_host, actual_port = server.server_address[:2]

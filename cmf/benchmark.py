@@ -9,6 +9,7 @@ from pathlib import Path
 from statistics import mean, quantiles
 import time
 
+from cmf.adapters.multimodal import register_cached_ranker
 from cmf.evidence import discover_default_workbook, load_evidence_cards
 from cmf.retrieval import CMFSearchEngine
 from cmf.splits import build_manifest
@@ -161,6 +162,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--workbook", type=Path)
     parser.add_argument("--no-workbook", action="store_true")
     parser.add_argument("--modes", default="raw,expanded,rrf_metadata")
+    parser.add_argument(
+        "--embedding-cache",
+        action="append",
+        default=[],
+        help="Repeatable outside-repo cache spec (<name>=<path> or <path>) to evaluate",
+    )
+    parser.add_argument(
+        "--ollama-model",
+        help="Optional Ollama embedding model override for encoding queries against cached indices",
+    )
+    parser.add_argument(
+        "--matryoshka-dim",
+        type=int,
+        help="Optional Matryoshka truncation dimension (e.g., 128, 256, 512)",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -172,17 +188,37 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         cards = load_evidence_cards(catalog_dir, workbook_path=workbook)
         engine = CMFSearchEngine(cards)
+        registered: list[str] = []
+        for spec in args.embedding_cache:
+            registered.append(
+                register_cached_ranker(
+                    engine,
+                    spec,
+                    ollama_model=args.ollama_model,
+                    matryoshka_dim=args.matryoshka_dim,
+                )
+            )
         judgments = load_query_judgments(args.queries)
         modes = tuple(m.strip() for m in args.modes.split(",") if m.strip())
+        for name in registered:
+            if name not in modes:
+                modes = (*modes, name)
+        if registered and "rrf_all" not in modes:
+            modes = (*modes, "rrf_all")
         report = evaluate_catalog_benchmark(engine, judgments, modes=modes)
         files = {"queries": args.queries.expanduser(), "catalog": catalog_dir}
         if workbook is not None:
             files["workbook"] = workbook
         report["manifest"] = build_manifest(
             files=files,
-            method_config={"command": "benchmark", "modes": list(modes)},
+            method_config={
+                "command": "benchmark",
+                "modes": list(modes),
+                "registered_rankers": registered,
+                "matryoshka_dim": args.matryoshka_dim,
+            },
         )
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as exc:
         parser.exit(1, f"{exc}\n")
 
     print(json.dumps(report, ensure_ascii=False, indent=2))
