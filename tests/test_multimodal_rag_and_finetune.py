@@ -1,6 +1,7 @@
 import base64
 import importlib.util
 import io
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import tempfile
 import threading
@@ -11,9 +12,12 @@ from urllib.request import ProxyHandler, Request, build_opener
 from cmf.adapters.multimodal import (
     CMFVisualFeatureBackend,
     CachedEmbeddingIndex,
+    OllamaEmbeddingBackend,
     build_embedding_ranker,
+    evaluate_multimodal_catalog,
     fuse_embedding_indices,
 )
+from cmf.evidence import EvidenceCard, UNVERIFIED_MODALITIES
 from cmf.rag import build_multimodal_rag_grounding
 from cmf.webapp import create_server
 
@@ -197,6 +201,113 @@ class MultimodalRagAndFinetuneTests(unittest.TestCase):
         adp = AdapterCls(32)
         out = adp(q, dim_slice=16)
         self.assertEqual(tuple(out.shape), (4, 16))
+
+    def test_ollama_multimodal_image_payload_and_prefix_formatting(self):
+        captured: list[dict] = []
+
+        class _Handler(BaseHTTPRequestHandler):
+            def log_message(self, format: str, *args: object) -> None:
+                return
+
+            def do_POST(self) -> None:
+                length = int(self.headers.get("Content-Length", "0"))
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                captured.append(payload)
+                items = payload.get("input", [])
+                vecs = [[1.0, 0.0, 0.0, 0.0] if isinstance(x, dict) else [0.0, 1.0, 0.0, 0.0] for x in items]
+                body = json.dumps({"embeddings": vecs}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(body)
+
+        srv = HTTPServer(("127.0.0.1", 0), _Handler)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        self.addCleanup(lambda: (srv.shutdown(), srv.server_close(), t.join(timeout=2)))
+
+        backend = OllamaEmbeddingBackend(
+            "embeddinggemma-2:440m",
+            base_url=f"http://127.0.0.1:{srv.server_address[1]}",
+        )
+        q_vec = backend.encode_query("차분한 무광")
+        _ = backend.encode_texts(["직물 시편"], is_query=False)
+        img_vec = backend.encode_image_bytes(b"\x89PNG\r\n\x1a\n", caption="")
+        mm_vec = backend.encode_image_bytes(b"\x89PNG\r\n\x1a\n", caption="부드러운 패브릭")
+
+        self.assertEqual(len(q_vec), 4)
+        self.assertEqual(img_vec, [1.0, 0.0, 0.0, 0.0])
+        self.assertEqual(mm_vec, [1.0, 0.0, 0.0, 0.0])
+        self.assertEqual(captured[0]["input"], ["task: search result | query: 차분한 무광"])
+        self.assertEqual(captured[1]["input"], ["title: CMF Specimen | text: 직물 시편"])
+        self.assertIn("image", captured[2]["input"][0])
+        self.assertNotIn("text", captured[2]["input"][0])
+        self.assertEqual(
+            captured[3]["input"][0]["text"],
+            "title: CMF Specimen | text: 부드러운 패브릭",
+        )
+
+    def test_evaluate_multimodal_catalog_knn_cross_modal_and_twins(self):
+        def _mk(sid: str, mat: str, col: str, fin: str, cid: str) -> EvidenceCard:
+            cat, _, seq = sid.partition(":")
+            return EvidenceCard(
+                specimen_id=sid,
+                category=cat,
+                sequence=seq,
+                name=sid,
+                code=f"C-{cid}",
+                affective_text=f"{mat} {col} {fin}",
+                source_file="demo.csv",
+                source_row=1,
+                catalog_facets={},
+                input_join_status="verified_code_match",
+                input_facets={"카테고리": cat, "소재유형": mat, "색상유형": col, "외관느낌": fin},
+                missing_fields=(),
+                observation_modes=("catalog_text",),
+                unverified_modalities=(),
+                physical_cluster_id=cid,
+            )
+
+        cards = {
+            "가전:1": _mk("가전:1", "금속", "실버", "유광", "C1"),
+            "뷰티:1": _mk("뷰티:1", "금속", "실버", "유광", "C1"),  # Duplicate twin of 가전:1
+            "가전:2": _mk("가전:2", "금속", "실버", "유광", "C2"),
+            "생활:1": _mk("생활:1", "직물", "베이지", "무광", "C3"),
+            "생활:2": _mk("생활:2", "직물", "베이지", "무광", "C4"),
+            "뷰티:2": _mk("뷰티:2", "플라스틱", "블랙", "무광", "C5"),
+        }
+        twin_v = [0.8 if i < 64 else (0.6 if i >= 192 else 0.0) for i in range(256)]
+        metal_v = [1.0 if i < 64 else 0.0 for i in range(256)]
+        fabric_v = [1.0 if 64 <= i < 128 else 0.0 for i in range(256)]
+        plastic_v = [1.0 if 128 <= i < 192 else 0.0 for i in range(256)]
+        vecs = {
+            "가전:1": twin_v,
+            "뷰티:1": twin_v,
+            "가전:2": metal_v,
+            "생활:1": fabric_v,
+            "생활:2": fabric_v,
+            "뷰티:2": plastic_v,
+        }
+        img_idx = CachedEmbeddingIndex(
+            model_id="google/embeddinggemma-2",
+            backend="embeddinggemma2",
+            modality="image",
+            dim=256,
+            vectors=vecs,
+        )
+        audit = evaluate_multimodal_catalog(
+            cards,
+            image_indices={"eg2": img_idx},
+            text_query_vectors=vecs,
+            cross_modal_index_key="eg2",
+            matryoshka_dims=(128, 256),
+        )
+        self.assertEqual(audit["clusters_total"], 5)
+        self.assertEqual(audit["duplicate_clusters"], [["가전:1", "뷰티:1"]])
+        self.assertEqual(audit["duplicate_twin_recovery"]["eg2"]["twin_top1"], 1.0)
+        self.assertEqual(audit["vision_knn_purity"]["eg2"]["by_dim"]["256"]["facets"]["소재유형"]["top1"], 0.8)
+        self.assertIsNotNone(audit["cross_modal_text_to_photo"])
+        self.assertIn("256", audit["cross_modal_text_to_photo"]["by_dim"])
 
 
 if __name__ == "__main__":

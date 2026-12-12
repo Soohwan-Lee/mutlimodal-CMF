@@ -6,6 +6,7 @@ methods so `cmf` stays 100% functional without external packages.
 """
 
 import argparse
+import base64
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -16,6 +17,8 @@ import math
 import os
 from pathlib import Path
 import platform
+from statistics import median
+import time
 from typing import Any, Protocol
 from urllib.error import URLError
 from urllib.request import ProxyHandler, Request, build_opener
@@ -236,21 +239,43 @@ def build_embedding_ranker(
 
 
 class OllamaEmbeddingBackend:
-    """Stdlib-only client for local Ollama embedding models (loopback proxy-safe)."""
+    """Stdlib-only text & multimodal client for local Ollama `/api/embed` (loopback proxy-safe)."""
 
     def __init__(
         self,
         model: str,
         *,
         base_url: str = "http://127.0.0.1:11434",
-        timeout: float = 30.0,
+        timeout: float = 120.0,
+        use_task_prefixes: bool = True,
+        doc_title: str = "CMF Specimen",
     ) -> None:
         if not model.strip():
             raise ValueError("Ollama model name is required.")
         self.model = model.strip()
         self.base_url = base_url.rstrip("/")
         self.timeout = float(timeout)
+        self.use_task_prefixes = bool(use_task_prefixes)
+        self.doc_title = doc_title.strip() or "none"
         self._opener = build_opener(ProxyHandler({}))
+
+    def _is_embeddinggemma(self) -> bool:
+        return "embeddinggemma" in self.model.casefold()
+
+    def _format_texts(
+        self,
+        texts: Sequence[str],
+        *,
+        is_query: bool = False,
+        doc_title: str | None = None,
+    ) -> list[str]:
+        raw = [str(t) for t in texts]
+        if not (self.use_task_prefixes and self._is_embeddinggemma()):
+            return raw
+        if is_query:
+            return [f"task: search result | query: {t}" for t in raw]
+        title = (doc_title if doc_title is not None else self.doc_title).strip() or "none"
+        return [f"title: {title} | text: {t}" for t in raw]
 
     def _post_json(self, path: str, payload: Mapping[str, object]) -> dict[str, Any]:
         req = Request(
@@ -262,35 +287,69 @@ class OllamaEmbeddingBackend:
         with self._opener.open(req, timeout=self.timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
-    def encode_texts(self, texts: Sequence[str]) -> list[list[float]]:
-        """Encode one or more strings via /api/embed (with /api/embeddings fallback)."""
-        items = [str(t) for t in texts]
+    def encode_texts(
+        self,
+        texts: Sequence[str],
+        *,
+        is_query: bool = False,
+        batch_size: int = 32,
+        doc_title: str | None = None,
+    ) -> list[list[float]]:
+        """Encode one or more strings via batched /api/embed (with /api/embeddings fallback)."""
+        items = self._format_texts(texts, is_query=is_query, doc_title=doc_title)
         if not items:
             return []
-        try:
-            data = self._post_json("/api/embed", {"model": self.model, "input": items})
-            embeddings = data.get("embeddings")
-            if isinstance(embeddings, list) and len(embeddings) == len(items):
-                return [l2_normalize(vec) for vec in embeddings]
-        except URLError:
-            raise
-        except Exception:
-            pass
-
+        step = max(1, int(batch_size))
         results: list[list[float]] = []
-        for text in items:
-            data = self._post_json("/api/embeddings", {"model": self.model, "prompt": text})
-            vec = data.get("embedding")
-            if not isinstance(vec, list):
-                raise RuntimeError(
-                    f"Ollama server at {self.base_url} did not return valid embeddings for model '{self.model}'."
-                )
-            results.append(l2_normalize(vec))
+        for start in range(0, len(items), step):
+            chunk = items[start : start + step]
+            try:
+                data = self._post_json("/api/embed", {"model": self.model, "input": chunk})
+                embeddings = data.get("embeddings")
+                if isinstance(embeddings, list) and len(embeddings) == len(chunk):
+                    results.extend(l2_normalize(vec) for vec in embeddings)
+                    continue
+            except URLError:
+                raise
+            except Exception:
+                pass
+
+            for text in chunk:
+                data = self._post_json("/api/embeddings", {"model": self.model, "prompt": text})
+                vec = data.get("embedding")
+                if not isinstance(vec, list):
+                    raise RuntimeError(
+                        f"Ollama server at {self.base_url} did not return valid embeddings for model '{self.model}'."
+                    )
+                results.append(l2_normalize(vec))
         return results
+
+    def encode_image_bytes(self, image_bytes: bytes, caption: str = "") -> list[float]:
+        """Encode an image (and optional CMF caption) via Ollama multimodal /api/embed."""
+        if not image_bytes:
+            raise ValueError("Image bytes cannot be empty.")
+        b64 = base64.b64encode(image_bytes).decode("ascii")
+        clean_caption = caption.strip()
+        if clean_caption:
+            text_val = (
+                self._format_texts([clean_caption], is_query=False)[0]
+                if self._is_embeddinggemma()
+                else clean_caption
+            )
+            item: dict[str, str] = {"text": text_val, "image": b64}
+        else:
+            item = {"image": b64}
+        data = self._post_json("/api/embed", {"model": self.model, "input": [item]})
+        embeddings = data.get("embeddings")
+        if not isinstance(embeddings, list) or not embeddings:
+            raise RuntimeError(
+                f"Ollama server at {self.base_url} did not return valid image embeddings for model '{self.model}'."
+            )
+        return l2_normalize(embeddings[0])
 
     def encode_query(self, query: str) -> list[float]:
         """Encode a query string using the configured Ollama embedding model."""
-        vectors = self.encode_texts([query])
+        vectors = self.encode_texts([query], is_query=True)
         if not vectors:
             raise RuntimeError("Empty embedding response from Ollama.")
         return vectors[0]
@@ -453,15 +512,19 @@ class EmbeddingGemma2Backend:
         device: str = "auto",
         load_vision: bool = True,
         load_audio: bool = False,
-        query_prompt_name: str = "query",
-        document_prompt_name: str = "document",
+        local_files_only: bool = False,
+        batch_size: int = 32,
+        max_length: int = 512,
+        doc_title: str = "CMF Specimen",
     ) -> None:
         self.model_id = model_id
         self.requested_device = device
         self.load_vision = load_vision
         self.load_audio = load_audio
-        self.query_prompt_name = query_prompt_name
-        self.document_prompt_name = document_prompt_name
+        self.local_files_only = bool(local_files_only)
+        self.batch_size = max(1, int(batch_size))
+        self.max_length = max(32, int(max_length))
+        self.doc_title = doc_title.strip() or "none"
         self._model: Any = None
         self._processor: Any = None
         self._device: str = "cpu"
@@ -475,7 +538,7 @@ class EmbeddingGemma2Backend:
             import transformers  # type: ignore[import-not-found]
         except ImportError as exc:
             raise RuntimeError(
-                "EmbeddingGemma2Backend requires optional dependencies (torch, transformers, pillow). "
+                "EmbeddingGemma2Backend requires optional dependencies (torch, transformers>=5.18, pillow). "
                 "Install them in an isolated uv environment before running `embeddinggemma2` indexing; "
                 "core CMF search and studio run with stdlib only."
             ) from exc
@@ -490,6 +553,7 @@ class EmbeddingGemma2Backend:
         else:
             device = self.requested_device
 
+        # EmbeddingGemma 2 explicitly requires bfloat16 or float32 (never float16).
         dtype = torch.bfloat16 if device in ("mps", "cuda") else torch.float32
         config_kwargs: dict[str, Any] = {}
         if not self.load_audio:
@@ -498,19 +562,35 @@ class EmbeddingGemma2Backend:
             config_kwargs["vision_config"] = None
 
         try:
-            auto_config = transformers.AutoConfig.from_pretrained(self.model_id, **config_kwargs)
-            auto_processor = transformers.AutoProcessor.from_pretrained(self.model_id)
-            auto_model = transformers.AutoModel.from_pretrained(
+            auto_config = transformers.AutoConfig.from_pretrained(
                 self.model_id,
-                config=auto_config,
-                torch_dtype=dtype,
+                local_files_only=self.local_files_only,
+                **config_kwargs,
             )
+            auto_processor = transformers.AutoProcessor.from_pretrained(
+                self.model_id,
+                local_files_only=self.local_files_only,
+            )
+            try:
+                auto_model = transformers.AutoModel.from_pretrained(
+                    self.model_id,
+                    config=auto_config,
+                    dtype=dtype,
+                    local_files_only=self.local_files_only,
+                )
+            except TypeError:
+                auto_model = transformers.AutoModel.from_pretrained(
+                    self.model_id,
+                    config=auto_config,
+                    torch_dtype=dtype,
+                    local_files_only=self.local_files_only,
+                )
             auto_model.to(device)
             auto_model.eval()
         except Exception as exc:
             raise RuntimeError(
-                f"Failed to load '{self.model_id}'. If gated on Hugging Face, accept the license "
-                f"and set HF_TOKEN in your environment. Original error: {exc}"
+                f"Failed to load '{self.model_id}'. If running offline, ensure it is cached in HF Hub "
+                f"and transformers>=5.18 is installed. Original error: {exc}"
             ) from exc
 
         self._torch = torch
@@ -521,41 +601,65 @@ class EmbeddingGemma2Backend:
     def _pool_output(self, outputs: Any, inputs: Mapping[str, Any]) -> list[list[float]]:
         torch = self._torch
         if hasattr(outputs, "sentence_embedding") and outputs.sentence_embedding is not None:
-            emb = outputs.sentence_embedding
+            emb = outputs.sentence_embedding.float()
         elif hasattr(outputs, "pooler_output") and outputs.pooler_output is not None:
-            emb = outputs.pooler_output
+            emb = outputs.pooler_output.float()
         else:
-            hidden = outputs.last_hidden_state
+            hidden = outputs.last_hidden_state.float()
             mask = inputs.get("attention_mask")
             if mask is not None:
                 expanded = mask.unsqueeze(-1).expand(hidden.size()).float()
                 emb = (hidden * expanded).sum(dim=1) / expanded.sum(dim=1).clamp(min=1e-9)
             else:
                 emb = hidden.mean(dim=1)
-        emb = torch.nn.functional.normalize(emb.float(), p=2, dim=-1)
+        emb = torch.nn.functional.normalize(emb, p=2, dim=-1)
         return [[float(x) for x in row] for row in emb.cpu().tolist()]
 
     def encode_query(self, query: str) -> list[float]:
         return self.encode_texts([query], is_query=True)[0]
 
-    def encode_texts(self, texts: Sequence[str], *, is_query: bool = False) -> list[list[float]]:
+    def encode_texts(
+        self,
+        texts: Sequence[str],
+        *,
+        is_query: bool = False,
+        doc_title: str | None = None,
+    ) -> list[list[float]]:
+        if not texts:
+            return []
         self._ensure_loaded()
         torch = self._torch
-        prefix = "task: search result | query: " if is_query else "title: CMF Specimen | text: "
+        title = (doc_title if doc_title is not None else self.doc_title).strip() or "none"
+        prefix = "task: search result | query: " if is_query else f"title: {title} | text: "
         formatted = [f"{prefix}{t}" for t in texts]
-        inputs = self._processor(
-            text=formatted,
-            padding=True,
-            truncation=True,
-            max_length=2048,
-            return_tensors="pt",
-        )
-        inputs = {k: v.to(self._device) for k, v in inputs.items()}
-        with torch.no_grad():
-            outputs = self._model(**inputs)
-        return self._pool_output(outputs, inputs)
+        order = sorted(range(len(formatted)), key=lambda idx: len(formatted[idx]))
+        results: list[list[float]] = [[] for _ in formatted]
+        for start in range(0, len(order), self.batch_size):
+            batch_idx = order[start : start + self.batch_size]
+            batch = [formatted[i] for i in batch_idx]
+            inputs = self._processor(
+                text=batch,
+                padding=True,
+                truncation=True,
+                max_length=self.max_length,
+                return_tensors="pt",
+            )
+            inputs = {k: v.to(self._device) for k, v in inputs.items()}
+            with torch.no_grad():
+                outputs = self._model(**inputs)
+            for orig_i, vec in zip(batch_idx, self._pool_output(outputs, inputs)):
+                results[orig_i] = vec
+        return results
 
-    def encode_image_bytes(self, image_bytes: bytes, caption: str = "") -> list[float]:
+    def encode_images(
+        self,
+        images_and_captions: Sequence[tuple[bytes, str]],
+        *,
+        batch_size: int = 8,
+    ) -> list[list[float]]:
+        """Encode (image_bytes, optional_caption) pairs in GPU/MPS batches."""
+        if not images_and_captions:
+            return []
         if not self.load_vision:
             raise ValueError("Vision encoder was disabled (load_vision=False).")
         self._ensure_loaded()
@@ -564,18 +668,36 @@ class EmbeddingGemma2Backend:
         except ImportError as exc:
             raise RuntimeError("Pillow (PIL) is required for image encoding.") from exc
         torch = self._torch
-        image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-        text_prompt = caption.strip() or "CMF specimen surface texture, color, gloss, and material impression"
-        inputs = self._processor(
-            text=[text_prompt],
-            images=[image],
-            padding=True,
-            return_tensors="pt",
-        )
-        inputs = {k: v.to(self._device) for k, v in inputs.items()}
-        with torch.no_grad():
-            outputs = self._model(**inputs)
-        return self._pool_output(outputs, inputs)[0]
+        img_tok = getattr(self._processor, "image_token", "<|image|>")
+        step = max(1, int(batch_size))
+        out_vecs: list[list[float]] = []
+        for start in range(0, len(images_and_captions), step):
+            chunk = images_and_captions[start : start + step]
+            pil_images = []
+            prompts = []
+            for raw_bytes, cap in chunk:
+                pil_images.append(Image.open(io.BytesIO(raw_bytes)).convert("RGB"))
+                clean_cap = cap.strip()
+                if clean_cap:
+                    prompts.append(f"title: {self.doc_title} | text: {img_tok} {clean_cap}")
+                else:
+                    prompts.append(img_tok)
+            inputs = self._processor(
+                text=prompts,
+                images=[[img] for img in pil_images],
+                padding=True,
+                truncation=True,
+                max_length=self.max_length,
+                return_tensors="pt",
+            )
+            inputs = {k: v.to(self._device) for k, v in inputs.items()}
+            with torch.no_grad():
+                outputs = self._model(**inputs)
+            out_vecs.extend(self._pool_output(outputs, inputs))
+        return out_vecs
+
+    def encode_image_bytes(self, image_bytes: bytes, caption: str = "") -> list[float]:
+        return self.encode_images([(image_bytes, caption)], batch_size=1)[0]
 
 
 class TransformersEmbeddingBackend:
@@ -791,6 +913,12 @@ def _specimen_document_text(card: EvidenceCard, *, include_metadata: bool = Fals
     return base
 
 
+def _validate_matryoshka_dims(full_dim: int, matryoshka_dims: Sequence[int] | None) -> tuple[int, ...]:
+    if not matryoshka_dims:
+        return ()
+    return tuple(sorted({int(d) for d in matryoshka_dims if 0 < int(d) <= full_dim}))
+
+
 def build_index_from_catalog(
     *,
     backend_name: str,
@@ -810,13 +938,25 @@ def build_index_from_catalog(
     vectors: dict[str, list[float]] = {}
 
     if backend_name == "ollama":
-        if modality != "text":
-            raise ValueError("OllamaEmbeddingBackend currently supports --modality text.")
         ollama = OllamaEmbeddingBackend(model=model)
         sids = sorted(cards)
-        docs = [_specimen_document_text(cards[sid], include_metadata=include_metadata) for sid in sids]
-        encoded = ollama.encode_texts(docs)
-        vectors = dict(zip(sids, encoded))
+        if modality == "text":
+            docs = [_specimen_document_text(cards[sid], include_metadata=include_metadata) for sid in sids]
+            vectors = dict(zip(sids, ollama.encode_texts(docs, is_query=False, batch_size=batch_size)))
+        else:
+            if workbook_path is None:
+                raise ValueError("Ollama image/multimodal indexing requires a verified workbook (.xlsx).")
+            for sid in sids:
+                card = cards[sid]
+                if card.image_ref is None:
+                    continue
+                img_bytes = read_image_bytes(workbook_path, card.image_ref.target)
+                caption = (
+                    _specimen_document_text(card, include_metadata=include_metadata)
+                    if modality == "multimodal"
+                    else ""
+                )
+                vectors[sid] = ollama.encode_image_bytes(img_bytes, caption=caption)
     elif backend_name == "transformers":
         if modality != "text":
             raise ValueError("TransformersEmbeddingBackend supports --modality text.")
@@ -843,7 +983,14 @@ def build_index_from_catalog(
             img_bytes = read_image_bytes(workbook_path, card.image_ref.target)
             vectors[sid] = visual.encode_image_bytes(img_bytes)
     elif backend_name == "embeddinggemma2":
-        gemma = EmbeddingGemma2Backend(model_id=model, load_vision=(modality in ("image", "multimodal")))
+        gemma = EmbeddingGemma2Backend(
+            model_id=model,
+            device=device,
+            load_vision=(modality in ("image", "multimodal")),
+            load_audio=False,
+            local_files_only=local_files_only,
+            batch_size=batch_size,
+        )
         sids = sorted(cards)
         if modality == "text":
             docs = [_specimen_document_text(cards[sid], include_metadata=include_metadata) for sid in sids]
@@ -851,6 +998,8 @@ def build_index_from_catalog(
         else:
             if workbook_path is None:
                 raise ValueError("Image/multimodal indexing requires a verified workbook (.xlsx).")
+            img_sids: list[str] = []
+            img_pairs: list[tuple[bytes, str]] = []
             for sid in sids:
                 card = cards[sid]
                 if card.image_ref is None:
@@ -861,7 +1010,10 @@ def build_index_from_catalog(
                     if modality == "multimodal"
                     else ""
                 )
-                vectors[sid] = gemma.encode_image_bytes(img_bytes, caption=caption)
+                img_sids.append(sid)
+                img_pairs.append((img_bytes, caption))
+            encoded_imgs = gemma.encode_images(img_pairs, batch_size=min(8, max(1, batch_size)))
+            vectors = dict(zip(img_sids, encoded_imgs))
     else:
         raise ValueError(f"Unsupported backend: {backend_name}")
 
@@ -925,8 +1077,9 @@ def evaluate_dense_lopo(
     query_vectors: Mapping[str, Sequence[float]] | None = None,
     k_rrf: int = 60,
     model_id: str = "dense",
+    matryoshka_dims: Sequence[int] | None = None,
 ) -> dict[str, object]:
-    """Evaluate participant-held-out within-set LOPO retrieval across BM25, dense, and RRF."""
+    """Evaluate participant-held-out within-set LOPO retrieval across BM25, dense, RRF, and optional MRL slices."""
     if not responses:
         raise ValueError("LOPO requires non-empty responses.")
     q_vecs = query_vectors if query_vectors is not None else doc_vectors
@@ -935,6 +1088,8 @@ def evaluate_dense_lopo(
     dim = len(next(iter(doc_vectors.values()))) if doc_vectors else 0
     if dim <= 0:
         raise ValueError("doc_vectors must contain non-empty embeddings.")
+
+    mrl_dims = _validate_matryoshka_dims(dim, matryoshka_dims)
 
     for participant, specimen, text in responses:
         if specimen not in specimen_sets:
@@ -963,7 +1118,12 @@ def evaluate_dense_lopo(
     for set_id in specimens_by_set:
         specimens_by_set[set_id].sort()
 
-    methods = ("bm25_raw", "dense", "rrf_bm25_dense")
+    mrl_methods = tuple(
+        name
+        for d in mrl_dims
+        for name in (f"dense_{d}d", f"rrf_{d}d")
+    )
+    methods = ("bm25_raw", "dense", "rrf_bm25_dense", *mrl_methods)
     micro_rows: dict[str, list[dict[str, float]]] = {m: [] for m in methods}
     by_set_part: dict[str, dict[str, dict[str, list[dict[str, float]]]]] = {}
     participant_order = sorted(by_participant)
@@ -1020,7 +1180,8 @@ def evaluate_dense_lopo(
                 centroid_by_set[set_id] = centroids
 
             bm25_ranking = bm25_indices[set_id].rank(query, expand=False)
-            q_vec = l2_normalize(q_vecs[query])
+            raw_q = q_vecs[query]
+            q_vec = l2_normalize(raw_q)
             dense_scores = []
             for sid in specimens_by_set[set_id]:
                 c_vec = centroid_by_set[set_id][sid]
@@ -1031,11 +1192,27 @@ def evaluate_dense_lopo(
             rrf_ranking = reciprocal_rank_fusion(
                 {"bm25": bm25_ranking, "dense": rrf_input_dense}, k=k_rrf
             )
-            rankings = {
+            rankings: dict[str, list[tuple[str, float]]] = {
                 "bm25_raw": bm25_ranking,
                 "dense": dense_ranking,
                 "rrf_bm25_dense": rrf_ranking,
             }
+            if mrl_dims:
+                for d in mrl_dims:
+                    qd = l2_normalize(raw_q[:d])
+                    d_scores = []
+                    for sid in specimens_by_set[set_id]:
+                        # Note: slice unnormalized sum diff (computed from centroid * norm; since all members had same prefix scale before full L2, slicing sum is exact!)
+                        total_d = spec_total_sums[sid][:d]
+                        sub = part_smap.get(sid)
+                        diff_d = [total_d[i] - sub[i] for i in range(d)] if sub is not None else total_d
+                        cd = l2_normalize(diff_d)
+                        d_scores.append((sid, sum(qd[i] * cd[i] for i in range(d))))
+                    dr = sorted(d_scores, key=lambda item: (-item[1], item[0]))
+                    rrf_in = [(sid, sc + 2.0) for sid, sc in dr]
+                    rankings[f"dense_{d}d"] = dr
+                    rankings[f"rrf_{d}d"] = reciprocal_rank_fusion({"bm25": bm25_ranking, "dense": rrf_in}, k=k_rrf)
+
             bucket = by_set_part.setdefault(set_id, {}).setdefault(
                 participant, {m: [] for m in methods}
             )
@@ -1064,7 +1241,7 @@ def evaluate_dense_lopo(
     }
     query_micro = {method: _mean_metric_dicts(micro_rows[method]) for method in methods}
 
-    return {
+    out: dict[str, object] = {
         "scope": "within-set",
         "model_id": model_id,
         "dim": dim,
@@ -1075,6 +1252,242 @@ def evaluate_dense_lopo(
         "set_macro": set_macro,
         "query_micro": query_micro,
         "by_set": by_set_summary,
+    }
+    if mrl_dims:
+        out["matryoshka"] = {
+            str(d): {
+                "dense": set_macro[f"dense_{d}d"],
+                "rrf": set_macro[f"rrf_{d}d"],
+            }
+            for d in mrl_dims
+        }
+    return out
+
+
+def _clean_facet_label(raw: object) -> str:
+    txt = str(raw or "").strip()
+    if not txt or txt in ("-", "N/A", "none", "None"):
+        return ""
+    return txt.split("/", 1)[0].split(",", 1)[0].strip()
+
+
+def evaluate_multimodal_catalog(
+    cards: Mapping[str, EvidenceCard],
+    *,
+    image_indices: Mapping[str, CachedEmbeddingIndex],
+    text_query_vectors: Mapping[str, Sequence[float]] | None = None,
+    cross_modal_index_key: str | None = None,
+    matryoshka_dims: Sequence[int] = (128, 256, 512, 768),
+    vision_facets: Sequence[str] = ("소재유형", "색상유형", "외관느낌", "카테고리"),
+) -> dict[str, Any]:
+    """Benchmark 182-cluster pure vision purity, cross-modal text->photo retrieval, twin recovery, and footprint."""
+    cluster_members: dict[str, list[str]] = {}
+    for sid in sorted(cards):
+        cid = cards[sid].physical_cluster_id or sid
+        cluster_members.setdefault(cid, []).append(sid)
+
+    cluster_reps = sorted(members[0] for members in cluster_members.values())
+    duplicate_clusters = [sorted(m) for m in cluster_members.values() if len(m) > 1]
+
+    # Benchmark 1: Pure vision k-NN facet purity (leave-one-cluster-out, zero text)
+    vision_knn: dict[str, Any] = {}
+    for label, idx in image_indices.items():
+        dims_to_run = (idx.dim,) if idx.dim <= 128 else tuple(
+            sorted({d for d in (*matryoshka_dims, idx.dim) if 0 < d <= idx.dim})
+        )
+        rep_sids = [sid for sid in cluster_reps if sid in idx.vectors]
+        dim_reports: dict[str, Any] = {}
+        for d in dims_to_run:
+            norm_vecs = {sid: truncate_matryoshka(idx.vectors[sid], d) for sid in rep_sids}
+            facet_out: dict[str, Any] = {}
+            macro_top1: list[float] = []
+            macro_p5: list[float] = []
+            macro_mrr: list[float] = []
+            for facet in vision_facets:
+                labeled: list[tuple[str, str]] = []
+                counts: dict[str, int] = {}
+                for sid in rep_sids:
+                    lbl = _clean_facet_label(cards[sid].observed_facets().get(facet, ""))
+                    if lbl:
+                        labeled.append((sid, lbl))
+                        counts[lbl] = counts.get(lbl, 0) + 1
+                if len(labeled) < 5:
+                    continue
+                maj_baseline = max(counts.values()) / len(labeled)
+                top1_hits = 0
+                p5_sum = 0.0
+                mrr_sum = 0.0
+                for q_idx, (q_sid, q_lbl) in enumerate(labeled):
+                    qv = norm_vecs[q_sid]
+                    sims = []
+                    for o_idx, (o_sid, o_lbl) in enumerate(labeled):
+                        if o_idx == q_idx:
+                            continue
+                        ov = norm_vecs[o_sid]
+                        sims.append((sum(a * b for a, b in zip(qv, ov)), o_lbl, o_sid))
+                    sims.sort(key=lambda item: (-item[0], item[2]))
+                    if sims and sims[0][1] == q_lbl:
+                        top1_hits += 1
+                    top5 = sims[:5]
+                    if top5:
+                        p5_sum += sum(1 for _, lbl, _ in top5 if lbl == q_lbl) / len(top5)
+                    for rank_i, (_, lbl, _) in enumerate(sims, 1):
+                        if lbl == q_lbl:
+                            mrr_sum += 1.0 / rank_i
+                            break
+                n_lbl = len(labeled)
+                t1 = round(top1_hits / n_lbl, 4)
+                p5 = round(p5_sum / n_lbl, 4)
+                mrr = round(mrr_sum / n_lbl, 4)
+                facet_out[facet] = {
+                    "clusters": n_lbl,
+                    "classes": len(counts),
+                    "majority_baseline": round(maj_baseline, 4),
+                    "top1": t1,
+                    "p_at_5": p5,
+                    "mrr": mrr,
+                }
+                macro_top1.append(t1)
+                macro_p5.append(p5)
+                macro_mrr.append(mrr)
+            dim_reports[str(d)] = {
+                "facets": facet_out,
+                "macro": {
+                    "top1": round(sum(macro_top1) / max(1, len(macro_top1)), 4),
+                    "p_at_5": round(sum(macro_p5) / max(1, len(macro_p5)), 4),
+                    "mrr": round(sum(macro_mrr) / max(1, len(macro_mrr)), 4),
+                },
+            }
+        vision_knn[label] = {
+            "model_id": idx.model_id,
+            "backend": idx.backend,
+            "full_dim": idx.dim,
+            "clusters": len(rep_sids),
+            "by_dim": dim_reports,
+        }
+
+    # Benchmark 2: Zero-shot Cross-Modal Retrieval (Korean affective text -> pure photo index)
+    cross_modal: dict[str, Any] | None = None
+    target_key = cross_modal_index_key or next(
+        (k for k, v in image_indices.items() if "embeddinggemma" in v.model_id.casefold() or v.dim >= 256),
+        None,
+    )
+    if target_key and target_key in image_indices and text_query_vectors:
+        img_idx = image_indices[target_key]
+        eval_sids = []
+        for sid in cluster_reps:
+            if sid not in img_idx.vectors:
+                continue
+            q_vec = text_query_vectors.get(sid) or text_query_vectors.get(cards[sid].affective_text)
+            if q_vec is not None:
+                eval_sids.append((sid, q_vec))
+        if eval_sids:
+            q_dim = len(eval_sids[0][1])
+            max_shared = min(q_dim, img_idx.dim)
+            cm_dims = tuple(sorted({d for d in (*matryoshka_dims, max_shared) if 0 < d <= max_shared}))
+            n_pool = len(eval_sids)
+            by_dim_cm: dict[str, Any] = {}
+            for d in cm_dims:
+                q_sliced = {sid: truncate_matryoshka(qv, d) for sid, qv in eval_sids}
+                i_sliced = {sid: truncate_matryoshka(img_idx.vectors[sid], d) for sid, _ in eval_sids}
+                ranks: list[int] = []
+                for q_sid, _ in eval_sids:
+                    qv = q_sliced[q_sid]
+                    ranked = sorted(
+                        ((c_sid, sum(a * b for a, b in zip(qv, i_sliced[c_sid]))) for c_sid, _ in eval_sids),
+                        key=lambda item: (-item[1], item[0]),
+                    )
+                    pos = next(r_i for r_i, (c_sid, _) in enumerate(ranked, 1) if c_sid == q_sid)
+                    ranks.append(pos)
+                by_dim_cm[str(d)] = {
+                    "recall1": round(sum(r <= 1 for r in ranks) / n_pool, 4),
+                    "recall5": round(sum(r <= 5 for r in ranks) / n_pool, 4),
+                    "recall10": round(sum(r <= 10 for r in ranks) / n_pool, 4),
+                    "recall20": round(sum(r <= 20 for r in ranks) / n_pool, 4),
+                    "mrr": round(sum(1.0 / r for r in ranks) / n_pool, 4),
+                    "mean_rank": round(sum(ranks) / n_pool, 2),
+                    "median_rank": float(median(ranks)),
+                }
+            cross_modal = {
+                "image_index": target_key,
+                "model_id": img_idx.model_id,
+                "clusters": n_pool,
+                "random_baseline": {
+                    "recall1": round(1.0 / n_pool, 4),
+                    "recall5": round(min(1.0, 5.0 / n_pool), 4),
+                    "recall10": round(min(1.0, 10.0 / n_pool), 4),
+                    "recall20": round(min(1.0, 20.0 / n_pool), 4),
+                    "median_rank": round((n_pool + 1) / 2.0, 1),
+                },
+                "by_dim": by_dim_cm,
+            }
+
+    # Benchmark 3: Duplicate Physical-Specimen Recovery (8 twin pairs, full 190 pool)
+    duplicate_recovery: dict[str, Any] = {}
+    twin_pairs = [sid for grp in duplicate_clusters for sid in grp]
+    for label, idx in image_indices.items():
+        all_sids = sorted(sid for sid in cards if sid in idx.vectors)
+        norm_all = {sid: l2_normalize(idx.vectors[sid]) for sid in all_sids}
+        hits1 = 0
+        hits5 = 0
+        total_q = 0
+        for q_sid in twin_pairs:
+            if q_sid not in norm_all:
+                continue
+            cid = cards[q_sid].physical_cluster_id or q_sid
+            siblings = {o for o in cluster_members.get(cid, ()) if o != q_sid and o in norm_all}
+            if not siblings:
+                continue
+            total_q += 1
+            qv = norm_all[q_sid]
+            ranked = sorted(
+                ((o_sid, sum(a * b for a, b in zip(qv, norm_all[o_sid]))) for o_sid in all_sids if o_sid != q_sid),
+                key=lambda item: (-item[1], item[0]),
+            )
+            if ranked and ranked[0][0] in siblings:
+                hits1 += 1
+            if any(sid in siblings for sid, _ in ranked[:5]):
+                hits5 += 1
+        duplicate_recovery[label] = {
+            "queries": total_q,
+            "duplicate_clusters": len(duplicate_clusters),
+            "twin_top1": round(hits1 / max(1, total_q), 4),
+            "twin_top5": round(hits5 / max(1, total_q), 4),
+        }
+
+    # Benchmark 4: Storage & latency footprint (pure Python cosine sweep over 182 clusters)
+    footprint: dict[str, Any] = {}
+    for label, idx in image_indices.items():
+        probe_sid = cluster_reps[0] if cluster_reps[0] in idx.vectors else next(iter(idx.vectors))
+        probe_vec = idx.vectors[probe_sid]
+        sample_dims = (idx.dim,) if idx.dim <= 128 else tuple(sorted({d for d in (128, 256, idx.dim) if d <= idx.dim}))
+        for d in sample_dims:
+            key = label if d == idx.dim else f"{label}_{d}d"
+            q_sub = truncate_matryoshka(probe_vec, d)
+            pool = {sid: truncate_matryoshka(idx.vectors[sid], d) for sid in cluster_reps if sid in idx.vectors}
+            timings: list[float] = []
+            for _ in range(25):
+                t0 = time.perf_counter()
+                _ = sorted(
+                    ((sid, sum(a * b for a, b in zip(q_sub, vec))) for sid, vec in pool.items()),
+                    key=lambda item: (-item[1], item[0]),
+                )
+                timings.append((time.perf_counter() - t0) * 1000.0)
+            footprint[key] = {
+                "dim": d,
+                "bytes_per_specimen_f32": d * 4,
+                "catalog_182_kb_f32": round((len(pool) * d * 4) / 1024.0, 2),
+                "median_rank_ms": round(median(timings), 3),
+            }
+
+    return {
+        "clusters_total": len(cluster_reps),
+        "specimens_total": len(cards),
+        "duplicate_clusters": duplicate_clusters,
+        "vision_knn_purity": vision_knn,
+        "cross_modal_text_to_photo": cross_modal,
+        "duplicate_twin_recovery": duplicate_recovery,
+        "footprint": footprint,
     }
 
 
@@ -1126,6 +1539,7 @@ def _default_query_encoder(
             device=device,
             load_vision=True,
             load_audio=False,
+            local_files_only=local_files_only,
         )
     return OllamaEmbeddingBackend(model=model_id)
 
@@ -1214,13 +1628,27 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     lopo_p = sub.add_parser("lopo-eval", help="Evaluate dense vs BM25 within-set LOPO retrieval")
     lopo_p.add_argument("--responses", type=Path, default=DEFAULT_RESPONSES)
-    lopo_p.add_argument("--backend", choices=("ollama", "transformers"), default="transformers")
+    lopo_p.add_argument("--backend", choices=("ollama", "transformers", "embeddinggemma2"), default="transformers")
     lopo_p.add_argument("--model", required=True)
     lopo_p.add_argument("--local-files-only", action="store_true")
     lopo_p.add_argument("--batch-size", type=int, default=32)
     lopo_p.add_argument("--device", default="auto", choices=("auto", "cpu", "mps", "cuda"))
+    lopo_p.add_argument("--matryoshka-dims", default="", help="Comma-separated dims e.g. 128,256,512,768")
     lopo_p.add_argument("--text-cache", type=Path, help="Optional outside-repo text embedding cache")
     lopo_p.add_argument("--out", type=Path, help="Optional outside-repo JSON output")
+
+    mm_p = sub.add_parser("multimodal-audit", help="Run 182-cluster vision k-NN, cross-modal text->photo, duplicate recovery, and footprint audit")
+    mm_p.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG)
+    mm_p.add_argument("--workbook", type=Path)
+    mm_p.add_argument("--no-workbook", action="store_true")
+    mm_p.add_argument("--image-cache", action="append", default=[], help="name=path to image CachedEmbeddingIndex")
+    mm_p.add_argument("--cross-modal-key", default="", help="Key in --image-cache for cross-modal text->photo eval")
+    mm_p.add_argument("--text-query-cache", type=Path, help="Optional CachedEmbeddingIndex or raw query vector cache")
+    mm_p.add_argument("--query-backend", choices=("none", "embeddinggemma2", "ollama"), default="none")
+    mm_p.add_argument("--query-model", default="google/embeddinggemma-2")
+    mm_p.add_argument("--local-files-only", action="store_true")
+    mm_p.add_argument("--device", default="auto", choices=("auto", "cpu", "mps", "cuda"))
+    mm_p.add_argument("--out", type=Path, required=True)
 
     args = parser.parse_args(argv)
     try:
@@ -1301,13 +1729,40 @@ def main(argv: Sequence[str] | None = None) -> int:
                     raw_q = cached_payload.get("query_vectors")
                     q_vecs = dict(raw_q) if isinstance(raw_q, dict) else None
 
+            needs_asym_query = (
+                "embeddinggemma" in args.model.casefold()
+                or (args.backend == "transformers" and "qwen" in args.model.casefold())
+            )
             missing = [t for t in unique_texts if t not in doc_vecs]
-            if missing or (args.backend == "transformers" and q_vecs is None and "qwen" in args.model.casefold()):
+            missing_q = [t for t in unique_texts if (q_vecs is None or t not in q_vecs)] if needs_asym_query else []
+            if missing or missing_q:
                 if args.backend == "ollama":
                     backend_obj: Any = OllamaEmbeddingBackend(model=args.model)
                     if missing:
-                        for t, v in zip(missing, backend_obj.encode_texts(missing)):
+                        for t, v in zip(missing, backend_obj.encode_texts(missing, is_query=False, batch_size=args.batch_size)):
                             doc_vecs[t] = v
+                    if missing_q:
+                        if q_vecs is None:
+                            q_vecs = {}
+                        for t, v in zip(missing_q, backend_obj.encode_texts(missing_q, is_query=True, batch_size=args.batch_size)):
+                            q_vecs[t] = v
+                elif args.backend == "embeddinggemma2":
+                    backend_obj = EmbeddingGemma2Backend(
+                        model_id=args.model,
+                        device=args.device,
+                        load_vision=False,
+                        load_audio=False,
+                        local_files_only=args.local_files_only,
+                        batch_size=args.batch_size,
+                    )
+                    if missing:
+                        for t, v in zip(missing, backend_obj.encode_texts(missing, is_query=False)):
+                            doc_vecs[t] = v
+                    if missing_q:
+                        if q_vecs is None:
+                            q_vecs = {}
+                        for t, v in zip(missing_q, backend_obj.encode_texts(missing_q, is_query=True)):
+                            q_vecs[t] = v
                 else:
                     backend_obj = TransformersEmbeddingBackend(
                         model_id=args.model,
@@ -1318,10 +1773,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                     if missing:
                         for t, v in zip(missing, backend_obj.encode_texts(missing, is_query=False)):
                             doc_vecs[t] = v
-                    if "qwen" in args.model.casefold():
-                        q_vecs = dict(
-                            zip(unique_texts, backend_obj.encode_texts(unique_texts, is_query=True))
-                        )
+                    if missing_q:
+                        if q_vecs is None:
+                            q_vecs = {}
+                        for t, v in zip(missing_q, backend_obj.encode_texts(missing_q, is_query=True)):
+                            q_vecs[t] = v
                 if cache_path is not None:
                     cache_path.parent.mkdir(parents=True, exist_ok=True)
                     tmp = cache_path.with_suffix(".tmp")
@@ -1338,12 +1794,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                         )
                     os.replace(tmp, cache_path)
 
+            parsed_mrl = [int(x.strip()) for x in args.matryoshka_dims.split(",") if x.strip()]
             report = evaluate_dense_lopo(
                 responses,
                 sets,
                 doc_vectors=doc_vecs,
                 query_vectors=q_vecs,
                 model_id=args.model,
+                matryoshka_dims=parsed_mrl or None,
             )
             if args.out is not None:
                 dest = validate_cache_path(args.out)
@@ -1353,6 +1811,71 @@ def main(argv: Sequence[str] | None = None) -> int:
                 with os.fdopen(fd_out, "w", encoding="utf-8") as handle:
                     json.dump(report, handle, ensure_ascii=False, indent=2)
                 os.replace(tmp_out, dest)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return 0
+        if args.command == "multimodal-audit":
+            catalog_dir = args.catalog.expanduser()
+            workbook = (
+                None
+                if args.no_workbook
+                else (args.workbook.expanduser() if args.workbook else discover_default_workbook(catalog_dir))
+            )
+            cards = load_evidence_cards(catalog_dir, workbook_path=workbook)
+            image_indices: dict[str, CachedEmbeddingIndex] = {}
+            for spec in args.image_cache:
+                name, path = parse_cache_spec(spec)
+                image_indices[name] = CachedEmbeddingIndex.load(path)
+            if not image_indices:
+                raise ValueError("Provide at least one --image-cache for multimodal-audit.")
+
+            q_vecs_cm: dict[str, list[float]] | None = None
+            cluster_reps: dict[str, str] = {}
+            for sid in sorted(cards):
+                cid = cards[sid].physical_cluster_id or sid
+                cluster_reps.setdefault(cid, sid)
+            rep_sids = sorted(cluster_reps.values())
+
+            q_cache_path = validate_cache_path(args.text_query_cache) if args.text_query_cache else None
+            if q_cache_path is not None and q_cache_path.is_file():
+                q_payload = json.loads(q_cache_path.read_text(encoding="utf-8"))
+                q_vecs_cm = {str(k): [float(x) for x in v] for k, v in (q_payload.get("vectors") or q_payload.get("query_vectors") or {}).items()}
+            elif args.query_backend != "none":
+                texts = [cards[sid].affective_text for sid in rep_sids]
+                if args.query_backend == "embeddinggemma2":
+                    q_enc: Any = EmbeddingGemma2Backend(
+                        model_id=args.query_model,
+                        device=args.device,
+                        load_vision=False,
+                        load_audio=False,
+                        local_files_only=args.local_files_only,
+                    )
+                    vecs = q_enc.encode_texts(texts, is_query=True)
+                else:
+                    q_enc = OllamaEmbeddingBackend(model=args.query_model)
+                    vecs = q_enc.encode_texts(texts, is_query=True)
+                q_vecs_cm = dict(zip(rep_sids, vecs))
+                if q_cache_path is not None:
+                    CachedEmbeddingIndex(
+                        model_id=args.query_model,
+                        backend=args.query_backend,
+                        modality="text",
+                        dim=len(vecs[0]),
+                        vectors=q_vecs_cm,
+                    ).save(q_cache_path)
+
+            report = evaluate_multimodal_catalog(
+                cards,
+                image_indices=image_indices,
+                text_query_vectors=q_vecs_cm,
+                cross_modal_index_key=args.cross_modal_key.strip() or None,
+            )
+            dest = validate_cache_path(args.out)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            tmp_out = dest.with_suffix(".tmp")
+            fd_out = os.open(tmp_out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd_out, "w", encoding="utf-8") as handle:
+                json.dump(report, handle, ensure_ascii=False, indent=2)
+            os.replace(tmp_out, dest)
             print(json.dumps(report, ensure_ascii=False, indent=2))
             return 0
     except (OSError, ValueError, RuntimeError, URLError) as exc:

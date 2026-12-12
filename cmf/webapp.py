@@ -8,6 +8,7 @@ from functools import partial
 from hashlib import sha256
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import importlib.util
 import json
 from pathlib import Path
 import secrets
@@ -22,6 +23,7 @@ from cmf.adapters.multimodal import (
     CMFVisualFeatureBackend,
     CachedEmbeddingIndex,
     DEFAULT_EMBEDDING_CACHE_DIR,
+    EmbeddingGemma2Backend,
     OllamaEmbeddingBackend,
     TransformersEmbeddingBackend,
     register_cached_ranker_details,
@@ -101,7 +103,7 @@ class StudioContext:
     semantic_encoder_model: str = ""
     physical_clusters: int = 0
     visual_index: CachedEmbeddingIndex | None = None
-    visual_backend: CMFVisualFeatureBackend | None = None
+    visual_backend: Any = None
 
     def ind_view(
         self,
@@ -231,6 +233,23 @@ class StudioContext:
         return payload
 
 
+class _DelegatedVisualBackend:
+    """Wrap an embedding encoder for image search while preserving human-readable visual descriptors."""
+
+    def __init__(self, image_encoder: Any, *, descriptor: CMFVisualFeatureBackend | None, model_label: str) -> None:
+        self._image_encoder = image_encoder
+        self._descriptor = descriptor
+        self._model_label = model_label
+
+    def encode_image_bytes(self, image_bytes: bytes, caption: str = "") -> list[float]:
+        return self._image_encoder.encode_image_bytes(image_bytes, caption=caption)
+
+    def describe_image_bytes(self, image_bytes: bytes) -> dict[str, Any]:
+        if self._descriptor is not None:
+            return self._descriptor.describe_image_bytes(image_bytes)
+        return {"summary_ko": f"참고 사진 업로드됨 ({self._model_label} 시각 매칭)"}
+
+
 def _build_safe_text_encoder(
     backend: Any,
 ) -> Callable[[Sequence[str]], Sequence[Sequence[float]]] | None:
@@ -285,18 +304,42 @@ def build_context(
             primary_cache_model = idx.model_id
 
     visual_index: CachedEmbeddingIndex | None = None
-    visual_backend: CMFVisualFeatureBackend | None = None
+    visual_backend: Any = None
     candidate_vis = visual_cache or (DEFAULT_EMBEDDING_CACHE_DIR / "catalog-visual-cmf-image.json")
     try:
-        import importlib.util
-
-        if (
-            candidate_vis.expanduser().is_file()
-            and importlib.util.find_spec("PIL") is not None
-            and importlib.util.find_spec("numpy") is not None
-        ):
-            visual_index = CachedEmbeddingIndex.load(candidate_vis)
-            visual_backend = CMFVisualFeatureBackend()
+        if candidate_vis.expanduser().is_file():
+            loaded_vis = CachedEmbeddingIndex.load(candidate_vis)
+            has_pil = importlib.util.find_spec("PIL") is not None
+            has_np = importlib.util.find_spec("numpy") is not None
+            descriptor = CMFVisualFeatureBackend() if (has_pil and has_np) else None
+            if loaded_vis.backend == "ollama":
+                vis_model = ollama_model.strip() if (ollama_model and ollama_model.strip()) else loaded_vis.model_id
+                visual_index = loaded_vis
+                visual_backend = _DelegatedVisualBackend(
+                    OllamaEmbeddingBackend(model=vis_model),
+                    descriptor=descriptor,
+                    model_label=vis_model,
+                )
+            elif (
+                loaded_vis.backend == "embeddinggemma2"
+                and has_pil
+                and importlib.util.find_spec("torch") is not None
+            ):
+                visual_index = loaded_vis
+                visual_backend = _DelegatedVisualBackend(
+                    EmbeddingGemma2Backend(
+                        model_id=loaded_vis.model_id,
+                        device=device,
+                        load_vision=True,
+                        load_audio=False,
+                        local_files_only=True,
+                    ),
+                    descriptor=descriptor,
+                    model_label=loaded_vis.model_id,
+                )
+            elif has_pil and has_np:
+                visual_index = loaded_vis
+                visual_backend = descriptor
     except (OSError, ValueError, RuntimeError):
         visual_index = None
         visual_backend = None
