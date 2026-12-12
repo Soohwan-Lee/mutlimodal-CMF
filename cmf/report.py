@@ -1,4 +1,4 @@
-"""Generate reproducible SVG charts and private offline visual HTML reports."""
+"""Generate reproducible SVG diagrams/charts and private offline visual HTML reports."""
 
 import argparse
 from collections.abc import Mapping, Sequence
@@ -32,8 +32,8 @@ DEFAULT_REPORT_STATS: dict[str, Any] = {
     "m0_bm25": {
         "participants": 112,
         "queries": 4032,
-        "set_macro_raw": {"top1": 23.90, "top5": 53.12, "top10": 70.51, "mrr": 0.382},
-        "set_macro_expanded": {"top1": 23.32, "top5": 51.91, "top10": 69.09, "mrr": 0.376},
+        "set_macro_raw": {"top1": 23.90, "top5": 53.12, "top10": 70.51, "mrr": 0.3817, "ndcg10": 0.4448},
+        "set_macro_expanded": {"top1": 23.32, "top5": 51.91, "top10": 69.09, "mrr": 0.3760},
         "by_set_top5": {
             "A": {"raw": 56.61, "expanded": 56.08},
             "B": {"raw": 56.04, "expanded": 54.71},
@@ -49,6 +49,14 @@ DEFAULT_REPORT_STATS: dict[str, Any] = {
             "dropped_material_color_pct": 36.2,
             "dropped_negation_pct": 13.1,
         },
+    },
+    "dense_lopo": {
+        "hardware": "Apple M3 Pro (MPS · frozen zero-shot)",
+        "k_rrf": 60,
+        "kosimcse_dense": {"dim": 768, "top1": 22.30, "top5": 54.69, "top10": 73.27, "mrr": 0.3780, "ndcg10": 0.4496},
+        "kosimcse_rrf": {"dim": 768, "top1": 27.67, "top5": 61.66, "top10": 77.97, "mrr": 0.4317, "ndcg10": 0.5041},
+        "bge_m3_dense": {"dim": 1024, "top1": 27.64, "top5": 61.17, "top10": 77.41, "mrr": 0.4326, "ndcg10": 0.5033},
+        "bge_m3_rrf": {"dim": 1024, "top1": 29.66, "top5": 63.60, "top10": 79.41, "mrr": 0.4515, "ndcg10": 0.5234},
     },
     "catalog_2025": {
         "total": 190,
@@ -69,7 +77,10 @@ DEFAULT_REPORT_STATS: dict[str, Any] = {
         "after_counterexamples": 4,
         "contrast_before_single_focus": 0,
         "contrast_after_single_focus": 3,
+        "dedup_clusters_removed": 8,
         "search_latency_ms": 46.0,
+        "semantic_synonym_sim": 0.6506,
+        "semantic_opposite_range": "0.48–0.50",
     },
 }
 
@@ -124,13 +135,221 @@ def _text_width(text: str, size: float) -> float:
     return width
 
 
+def render_pipeline_flow_svg(*, lang: str = "ko") -> str:
+    """Render an intuitive end-to-end pipeline flowchart covering shared retrieval and Tracks A & B."""
+    _validate_lang(lang)
+    width = 1120
+    height = 492
+    sans, mono = _FONT_SANS, _FONT_MONO
+
+    if lang == "en":
+        copy: dict[str, Any] = {
+            "aria": "Multimodal CMF End-to-End Pipeline Flowchart",
+            "eyebrow": "END-TO-END PIPELINE · FROM AFFECTIVE BRIEF TO TRANSFERABLE CMF CRITERIA",
+            "shared_tag": "SHARED CORE ENGINE",
+            "s1_k": "STEP 01 · INPUT",
+            "s1_h": "Affective Brief + Local Photo",
+            "s1_l1": '"Calm & refined, not cold like a hospital"',
+            "s1_l2": "Optional reference photo (kept local, never uploaded)",
+            "s2_k": "STEP 02 · CLEANSE & DEDUP",
+            "s2_h": "Negation Split & Cluster Dedup",
+            "s2_l1": "Split Korean negation clauses (top-5 cold errors 4/5 → 0/5)",
+            "s2_l2": "Collapse duplicate physical clusters (190 rows → 182 unique)",
+            "s3_k": "STEP 03 · HYBRID RANKING",
+            "s3_h": "BM25 + Verified Facets + Dense RRF",
+            "s3_l1": "172/190 code-verified facets · missing ≠ mismatch",
+            "s3_l2": "Optional local BGE-M3 / Ollama RRF (+10.5pp LOPO Top-5)",
+            "ta_label": "TRACK A · INDIVIDUAL INTENT STUDIO (Ind)",
+            "ta_sub": "Turns vague taste into a peer-transferable brief",
+            "ta_steps": [
+                ("A1", "1-Facet Contrast", "Pair differs on 1 facet", "e.g., Leather vs Rubber"),
+                ("A2", "Pick First (Blind)", "AI hypothesis stays hidden", "Photo focus pin (x, y)"),
+                ("A3", "Reveal → 1-Click Filter", "Approve / edit / reject", "Apply keep/avoid + Undo"),
+                ("A4", "Blind Transfer & Brief", "Unseen boundary check", "Export .md / .json brief"),
+            ],
+            "tb_label": "TRACK B · TEAM SHARED CRITERIA STUDIO (Grp)",
+            "tb_sub": "Surfaces hidden misalignments & verifies rule transfer",
+            "tb_steps": [
+                ("B1", "Multi-Device Blind", "Per-member invite token", "403 isolation · 4s poll"),
+                ("B2", "Reveal & 2×2 Diagnosis", "Same words / diff picks", "Lexical + BGE-M3 sim"),
+                ("B3", "Rules & Rule-Breakers", "AI draft → team v1→v2", "Scope-weighted checks"),
+                ("B4", "Independent Review", "Score-hidden unseen test", "Auto constraint audit"),
+            ],
+            "syn_text": "Track A ↔ Track B Loop · Individual briefs prime team sessions; team edge cases refine personal contrasts",
+            "foot_pills": [
+                "127.0.0.1 LOCALHOST ONLY",
+                "PYTHON 3.10+ STDLIB CORE",
+                "OUTSIDE-REPO 0o600 LOGS",
+                "STUDY-LOCK PILOT READY",
+            ],
+        }
+    else:
+        copy = {
+            "aria": "Multimodal CMF 전체 파이프라인 흐름도",
+            "eyebrow": "END-TO-END PIPELINE · 감성 언어 입력부터 검증 가능한 CMF 판단 기준까지",
+            "shared_tag": "공통 검색 · 정제 코어",
+            "s1_k": "STEP 01 · 입력",
+            "s1_h": "감성 브리프 + 로컬 참고사진",
+            "s1_l1": '"차분하고 고급스럽게, 병원 기구처럼 차갑지 않게"',
+            "s1_l2": "참고 사진은 브라우저 로컬 미리보기 전용 (외부 전송 없음)",
+            "s2_k": "STEP 02 · 정제 & 중복 제거",
+            "s2_h": "부정어 분리 · 물리 클러스터 통합",
+            "s2_l1": "한국어 부정 절 분리·감점 (Top-5 냉감 오답 4/5 → 0/5)",
+            "s2_l2": "동일 코드·사진 SHA-256 중복 제거 (190행 → 182 실물)",
+            "s3_k": "STEP 03 · 하이브리드 랭킹",
+            "s3_h": "BM25 + 검증속성 + Dense RRF",
+            "s3_l1": "INPUT 코드 일치 172/190 반영 · 결측과 불일치 분리",
+            "s3_l2": "로컬 BGE-M3 / Ollama RRF 확장 (LOPO Top-5 +10.5%p)",
+            "ta_label": "TRACK A · 개인 의도 스튜디오 (Ind)",
+            "ta_sub": "막연한 취향을 타인이 이해할 명시적 브리프로 구체화",
+            "ta_steps": [
+                ("A1", "단일 속성 대비쌍", "구조속성 1개만 다른 쌍", "예: Leather vs Rubber"),
+                ("A2", "먼저 선택 (잠금)", "첫 선택 전 AI 가설 숨김", "사진 포커스 핀 (x, y)"),
+                ("A3", "공개 → 원클릭 필터", "가설 승인 · 수정 · 거절", "유지/회피 반영 + Undo"),
+                ("A4", "전이 검증 · 브리프", "미공개 경계 쌍 재확인", ".md / .json 브리프 출력"),
+            ],
+            "tb_label": "TRACK B · 팀 공동 기준 스튜디오 (Grp)",
+            "tb_sub": "숨은 불일치를 드러내고 새 시편에도 적용할 공동 규칙 합의",
+            "tb_steps": [
+                ("B1", "멀티 기기 블라인드", "구성원 전용 토큰 초대", "403 격리 · 4초 동기화"),
+                ("B2", "동시 공개 · 2×2 진단", "가짜 합의 · 가짜 이견", "어휘 + BGE-M3 유사도"),
+                ("B3", "규칙 · 반례(Breaker)", "AI 초안→팀 승인 v1→v2", "적용 범위(scope) 가중"),
+                ("B4", "블라인드 독립 심사", "점수 숨긴 새 시편 검증", "자동 제약 감사 · 결정록"),
+            ],
+            "syn_text": "Track A ↔ Track B 순환 · 개인 브리프가 팀 논의의 사전 구체화를 돕고, 팀 경계 반례가 개인 기준을 정교화",
+            "foot_pills": [
+                "127.0.0.1 로컬 전용",
+                "PYTHON 3.10+ STDLIB 코어",
+                "저장소 밖 0o600 격리 로그",
+                "--study-lock 파일럿 지원",
+            ],
+        }
+
+    parts: list[str] = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="780" height="343" role="img" aria-label="{escape(copy["aria"])}">',
+        f"<title>{escape(copy['aria'])}</title>",
+        "<style>",
+        f"  .pf-bg {{ fill: {_C['canvas']}; }}",
+        f"  .pf-card {{ fill: {_C['card']}; stroke: {_C['line']}; stroke-width: 1; }}",
+        f"  .pf-lane-a {{ fill: {_C['slate_tint']}; fill-opacity: 0.45; stroke: {_C['slate']}; stroke-opacity: 0.25; stroke-width: 1; }}",
+        f"  .pf-lane-b {{ fill: {_C['sage_tint']}; fill-opacity: 0.45; stroke: {_C['sage']}; stroke-opacity: 0.25; stroke-width: 1; }}",
+        f"  .pf-eyebrow {{ font: 700 10px {mono}; fill: {_C['stone']}; letter-spacing: 0.14em; }}",
+        f"  .pf-k-slate {{ font: 700 9px {mono}; fill: {_C['slate']}; letter-spacing: 0.1em; }}",
+        f"  .pf-k-sage {{ font: 700 9px {mono}; fill: {_C['sage']}; letter-spacing: 0.1em; }}",
+        f"  .pf-k-ochre {{ font: 700 9px {mono}; fill: {_C['ochre']}; letter-spacing: 0.1em; }}",
+        f"  .pf-h {{ font: 700 13px {sans}; fill: {_C['ink']}; letter-spacing: -0.01em; }}",
+        f"  .pf-hs {{ font: 700 12px {sans}; fill: {_C['ink']}; letter-spacing: -0.01em; }}",
+        f"  .pf-b {{ font: 500 10.5px {sans}; fill: {_C['ink_2']}; }}",
+        f"  .pf-m {{ font: 500 10px {sans}; fill: {_C['stone']}; }}",
+        f"  .pf-badge-a {{ fill: {_C['slate']}; }}",
+        f"  .pf-badge-b {{ fill: {_C['sage']}; }}",
+        f"  .pf-badge-t {{ font: 700 9.5px {mono}; fill: {_C['card']}; }}",
+        f"  .pf-lane-h-a {{ font: 700 11px {mono}; fill: {_C['slate']}; letter-spacing: 0.08em; }}",
+        f"  .pf-lane-h-b {{ font: 700 11px {mono}; fill: {_C['sage']}; letter-spacing: 0.08em; }}",
+        f"  .pf-arrow {{ stroke: {_C['slate']}; stroke-width: 1.5; fill: none; marker-end: url(#pf-arr-s); }}",
+        f"  .pf-arrow-b {{ stroke: {_C['sage']}; stroke-width: 1.5; fill: none; marker-end: url(#pf-arr-g); }}",
+        f"  .pf-syn-box {{ fill: {_C['paper']}; stroke: {_C['line']}; stroke-width: 1; }}",
+        f"  .pf-syn-t {{ font: 600 10.5px {sans}; fill: {_C['ink_2']}; }}",
+        f"  .pf-pill {{ fill: {_C['card']}; stroke: {_C['line']}; stroke-width: 1; }}",
+        f"  .pf-pill-t {{ font: 700 9px {mono}; fill: {_C['stone']}; letter-spacing: 0.08em; }}",
+        "</style>",
+        "<defs>",
+        f'<marker id="pf-arr-s" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" fill="none" stroke="{_C["slate"]}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>',
+        f'<marker id="pf-arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" fill="none" stroke="{_C["sage"]}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>',
+        "</defs>",
+        f'<rect class="pf-bg" x="0" y="0" width="{width}" height="{height}" rx="12"/>',
+        f'<text class="pf-eyebrow" x="24" y="28">{escape(copy["eyebrow"])}</text>',
+    ]
+
+    # Top shared pipeline: 3 cards across
+    shared_cards = [
+        (24, 42, 336, 94, "pf-k-ochre", _C["ochre"], copy["s1_k"], copy["s1_h"], copy["s1_l1"], copy["s1_l2"]),
+        (392, 42, 336, 94, "pf-k-slate", _C["slate"], copy["s2_k"], copy["s2_h"], copy["s2_l1"], copy["s2_l2"]),
+        (760, 42, 336, 94, "pf-k-sage", _C["sage"], copy["s3_k"], copy["s3_h"], copy["s3_l1"], copy["s3_l2"]),
+    ]
+    for x, y, w, h, k_cls, bar_col, k, title, l1, l2 in shared_cards:
+        parts.append(f'<rect class="pf-card" x="{x}" y="{y}" width="{w}" height="{h}" rx="9"/>')
+        parts.append(f'<rect fill="{bar_col}" x="{x}" y="{y}" width="4" height="{h}" rx="2"/>')
+        parts.append(f'<text class="{k_cls}" x="{x + 16}" y="{y + 21}">{escape(k)}</text>')
+        parts.append(f'<text class="pf-h" x="{x + 16}" y="{y + 42}">{escape(title)}</text>')
+        parts.append(f'<text class="pf-b" x="{x + 16}" y="{y + 62}">{escape(l1)}</text>')
+        parts.append(f'<text class="pf-m" x="{x + 16}" y="{y + 79}">{escape(l2)}</text>')
+
+    # Horizontal arrows between shared steps
+    parts.append('<path class="pf-arrow" d="M 360 89 L 389 89"/>')
+    parts.append('<path class="pf-arrow" d="M 728 89 L 757 89"/>')
+
+    # Downward fork from Step 3 into Lane A & Lane B
+    parts.append(f'<path stroke="{_C["slate"]}" stroke-width="1.4" fill="none" d="M 928 136 L 928 150 L 560 150"/>')
+    parts.append('<path class="pf-arrow" d="M 560 150 L 560 162"/>')
+
+    # Lane A (Track A)
+    la_y = 165
+    parts.append(f'<rect class="pf-lane-a" x="24" y="{la_y}" width="1072" height="114" rx="10"/>')
+    parts.append(f'<text class="pf-lane-h-a" x="40" y="{la_y + 21}">{escape(copy["ta_label"])}</text>')
+    parts.append(f'<text class="pf-m" x="1080" y="{la_y + 21}" text-anchor="end">{escape(copy["ta_sub"])}</text>')
+    step_w = 240
+    step_gap = 24
+    for idx, (code, title, l1, l2) in enumerate(copy["ta_steps"]):
+        sx = 40 + idx * (step_w + step_gap)
+        sy = la_y + 31
+        parts.append(f'<rect class="pf-card" x="{sx}" y="{sy}" width="{step_w}" height="71" rx="8"/>')
+        parts.append(f'<rect class="pf-badge-a" x="{sx + 10}" y="{sy + 10}" width="26" height="18" rx="4"/>')
+        parts.append(f'<text class="pf-badge-t" x="{sx + 23}" y="{sy + 22.5}" text-anchor="middle">{code}</text>')
+        parts.append(f'<text class="pf-hs" x="{sx + 44}" y="{sy + 23}">{escape(title)}</text>')
+        parts.append(f'<text class="pf-b" x="{sx + 12}" y="{sy + 44}">{escape(l1)}</text>')
+        parts.append(f'<text class="pf-m" x="{sx + 12}" y="{sy + 60}">{escape(l2)}</text>')
+        if idx < 3:
+            ax1 = sx + step_w
+            ax2 = sx + step_w + step_gap - 3
+            ay = sy + 35.5
+            parts.append(f'<path class="pf-arrow" d="M {ax1} {ay} L {ax2} {ay}"/>')
+
+    # Lane B (Track B)
+    lb_y = 292
+    parts.append(f'<rect class="pf-lane-b" x="24" y="{lb_y}" width="1072" height="114" rx="10"/>')
+    parts.append(f'<text class="pf-lane-h-b" x="40" y="{lb_y + 21}">{escape(copy["tb_label"])}</text>')
+    parts.append(f'<text class="pf-m" x="1080" y="{lb_y + 21}" text-anchor="end">{escape(copy["tb_sub"])}</text>')
+    for idx, (code, title, l1, l2) in enumerate(copy["tb_steps"]):
+        sx = 40 + idx * (step_w + step_gap)
+        sy = lb_y + 31
+        parts.append(f'<rect class="pf-card" x="{sx}" y="{sy}" width="{step_w}" height="71" rx="8"/>')
+        parts.append(f'<rect class="pf-badge-b" x="{sx + 10}" y="{sy + 10}" width="26" height="18" rx="4"/>')
+        parts.append(f'<text class="pf-badge-t" x="{sx + 23}" y="{sy + 22.5}" text-anchor="middle">{code}</text>')
+        parts.append(f'<text class="pf-hs" x="{sx + 44}" y="{sy + 23}">{escape(title)}</text>')
+        parts.append(f'<text class="pf-b" x="{sx + 12}" y="{sy + 44}">{escape(l1)}</text>')
+        parts.append(f'<text class="pf-m" x="{sx + 12}" y="{sy + 60}">{escape(l2)}</text>')
+        if idx < 3:
+            ax1 = sx + step_w
+            ax2 = sx + step_w + step_gap - 3
+            ay = sy + 35.5
+            parts.append(f'<path class="pf-arrow-b" d="M {ax1} {ay} L {ax2} {ay}"/>')
+
+    # Synergy bar between lanes and footer
+    parts.append('<rect class="pf-syn-box" x="24" y="418" width="1072" height="28" rx="6"/>')
+    parts.append(f'<text class="pf-syn-t" x="560" y="436" text-anchor="middle">{escape(copy["syn_text"])}</text>')
+
+    # Footer pills
+    pill_count = len(copy["foot_pills"])
+    pill_gap = 14
+    pill_w = (1072 - pill_gap * (pill_count - 1)) / pill_count
+    for idx, label in enumerate(copy["foot_pills"]):
+        px = 24 + idx * (pill_w + pill_gap)
+        parts.append(f'<rect class="pf-pill" x="{px:.1f}" y="456" width="{pill_w:.1f}" height="24" rx="12"/>')
+        parts.append(f'<text class="pf-pill-t" x="{px + pill_w / 2:.1f}" y="471.5" text-anchor="middle">{escape(label)}</text>')
+
+    parts.append("</svg>")
+    return "\n".join(parts)
+
+
 def render_benchmark_charts_svg(
     stats: Mapping[str, Any] = DEFAULT_REPORT_STATS, *, lang: str = "ko"
 ) -> str:
-    """Render a publication-grade 3-panel SVG of empirical baselines and the 2025 catalog audit."""
+    """Render a publication-grade 3-panel SVG of empirical baselines, dense RRF gains, and catalog audit."""
     _validate_lang(lang)
     prior = stats["prior_confirmed"]
     m0 = stats["m0_bm25"]
+    dense = stats.get("dense_lopo", DEFAULT_REPORT_STATS["dense_lopo"])
     cat = stats["catalog_2025"]
     err = m0["errors"]
 
@@ -138,21 +357,22 @@ def render_benchmark_charts_svg(
     gap = 20
     pad = 20
     width = panel_w * 3 + gap * 4
-    height = 430
+    height = 448
     panel_top = 18
     panel_h = height - 36
     inner_w = panel_w - pad * 2
 
     raw_top5 = m0["set_macro_raw"]["top5"]
     exp_top5 = m0["set_macro_expanded"]["top5"]
-    delta_top5 = exp_top5 - raw_top5
+    bge_rrf_top5 = dense["bge_m3_rrf"]["top5"]
+    gain_rrf = bge_rrf_top5 - raw_top5
     unlinked = cat["input_missing"] + cat["input_unmatched"]
     isolated = cat["total"] - cat["input_verified"]
     total = cat["total"]
 
     if lang == "en":
         copy = {
-            "aria": "Multimodal CMF empirical baselines and 2025 catalog audit",
+            "aria": "Multimodal CMF empirical baselines, dense RRF LOPO gains, and 2025 catalog audit",
             "p1_title": "Confirmed Prior Signal",
             "p1_sub": "openai-3-large · 36-item set mean",
             "p1_rows": ("Discrimination AUC", "Top-5 hit", "Top-1 hit"),
@@ -160,13 +380,19 @@ def render_benchmark_charts_svg(
             "leg_shuffle": "Label shuffle",
             "p1_foot1": "Top-1 by n responses: 1 → 10.8% · 10 → 64.5%",
             "p1_foot2": "Keyword-reduced set gap: .041 → .023",
-            "p2_title": f"M0 Text LOPO ({m0['participants']} · {m0['queries']:,} queries)",
-            "p2_sub": f"Raw BM25 {raw_top5:.2f}% vs. expanded {exp_top5:.2f}% ({delta_top5:+.2f}pp)",
-            "leg_raw": "Raw BM25",
-            "leg_exp": f"Expanded (-{err['dropped_top5']} drop / +{err['gained_top5']} gain)",
-            "p2_err_heading": f"Top-5 dropped query traits (n={err['dropped_top5']})",
-            "p2_err_rows": ("Comparison", "Mat./Color", "Negation"),
-            "p2_foot": "Δ = expanded − raw Top-5 (pp) · set_macro",
+            "p2_title": f"Within-Set LOPO ({m0['participants']} · {m0['queries']:,} queries)",
+            "p2_sub": f"BGE-M3 + BM25 RRF lifts Top-5 by {gain_rrf:+.2f}pp",
+            "p2_leg1": "Top-5 (primary)",
+            "p2_leg2": "Top-1",
+            "p2_rows": (
+                ("Auto-Expanded BM25", exp_top5, m0["set_macro_expanded"]["top1"], "cb-clay"),
+                ("Raw BM25 (M0)", raw_top5, m0["set_macro_raw"]["top1"], "cb-stone"),
+                ("BGE-M3 Dense (1024d)", dense["bge_m3_dense"]["top5"], dense["bge_m3_dense"]["top1"], "cb-ochre"),
+                ("KoSimCSE + BM25 RRF", dense["kosimcse_rrf"]["top5"], dense["kosimcse_rrf"]["top1"], "cb-slate"),
+                ("BGE-M3 + BM25 RRF", bge_rrf_top5, dense["bge_m3_rrf"]["top1"], "cb-sage"),
+            ),
+            "p2_foot1": f"Auto-expand drops ({err['dropped_top5']}): cmp {err['dropped_comparison_pct']:.0f}% · mat {err['dropped_material_color_pct']:.0f}% · neg {err['dropped_negation_pct']:.0f}%",
+            "p2_foot2": "Frozen zero-shot MPS · set_macro (prior corpus LOPO)",
             "p3_title": f"2025 Catalog Audit ({total} specimens)",
             "p3_sub": "Kept separate from the prior 180-item corpus",
             "p3_cats": ("Appliance", "Beauty", "Living"),
@@ -174,15 +400,15 @@ def render_benchmark_charts_svg(
             "p3_b1_cap": f"{total} affective texts · {cat['verified_photos']}/{total} verified photos",
             "p3_b2": "INPUT Code Join",
             "p3_b2_segs": ("Verified", "Conflict", "Unlinked"),
-            "p3_b3": "Duplicate-Cluster Split",
+            "p3_b3": "Physical-Cluster Split",
             "p3_b3_val": f"{cat['clusters']} clusters",
-            "p3_b3_cap": "Cluster-level train / val / test assignment",
-            "p3_foot1": f"{cat['duplicate_clusters']} duplicate pairs (SHA-256) in one split",
+            "p3_b3_cap": f"{cat['duplicate_clusters']} duplicate pairs collapsed in search & splits",
+            "p3_foot1": "Negation audit: Top-5 cold/hospital errors 4/5 → 0/5",
             "p3_foot2": f"{isolated} unverified rows isolated from INPUT join",
         }
     else:
         copy = {
-            "aria": "CMF 정량 평가 및 데이터 검수 차트",
+            "aria": "CMF 정량 평가, Dense RRF LOPO 비교 및 2025 카탈로그 검수 차트",
             "p1_title": "확정 선행 신호",
             "p1_sub": "openai-3-large · 36개 세트 평균",
             "p1_rows": ("판별 AUC", "Top-5 적중", "Top-1 적중"),
@@ -190,13 +416,19 @@ def render_benchmark_charts_svg(
             "leg_shuffle": "라벨 셔플 대조",
             "p1_foot1": "응답 수별 Top-1: 1명 10.8% → 10명 64.5%",
             "p1_foot2": "키워드 축약 시 세트 Gap: .041 → .023",
-            "p2_title": f"M0 텍스트 LOPO ({m0['participants']}명 · {m0['queries']:,}질의)",
-            "p2_sub": f"원문 BM25 {raw_top5:.2f}% vs 자동 확장 {exp_top5:.2f}% ({delta_top5:+.2f}%p)",
-            "leg_raw": "원문 BM25",
-            "leg_exp": f"자동 확장 (-{err['dropped_top5']} 이탈 / +{err['gained_top5']} 진입)",
-            "p2_err_heading": f"Top-5 이탈 질의({err['dropped_top5']}건) 언어 특성 비중",
-            "p2_err_rows": ("비교 표현", "소재/색상", "부정 표현"),
-            "p2_foot": "Δ = 자동 확장 − 원문 Top-5 (%p) · set_macro",
+            "p2_title": f"Within-Set LOPO ({m0['participants']}명 · {m0['queries']:,}질의)",
+            "p2_sub": f"BGE-M3 + BM25 RRF 결합 시 Top-5 {gain_rrf:+.2f}%p 상승",
+            "p2_leg1": "Top-5 (주 지표)",
+            "p2_leg2": "Top-1",
+            "p2_rows": (
+                ("자동 확장 BM25", exp_top5, m0["set_macro_expanded"]["top1"], "cb-clay"),
+                ("원문 BM25 (M0 기준)", raw_top5, m0["set_macro_raw"]["top1"], "cb-stone"),
+                ("BGE-M3 Dense (1024d)", dense["bge_m3_dense"]["top5"], dense["bge_m3_dense"]["top1"], "cb-ochre"),
+                ("KoSimCSE + BM25 RRF", dense["kosimcse_rrf"]["top5"], dense["kosimcse_rrf"]["top1"], "cb-slate"),
+                ("BGE-M3 + BM25 RRF", bge_rrf_top5, dense["bge_m3_rrf"]["top1"], "cb-sage"),
+            ),
+            "p2_foot1": f"자동확장 이탈({err['dropped_top5']}건): 비교 {err['dropped_comparison_pct']:.0f}% · 소재 {err['dropped_material_color_pct']:.0f}% · 부정 {err['dropped_negation_pct']:.0f}%",
+            "p2_foot2": "동결 영샷 MPS · set_macro (선행 코퍼스 홀드아웃)",
             "p3_title": f"2025 신규 카탈로그 검수 ({total}종)",
             "p3_sub": "기존 180종 응답 코퍼스와 분리된 신규 세트",
             "p3_cats": ("가전", "뷰티", "생활"),
@@ -204,16 +436,16 @@ def render_benchmark_charts_svg(
             "p3_b1_cap": f"감성 원문 {total}건 · 검증 사진 {cat['verified_photos']}/{total}",
             "p3_b2": "INPUT 코드 조인",
             "p3_b2_segs": ("일치", "상충", "미연결"),
-            "p3_b3": "중복 클러스터 분할",
+            "p3_b3": "물리 클러스터 분할",
             "p3_b3_val": f"{cat['clusters']} 클러스터",
-            "p3_b3_cap": "클러스터 단위 train / val / test 배정",
-            "p3_foot1": f"복제 시편 {cat['duplicate_clusters']}쌍(코드/사진 SHA-256) 동일 분할 배정",
+            "p3_b3_cap": f"중복 시편 {cat['duplicate_clusters']}쌍(코드/SHA-256) 검색·분할 통합",
+            "p3_foot1": "부정어 감사: Top-5 냉감·병원 오답 4/5 → 0/5",
             "p3_foot2": f"코드 미검증 {isolated}건은 INPUT 속성 조인 격리",
         }
 
     sans, mono = _FONT_SANS, _FONT_MONO
     parts: list[str] = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="780" height="305" role="img" aria-label="{escape(copy["aria"])}">',
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="780" height="312" role="img" aria-label="{escape(copy["aria"])}">',
         f"<title>{escape(copy['aria'])}</title>",
         "<style>",
         f"  .cb-bg {{ fill: {_C['canvas']}; }}",
@@ -224,23 +456,25 @@ def render_benchmark_charts_svg(
         f"  .cb-kicker {{ font: 600 9px {mono}; fill: {_C['stone']}; letter-spacing: 0.14em; }}",
         f"  .cb-title {{ font: 700 13.5px {sans}; fill: {_C['ink']}; letter-spacing: -0.01em; }}",
         f"  .cb-sub {{ font: 500 10.5px {sans}; fill: {_C['stone']}; }}",
-        f"  .cb-label {{ font: 600 11px {sans}; fill: {_C['ink_2']}; }}",
-        f"  .cb-legend {{ font: 500 10.5px {sans}; fill: {_C['stone']}; }}",
-        f"  .cb-val {{ font: 700 11px {mono}; fill: {_C['ink']}; font-variant-numeric: tabular-nums; }}",
-        f"  .cb-val-mute {{ font: 600 9.5px {mono}; fill: {_C['stone_2']}; font-variant-numeric: tabular-nums; }}",
+        f"  .cb-label {{ font: 600 10.5px {sans}; fill: {_C['ink_2']}; }}",
+        f"  .cb-label-b {{ font: 700 10.5px {sans}; fill: {_C['sage']}; }}",
+        f"  .cb-legend {{ font: 500 10px {sans}; fill: {_C['stone']}; }}",
+        f"  .cb-val {{ font: 700 10.5px {mono}; fill: {_C['ink']}; font-variant-numeric: tabular-nums; }}",
+        f"  .cb-val-sage {{ font: 700 10.5px {mono}; fill: {_C['sage']}; font-variant-numeric: tabular-nums; }}",
+        f"  .cb-val-mute {{ font: 600 9px {mono}; fill: {_C['stone_2']}; font-variant-numeric: tabular-nums; }}",
         f"  .cb-axis {{ font: 500 9px {mono}; fill: {_C['stone_2']}; font-variant-numeric: tabular-nums; }}",
-        f"  .cb-tag {{ font: 700 8.5px {mono}; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: {_C['card']}; stroke-width: 3px; stroke-linejoin: round; }}",
         f"  .cb-seg {{ font: 700 9px {mono}; fill: {_C['card']}; }}",
         f"  .cb-grid {{ stroke: {_C['grid']}; stroke-width: 1; stroke-dasharray: 2 3; }}",
         f"  .cb-axisline {{ stroke: {_C['axis']}; stroke-width: 1; }}",
         f"  .cb-track {{ fill: {_C['paper']}; }}",
         f"  .cb-note {{ fill: {_C['paper']}; }}",
         f"  .cb-note-bar {{ fill: {_C['stone_2']}; }}",
-        f"  .cb-foot {{ font: 500 10px {sans}; fill: {_C['ink_2']}; }}",
+        f"  .cb-foot {{ font: 500 9.5px {sans}; fill: {_C['ink_2']}; }}",
         f"  .cb-slate {{ fill: {_C['slate']}; }}",
         f"  .cb-sage {{ fill: {_C['sage']}; }}",
         f"  .cb-clay {{ fill: {_C['clay']}; }}",
         f"  .cb-ochre {{ fill: {_C['ochre']}; }}",
+        f"  .cb-stone {{ fill: {_C['stone']}; }}",
         f"  .cb-shuffle {{ fill: {_C['shuffle']}; }}",
         "</style>",
         f'<rect class="cb-bg" x="0" y="0" width="{width}" height="{height}" rx="12"/>',
@@ -260,20 +494,20 @@ def render_benchmark_charts_svg(
         for cls, text in items:
             parts.append(f'<rect class="{cls}" x="{cursor:.1f}" y="{baseline - 8:.1f}" width="9" height="9" rx="2"/>')
             parts.append(f'<text class="cb-legend" x="{cursor + 14:.1f}" y="{baseline:.1f}">{escape(text)}</text>')
-            cursor += 14 + _text_width(text, 10.5) + 14
+            cursor += 14 + _text_width(text, 10.0) + 14
 
     def note(x: int, lines: Sequence[str]) -> None:
-        parts.append(f'<rect class="cb-note" x="{x + pad}" y="340" width="{inner_w}" height="54" rx="6"/>')
-        parts.append(f'<rect class="cb-note-bar" x="{x + pad + 10}" y="350" width="2" height="34" rx="1"/>')
+        parts.append(f'<rect class="cb-note" x="{x + pad}" y="356" width="{inner_w}" height="56" rx="6"/>')
+        parts.append(f'<rect class="cb-note-bar" x="{x + pad + 10}" y="366" width="2" height="36" rx="1"/>')
         for i, line in enumerate(lines):
-            parts.append(f'<text class="cb-foot" x="{x + pad + 20}" y="{363 + i * 18}">{escape(line)}</text>')
+            parts.append(f'<text class="cb-foot" x="{x + pad + 20}" y="{379 + i * 19}">{escape(line)}</text>')
 
     # Panel 01 — prior confirmed signal vs. label-shuffle control
     x1 = gap
     panel(1, x1, "PRIOR · CONFIRMED", copy["p1_title"], copy["p1_sub"])
     legend(x1 + pad, 115, [("cb-sage", copy["leg_model"]), ("cb-shuffle", copy["leg_shuffle"])])
     track_x = x1 + pad
-    track_w = 210
+    track_w = 212
     value_x = track_x + track_w + 12
     bar_rows = [
         (copy["p1_rows"][0], prior["auc"], prior["shuffle_auc"]),
@@ -281,7 +515,7 @@ def render_benchmark_charts_svg(
         (copy["p1_rows"][2], prior["top1"], prior["shuffle_top1"]),
     ]
     for idx, (label, actual, shuffle) in enumerate(bar_rows):
-        rt = 132 + idx * 60
+        rt = 134 + idx * 62
         parts.append(f'<text class="cb-label" x="{track_x}" y="{rt + 12}">{escape(label)}</text>')
         for pct in (25, 50, 75, 100):
             gx = track_x + track_w * pct / 100.0
@@ -297,60 +531,40 @@ def render_benchmark_charts_svg(
     for pct in (0, 25, 50, 75, 100):
         gx = track_x + track_w * pct / 100.0
         tick = f"{pct}%" if pct == 100 else str(pct)
-        parts.append(f'<text class="cb-axis" x="{gx:.1f}" y="316" text-anchor="middle">{tick}</text>')
+        parts.append(f'<text class="cb-axis" x="{gx:.1f}" y="330" text-anchor="middle">{tick}</text>')
     note(x1, (copy["p1_foot1"], copy["p1_foot2"]))
 
-    # Panel 02 — M0 BM25 per-set Top-5 and dropped-query traits
+    # Panel 02 — Within-Set LOPO progression: Auto-Expanded → Raw BM25 → Dense → Hybrid RRF
     x2 = x1 + panel_w + gap
-    panel(2, x2, "M0 · TEXT BASELINE", copy["p2_title"], copy["p2_sub"])
-    legend(x2 + pad, 115, [("cb-slate", copy["leg_raw"]), ("cb-clay", copy["leg_exp"])])
-    chart_l = x2 + 52
-    chart_r = x2 + panel_w - pad
-    base_y = 252
-    chart_h = 114
+    panel(2, x2, "M0 → DENSE RRF · LOPO", copy["p2_title"], copy["p2_sub"])
+    legend(x2 + pad, 115, [("cb-sage", copy["p2_leg1"]), ("cb-shuffle", copy["p2_leg2"])])
+    p2_tx = x2 + pad
+    p2_tw = 212
+    p2_vx = p2_tx + p2_tw + 12
     scale_max = 75.0
-    for pct in (25, 50, 75):
-        gy = base_y - chart_h * pct / scale_max
-        parts.append(f'<line class="cb-grid" x1="{chart_l - 4}" y1="{gy:.1f}" x2="{chart_r}" y2="{gy:.1f}"/>')
+    for idx, (label, top5_v, top1_v, cls) in enumerate(copy["p2_rows"]):
+        ry = 128 + idx * 40
+        is_best = cls == "cb-sage"
+        lbl_cls = "cb-label-b" if is_best else "cb-label"
+        val_cls = "cb-val-sage" if is_best else "cb-val"
+        parts.append(f'<text class="{lbl_cls}" x="{p2_tx}" y="{ry + 11}">{escape(label)}</text>')
+        for pct in (25, 50, 75):
+            gx = p2_tx + p2_tw * (pct / scale_max)
+            parts.append(f'<line class="cb-grid" x1="{gx:.1f}" y1="{ry + 15}" x2="{gx:.1f}" y2="{ry + 35}"/>')
+        w5 = p2_tw * min(1.0, top5_v / scale_max)
+        w1 = p2_tw * min(1.0, top1_v / scale_max)
+        parts.append(f'<rect class="cb-track" x="{p2_tx}" y="{ry + 16}" width="{p2_tw}" height="11" rx="2"/>')
+        parts.append(f'<rect class="{cls}" x="{p2_tx}" y="{ry + 16}" width="{w5:.1f}" height="11" rx="2"/>')
+        parts.append(f'<text class="{val_cls}" x="{p2_vx}" y="{ry + 25}">{top5_v:.2f}%</text>')
+        parts.append(f'<rect class="cb-shuffle" x="{p2_tx}" y="{ry + 29}" width="{w1:.1f}" height="5" rx="1.5"/>')
+        parts.append(f'<text class="cb-val-mute" x="{p2_vx}" y="{ry + 35}">{top1_v:.1f}%</text>')
     for pct in (0, 25, 50, 75):
-        gy = base_y - chart_h * pct / scale_max
-        parts.append(f'<text class="cb-axis" x="{chart_l - 10}" y="{gy + 3:.1f}" text-anchor="end">{pct}%</text>')
-    group_w = (chart_r - chart_l) / 5.0
-    for idx, set_id in enumerate(("A", "B", "C", "D", "E")):
-        cx = chart_l + group_w * (idx + 0.5)
-        raw_v = m0["by_set_top5"][set_id]["raw"]
-        exp_v = m0["by_set_top5"][set_id]["expanded"]
-        rh = chart_h * (raw_v / scale_max)
-        eh = chart_h * (exp_v / scale_max)
-        parts.append(f'<rect class="cb-slate" x="{cx - 17:.1f}" y="{base_y - rh:.1f}" width="16" height="{rh:.1f}" rx="2"/>')
-        parts.append(f'<rect class="cb-clay" x="{cx + 1:.1f}" y="{base_y - eh:.1f}" width="16" height="{eh:.1f}" rx="2"/>')
-        top = base_y - max(rh, eh)
-        parts.append(f'<text class="cb-tag cb-slate" x="{cx:.1f}" y="{top - 15:.1f}" text-anchor="middle">{raw_v:.2f}</text>')
-        parts.append(f'<text class="cb-tag cb-clay" x="{cx:.1f}" y="{top - 5:.1f}" text-anchor="middle">{exp_v:.2f}</text>')
-        parts.append(f'<text class="cb-label" x="{cx:.1f}" y="{base_y + 16}" text-anchor="middle">{set_id}</text>')
-        delta = exp_v - raw_v
-        delta_cls = "cb-sage" if delta >= 0 else "cb-clay"
-        parts.append(f'<text class="cb-tag {delta_cls}" x="{cx:.1f}" y="{base_y + 29}" text-anchor="middle">{delta:+.2f}</text>')
-    parts.append(f'<line class="cb-axisline" x1="{chart_l - 4}" y1="{base_y}" x2="{chart_r}" y2="{base_y}"/>')
+        gx = p2_tx + p2_tw * (pct / scale_max)
+        tick = f"{pct}%" if pct == 75 else str(pct)
+        parts.append(f'<text class="cb-axis" x="{gx:.1f}" y="340" text-anchor="middle">{tick}</text>')
+    note(x2, (copy["p2_foot1"], copy["p2_foot2"]))
 
-    parts.append(f'<text class="cb-label" x="{x2 + pad}" y="306">{escape(copy["p2_err_heading"])}</text>')
-    err_rows = [
-        (copy["p2_err_rows"][0], err["dropped_comparison_pct"], "cb-ochre"),
-        (copy["p2_err_rows"][1], err["dropped_material_color_pct"], "cb-slate"),
-        (copy["p2_err_rows"][2], err["dropped_negation_pct"], "cb-clay"),
-    ]
-    err_track_x = x2 + 100
-    err_track_w = 168
-    for idx, (lbl, pct, cls) in enumerate(err_rows):
-        ey = 318 + idx * 22
-        ew = err_track_w * (pct / 100.0)
-        parts.append(f'<text class="cb-legend" x="{x2 + pad}" y="{ey + 9.5}">{escape(lbl)}</text>')
-        parts.append(f'<rect class="cb-track" x="{err_track_x}" y="{ey}" width="{err_track_w}" height="11" rx="2"/>')
-        parts.append(f'<rect class="{cls}" x="{err_track_x}" y="{ey}" width="{ew:.1f}" height="11" rx="2"/>')
-        parts.append(f'<text class="cb-val" x="{err_track_x + err_track_w + 10}" y="{ey + 9.5}">{pct:.1f}%</text>')
-    parts.append(f'<text class="cb-sub" x="{x2 + pad}" y="396">{escape(copy["p2_foot"])}</text>')
-
-    # Panel 03 — 2025 catalog audit, INPUT join, and duplicate-cluster split
+    # Panel 03 — 2025 catalog audit, INPUT join, and physical-cluster split
     x3 = x2 + panel_w + gap
     panel(3, x3, "2025 · CATALOG AUDIT", copy["p3_title"], copy["p3_sub"])
 
@@ -373,12 +587,12 @@ def render_benchmark_charts_svg(
     cat_names = copy["p3_cats"]
     cat_counts = (cat["categories"]["가전"], cat["categories"]["뷰티"], cat["categories"]["생활"])
 
-    hb = 118
+    hb = 122
     block_head(hb, copy["p3_b1"], f"{cat['verified_photos']}/{total}")
     stacked(hb + 9, [(n, "cb-sage", f"{name} {n}") for name, n in zip(cat_names, cat_counts)])
     parts.append(f'<text class="cb-legend" x="{x3 + pad}" y="{hb + 46}">{escape(copy["p3_b1_cap"])}</text>')
 
-    hb = 192
+    hb = 200
     seg_names = copy["p3_b2_segs"]
     block_head(hb, copy["p3_b2"], f"{cat['input_verified']}/{total}")
     stacked(
@@ -399,7 +613,7 @@ def render_benchmark_charts_svg(
         ],
     )
 
-    hb = 266
+    hb = 278
     split = cat["split"]
     block_head(hb, copy["p3_b3"], copy["p3_b3_val"])
     stacked(
@@ -421,7 +635,7 @@ def render_architecture_svg(*, lang: str = "ko") -> str:
     """Render a layered vector system architecture diagram for README and visual report."""
     _validate_lang(lang)
     width = 1120
-    height = 360
+    height = 372
     aria = (
         "Multimodal CMF System Architecture"
         if lang == "en"
@@ -461,7 +675,7 @@ def render_architecture_svg(*, lang: str = "ko") -> str:
         style.append(f"  .ca-band-{tone} {{ fill: {tint}; }}")
 
     parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="780" height="251" role="img" aria-label="{escape(aria)}">',
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="780" height="259" role="img" aria-label="{escape(aria)}">',
         f"<title>{escape(aria)}</title>",
         "<style>",
         *style,
@@ -475,7 +689,7 @@ def render_architecture_svg(*, lang: str = "ko") -> str:
 
     columns = [
         (24, "01", "DATA ASSETS"),
-        (295, "02", "RETRIEVAL & EVALUATION"),
+        (295, "02", "RETRIEVAL & ADAPTERS"),
         (590, "03", "STATE & TELEMETRY"),
         (860, "04", "STUDIOS"),
     ]
@@ -485,26 +699,26 @@ def render_architecture_svg(*, lang: str = "ko") -> str:
 
     if lang == "en":
         nodes = [
-            ("neutral", 24, 34, 225, 128, "DATA ASSET A (PRIVATE)", "2025 Catalog & Workbook", ["190 texts + 190 verified photos", "INPUT verified 172 / isolated 18", "cmf.evidence · cmf.workbook"], False),
-            ("neutral", 24, 194, 225, 130, "DATA ASSET B (SEPARATE)", "Prior Response Corpus", ["180 items (A–E) x 112 = 4,032", "Equal set weight set_macro", "cmf.splits · cmf.evaluation"], False),
-            ("slate", 295, 34, 250, 148, "SEARCH & DIAGNOSTIC CORE", "Negation · RRF · Contrasts", ["Korean negation clause demotion", "RRF (raw BM25 + verified facets)", "Single-facet diagnostic pairs", "cmf.retrieval · register_ranker"], False),
-            ("ochre", 295, 204, 250, 120, "BENCHMARK & M3 HOOKS", "Independent Query Eval", ["cmf.benchmark (Recall@20, nDCG@5)", "avoid_violation@5 · p50/p95 ms", "EmbeddingGemma 2 / Ollama hook"], False),
-            ("neutral", 590, 34, 225, 290, "STATE & M2 TELEMETRY", "Sessions · Privacy · Logs", ["Outside-repo 0o600 storage", "*.state.json + *.events.jsonl", "Exposure & approval telemetry", "Ind undo stack & transfer eval", "Grp blind lock before reveal", "Peer Brier · versioned rules", "independent_queries.jsonl"], False),
-            ("sage", 860, 34, 236, 136, "TRACK A · WEB STUDIO", "Ind · Intent Studio", ["Hypothesis blind until 1st pick", "Photo pin (x,y) · evidence modal", "Card order lock · .md/.json brief"], True),
-            ("sage", 860, 188, 236, 136, "TRACK B · WEB STUDIO", "Grp · Shared Criteria", ["Blind submit → group reveal", "2x2 mismatch · AI draft → approve", "Rule-breakers & blind transfer"], True),
+            ("neutral", 24, 34, 225, 132, "DATA ASSET A (PRIVATE)", "2025 Catalog & Workbook", ["190 texts + 190 verified photos", "182 physical clusters (8 dedup)", "INPUT verified 172 / isolated 18", "cmf.evidence · cmf.workbook"], False),
+            ("neutral", 24, 198, 225, 134, "DATA ASSET B (SEPARATE)", "Prior Response Corpus", ["180 items (A–E) × 112 = 4,032", "Equal set weight set_macro", "BM25 + BGE-M3 RRF LOPO", "cmf.splits · cmf.evaluation"], False),
+            ("slate", 295, 34, 250, 148, "SEARCH & DIAGNOSTIC CORE", "Negation · Dedup · RRF", ["Korean negation clause demotion", "190 → 182 cluster deduplication", "1-facet diagnostic contrast pairs", "cmf.retrieval · register_ranker"], False),
+            ("ochre", 295, 204, 250, 128, "ADAPTERS & BENCHMARK", "Dense · Multimodal · Eval", ["BGE-M3 / KoSimCSE / Ollama", "EmbeddingGemma 2 (Text+Vision)", "cmf.benchmark (Recall/nDCG)", "cmf.adapters.multimodal"], False),
+            ("neutral", 590, 34, 225, 298, "STATE & M2 TELEMETRY", "Sessions · Privacy · Pilot", ["Outside-repo 0o600 storage", "*.state.json + *.events.jsonl", "--study-lock condition guard", "Token auth (403) & 4s sync", "BGE-M3 semantic alignment sim", "Jaccard/Brier · auto audit", "cmf.analyze_sessions (M3)"], False),
+            ("sage", 860, 34, 236, 140, "TRACK A · WEB STUDIO", "Ind · Intent Studio", ["Hypothesis blind until 1st pick", "1-click hypothesis → filter", "Photo pin (x,y) · boundary check", "Undo stack · .md/.json brief"], True),
+            ("sage", 860, 192, 236, 140, "TRACK B · WEB STUDIO", "Grp · Shared Criteria", ["Multi-device blind invite links", "2×2 mismatch · semantic sim", "Scope rules v1→v2 · breakers", "Blind review & auto audit"], True),
         ]
-        legend_items = ("Data & event flow", "M3 evaluation hook · ranker registry")
+        legend_items = ("Core data & event flow", "Optional dense/multimodal adapter & benchmark hook")
     else:
         nodes = [
-            ("neutral", 24, 34, 225, 128, "DATA ASSET A (PRIVATE)", "2025 카탈로그 · 워크북", ["190종 감성원문 + 190 검증사진", "INPUT 코드검증 172 / 격리 18", "cmf.evidence · cmf.workbook"], False),
-            ("neutral", 24, 194, 225, 130, "DATA ASSET B (SEPARATE)", "선행 응답 코퍼스", ["180종(A–E) × 112명 = 4,032건", "세트 동일가중 set_macro", "cmf.splits · cmf.evaluation"], False),
-            ("slate", 295, 34, 250, 148, "SEARCH & DIAGNOSTIC CORE", "부정어 분리 · RRF · 대비쌍", ["한국어 부정어 자동 분리/감점", "RRF(원문 BM25 + 검증속성)", "구조속성 1개 집중 대비쌍 선택", "cmf.retrieval · register_ranker"], False),
-            ("ochre", 295, 204, 250, 120, "BENCHMARK & M3 HOOKS", "독립 질의 평가 · 멀티모달", ["cmf.benchmark (Recall@20, nDCG@5)", "avoid_violation@5 · 지연 p50/p95", "EmbeddingGemma 2 / Ollama 대비"], False),
-            ("neutral", 590, 34, 225, 290, "STATE & M2 TELEMETRY", "세션 · 프라이버시 · 로그", ["cmf.sessions (저장소 밖 0o600)", "*.state.json + *.events.jsonl", "인과/노출순서/승인상태 기록", "개인 Undo 스택 & 전이 검증", "팀 동시공개 전 응답 격리", "상호예측 Brier · 규칙버전 v+1", "독립 질의 independent_queries"], False),
-            ("sage", 860, 34, 236, 136, "TRACK A · WEB STUDIO", "Ind · 개인 의도 스튜디오", ["가설 공개 잠금 (첫 선택 후 공개)", "사진 포커스 핀 (x,y) · 근거 모달", "카드 순서 고정 · 브리프 .md/.json"], True),
-            ("sage", 860, 188, 236, 136, "TRACK B · WEB STUDIO", "Grp · 팀 공동 기준 스튜디오", ["비공개 제출 → 동시 공개", "2×2 불일치 진단 · AI 초안→승인", "규칙 경계 반례 · 블라인드 독립심사"], True),
+            ("neutral", 24, 34, 225, 132, "DATA ASSET A (PRIVATE)", "2025 카탈로그 · 워크북", ["190 감성원문 + 190 검증사진", "182 물리 클러스터 (중복 8쌍 통합)", "INPUT 코드검증 172 / 격리 18", "cmf.evidence · cmf.workbook"], False),
+            ("neutral", 24, 198, 225, 134, "DATA ASSET B (SEPARATE)", "선행 응답 코퍼스", ["180종(A–E) × 112명 = 4,032건", "5세트 동일가중 set_macro", "BM25 + BGE-M3 RRF LOPO", "cmf.splits · cmf.evaluation"], False),
+            ("slate", 295, 34, 250, 148, "SEARCH & DIAGNOSTIC CORE", "부정어 · 중복제거 · RRF", ["한국어 부정어 절 분리·감점", "물리 클러스터 190→182 중복 제거", "단일 구조속성 진단 대비쌍", "cmf.retrieval · register_ranker"], False),
+            ("ochre", 295, 204, 250, 128, "ADAPTERS & BENCHMARK", "밀집 · 멀티모달 · 평가", ["BGE-M3 / KoSimCSE / Ollama", "EmbeddingGemma 2 (Text+Vision)", "cmf.benchmark (Recall/nDCG)", "cmf.adapters.multimodal"], False),
+            ("neutral", 590, 34, 225, 298, "STATE & M2 TELEMETRY", "세션 · 프라이버시 · 파일럿", ["저장소 밖 0o600 강제 격리", "*.state.json + *.events.jsonl", "--study-lock 실험 조건 잠금", "토큰 403 격리 · 4초 자동 동기화", "BGE-M3 의미 유사도 자동 연동", "Jaccard/Brier · 자동 제약 감사", "cmf.analyze_sessions (M3)"], False),
+            ("sage", 860, 34, 236, 140, "TRACK A · WEB STUDIO", "Ind · 개인 의도 스튜디오", ["첫 선택 후 AI 가설 공개(잠금)", "가설 → 검색 필터 원클릭 반영", "사진 핀 (x,y) · 경계 전이 검증", "Undo 스택 · .md/.json 브리프"], True),
+            ("sage", 860, 192, 236, 140, "TRACK B · WEB STUDIO", "Grp · 팀 공동 기준 스튜디오", ["멀티 기기 블라인드 초대 링크", "2×2 불일치 · 임베딩 의미 진단", "scope 규칙 v1→v2 · 경계 반례", "블라인드 독립심사 · 자동 감사"], True),
         ]
-        legend_items = ("데이터 · 이벤트 흐름", "M3 평가 훅 · 랭커 등록 (register_ranker)")
+        legend_items = ("핵심 데이터 · 이벤트 흐름", "선택적 밀집/멀티모달 어댑터 · 벤치마크 훅")
 
     band_h = 48
     for tone, x, y, w, h, kicker, title, bullets, layered in nodes:
@@ -526,27 +740,26 @@ def render_architecture_svg(*, lang: str = "ko") -> str:
             parts.append(f'<circle class="ca-accent-{tone}" cx="{x + 17}" cy="{by - 3.5}" r="1.8"/>')
             parts.append(f'<text class="ca-b" x="{x + 25}" y="{by}">{escape(line)}</text>')
 
-    # Privacy pill anchored at the base of the State & Telemetry card.
     pill_text = "0o600 · OUTSIDE REPO"
-    pill_w = 140
-    parts.append(f'<rect class="ca-pill" x="604" y="290" width="{pill_w}" height="20" rx="10"/>')
-    parts.append(f'<text class="ca-pill-t" x="{604 + pill_w / 2:.1f}" y="303" text-anchor="middle">{escape(pill_text)}</text>')
+    pill_w = 144
+    parts.append(f'<rect class="ca-pill" x="604" y="302" width="{pill_w}" height="20" rx="10"/>')
+    parts.append(f'<text class="ca-pill-t" x="{604 + pill_w / 2:.1f}" y="315" text-anchor="middle">{escape(pill_text)}</text>')
 
     arrows = [
-        ("flow", 249, 98, 292, 98),
-        ("flow", 249, 259, 292, 259),
+        ("flow", 249, 100, 292, 100),
+        ("flow", 249, 265, 292, 265),
         ("flow", 545, 108, 587, 108),
-        ("hook", 545, 264, 587, 264),
-        ("flow", 815, 102, 857, 102),
-        ("flow", 815, 256, 857, 256),
-        ("hook", 420, 184, 420, 201),
+        ("hook", 545, 268, 587, 268),
+        ("flow", 815, 104, 857, 104),
+        ("flow", 815, 262, 857, 262),
+        ("hook", 420, 204, 420, 185),
     ]
     for kind, ax1, ay1, ax2, ay2 in arrows:
         parts.append(f'<circle class="ca-dot-{kind}" cx="{ax1}" cy="{ay1}" r="2.4"/>')
         parts.append(f'<path class="ca-{kind}" d="M {ax1} {ay1} L {ax2} {ay2}"/>')
 
     lx = 24.0
-    ly = 346
+    ly = 358
     for kind, label in zip(("flow", "hook"), legend_items):
         parts.append(f'<line class="ca-{kind}-key" x1="{lx:.1f}" y1="{ly - 3.5}" x2="{lx + 22:.1f}" y2="{ly - 3.5}"/>')
         parts.append(f'<text class="ca-legend" x="{lx + 30:.1f}" y="{ly}">{escape(label)}</text>')
@@ -569,13 +782,15 @@ def write_visual_html_report(
         raise ValueError("Visual HTML report must be saved outside this repository.")
     destination.parent.mkdir(parents=True, exist_ok=True)
 
-    charts_svg = render_benchmark_charts_svg(stats)
-    arch_svg = render_architecture_svg()
+    pipeline_svg = render_pipeline_flow_svg(lang="ko")
+    charts_svg = render_benchmark_charts_svg(stats, lang="ko")
+    arch_svg = render_architecture_svg(lang="ko")
     prior = stats["prior_confirmed"]
     m0 = stats["m0_bm25"]
+    dense = stats.get("dense_lopo", DEFAULT_REPORT_STATS["dense_lopo"])
     cat = stats["catalog_2025"]
     neg = stats["negation_audit"]
-    m0_delta = m0["set_macro_expanded"]["top5"] - m0["set_macro_raw"]["top5"]
+    bge_gain = dense["bge_m3_rrf"]["top5"] - m0["set_macro_raw"]["top5"]
     isolated = cat["total"] - cat["input_verified"]
 
     html_doc = f"""<!doctype html>
@@ -606,7 +821,7 @@ def write_visual_html_report(
   .eyebrow b {{ color: var(--slate); font-weight: 700; }}
   .eyebrow .sep {{ width: 22px; height: 1px; background: var(--stone-2); }}
   h1 {{ margin: 1rem 0 .85rem; font-size: clamp(1.6rem, 2.8vw, 2.2rem); line-height: 1.18; font-weight: 760; letter-spacing: -0.025em; max-width: 30ch; }}
-  .lede {{ max-width: 72ch; color: var(--ink-2); font-size: .975rem; }}
+  .lede {{ max-width: 74ch; color: var(--ink-2); font-size: .975rem; }}
   .chips {{ display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.2rem; }}
   .chip {{ font: 600 .6875rem/1 var(--font-mono); letter-spacing: .06em; padding: .45rem .7rem; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--stone); }}
   .kpi-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 0 0 2.4rem; box-shadow: var(--shadow-lift); }}
@@ -614,7 +829,7 @@ def write_visual_html_report(
   .kpi::before {{ content: ""; position: absolute; left: 1.3rem; top: 0; width: 28px; height: 3px; background: var(--tone); }}
   .kpi .idx {{ font: 700 .6875rem/1 var(--font-mono); letter-spacing: .1em; color: var(--tone); }}
   .kpi .lbl {{ display: block; margin-top: .55rem; font-size: .78rem; font-weight: 600; color: var(--stone); }}
-  .kpi .val {{ display: block; margin: .4rem 0 .3rem; font-size: 1.65rem; line-height: 1.15; font-weight: 760; letter-spacing: -0.025em; color: var(--ink); font-variant-numeric: tabular-nums; }}
+  .kpi .val {{ display: block; margin: .4rem 0 .3rem; font-size: 1.55rem; line-height: 1.15; font-weight: 760; letter-spacing: -0.025em; color: var(--ink); font-variant-numeric: tabular-nums; }}
   .kpi .val small {{ font-size: .62em; font-weight: 650; color: var(--stone); letter-spacing: 0; }}
   .kpi .sub {{ display: block; font-size: .78rem; color: var(--stone); }}
   .tone-sage {{ --tone: var(--sage); }} .tone-slate {{ --tone: var(--slate); }} .tone-clay {{ --tone: var(--clay); }} .tone-ochre {{ --tone: var(--ochre); }}
@@ -630,11 +845,12 @@ def write_visual_html_report(
   th {{ font: 600 .6875rem/1.2 var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--stone); background: var(--paper); }}
   tbody tr:last-child td {{ border-bottom: 0; }}
   td strong {{ font-weight: 700; color: var(--ink); }}
-  .table-wrap {{ overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }}
+  .table-wrap {{ overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; margin-top: 1rem; }}
   .pill {{ display: inline-block; margin-top: .4rem; padding: .2rem .55rem; border-radius: 999px; font: 700 .6875rem/1.2 var(--font-mono); letter-spacing: .04em; }}
   .pill.sage {{ background: var(--sage-tint); color: var(--sage); }}
   .pill.clay {{ background: var(--clay-tint); color: var(--clay); }}
   .pill.slate {{ background: var(--slate-tint); color: var(--slate); }}
+  .pill.ochre {{ background: var(--ochre-tint); color: var(--ochre); }}
   code {{ font-family: var(--font-mono); background: var(--paper); padding: .08rem .35rem; border-radius: 3px; font-size: .84em; color: var(--ink-2); }}
   footer {{ margin-top: 2.2rem; padding-top: 1.2rem; border-top: 1px solid var(--line); font: 500 .6875rem/1.6 var(--font-mono); letter-spacing: .06em; color: var(--stone-2); }}
 </style>
@@ -643,12 +859,12 @@ def write_visual_html_report(
 <main>
   <header class="masthead">
     <div class="eyebrow"><b>CMF</b><span class="sep"></span><span>Verification &amp; System Report</span><span class="sep"></span><span>Offline · Private</span></div>
-    <h1>Multimodal CMF 연구 리셋 &amp; 로컬 스튜디오 종합 보고서</h1>
-    <p class="lede">확정 정량 근거(<code>final/INDEX.md</code>), M0 텍스트 베이스라인, 2025 신규 {cat['total']}종 카탈로그 감사, 심층 감사 결함 수정 및 로컬 웹 스튜디오(Track A·B) 구현 결과를 한 화면에 정리했습니다.</p>
+    <h1>Multimodal CMF 파이프라인 &amp; 정량 검증 종합 보고서</h1>
+    <p class="lede">확정 선행 근거(<code>final/INDEX.md</code>), M0 BM25 → 동결 <code>BAAI/bge-m3</code> RRF LOPO 실측, 2025 신규 {cat['total']}종({cat['clusters']} 물리 클러스터) 감사, 그리고 Track A·B 로컬 스튜디오 고도화 결과를 한눈에 정리했습니다.</p>
     <div class="chips">
       <span class="chip">PRIOR · final/INDEX.md</span>
-      <span class="chip">M0 · LOPO set_macro</span>
-      <span class="chip">CATALOG · 2025 AUDIT</span>
+      <span class="chip">LOPO · BM25 + BGE-M3 RRF</span>
+      <span class="chip">CATALOG · 190 → 182 CLUSTERS</span>
       <span class="chip">CSP · default-src 'none'</span>
     </div>
   </header>
@@ -658,65 +874,85 @@ def write_visual_html_report(
       <span class="idx">01</span>
       <span class="lbl">확정 선행 시편 신호 (36개 세트 평균)</span>
       <span class="val">{prior['top5']:.1f}% <small>Top-5</small></span>
-      <span class="sub">Top-1 {prior['top1']:.1f}% · AUC {prior['auc']:.1f}% (라벨 셔플 {prior['shuffle_top1']:.1f}%)</span>
+      <span class="sub">Top-1 {prior['top1']:.1f}% · AUC {prior['auc']:.1f}% (셔플 {prior['shuffle_top1']:.1f}%)</span>
     </div>
     <div class="kpi tone-slate">
       <span class="idx">02</span>
-      <span class="lbl">M0 텍스트 LOPO (set_macro)</span>
-      <span class="val">{m0['set_macro_raw']['top5']:.2f}% <small>Top-5</small></span>
-      <span class="sub">원문 Top-1 {m0['set_macro_raw']['top1']:.2f}% · 자동확장 {m0['set_macro_expanded']['top5']:.2f}% ({m0_delta:+.2f}%p)</span>
+      <span class="lbl">동결 BGE-M3 + BM25 RRF (LOPO)</span>
+      <span class="val">{dense['bge_m3_rrf']['top5']:.2f}% <small>Top-5</small></span>
+      <span class="sub">원문 BM25 {m0['set_macro_raw']['top5']:.2f}% 대비 {bge_gain:+.2f}%p · Top-1 {dense['bge_m3_rrf']['top1']:.2f}%</span>
     </div>
     <div class="kpi tone-ochre">
       <span class="idx">03</span>
-      <span class="lbl">2025 신규 카탈로그 · 사진 검증</span>
-      <span class="val">{cat['total']}<small>종</small> · {cat['verified_photos']}<small>사진</small></span>
-      <span class="sub">INPUT 코드검증 {cat['input_verified']}건 (상충·미연결 {isolated}건 격리)</span>
+      <span class="lbl">2025 카탈로그 · 물리 클러스터</span>
+      <span class="val">{cat['total']}<small>행</small> → {cat['clusters']}<small>실물</small></span>
+      <span class="sub">검증사진 {cat['verified_photos']}장 · INPUT 검증 {cat['input_verified']}건 (격리 {isolated}건)</span>
     </div>
     <div class="kpi tone-clay">
       <span class="idx">04</span>
-      <span class="lbl">심층 감사 수정 효과 (부정어 · 대비쌍)</span>
+      <span class="lbl">부정어 감사 &amp; 단일속성 대비쌍</span>
       <span class="val">{neg['before_cold_in_top5']}/5 → {neg['after_cold_in_top5']}/5</span>
-      <span class="sub">부정 감점 후 Top-5 냉감 오답 {neg['after_cold_in_top5']}건 · 단일속성 대비쌍 {neg['contrast_after_single_focus']}/3</span>
+      <span class="sub">Top-5 냉감 오답 {neg['after_cold_in_top5']}건 · 단일속성 대비쌍 {neg['contrast_after_single_focus']}/3</span>
     </div>
   </div>
 
   <section class="panel">
-    <div class="panel-head"><span class="num">01</span><div><h2>정량 베이스라인 &amp; 2025 카탈로그 데이터 검수</h2><p class="caption">확정 선행 지표 · M0 LOPO 세트별 Top-5 · 2025 카탈로그 INPUT 조인과 중복 클러스터 분할</p></div></div>
-    <figure class="svg-wrap">{charts_svg}</figure>
+    <div class="panel-head"><span class="num">01</span><div><h2>전체 파이프라인 한눈에 보기 (Track A · Track B)</h2><p class="caption">감성 브리프 입력 → 부정어·클러스터 정제 → 하이브리드 RRF → 개인 의도 스튜디오 / 팀 공동 기준 스튜디오</p></div></div>
+    <figure class="svg-wrap">{pipeline_svg}</figure>
   </section>
 
   <section class="panel">
-    <div class="panel-head"><span class="num">02</span><div><h2>시스템 아키텍처 및 데이터 경계</h2><p class="caption">데이터 자산 → 검색·진단 코어 → 세션·텔레메트리 → Track A·B 스튜디오</p></div></div>
+    <div class="panel-head"><span class="num">02</span><div><h2>정량 베이스라인 · Dense RRF LOPO 실측 · 2025 카탈로그 검수</h2><p class="caption">선행 확정 신호 · 112명 4,032질의 set_macro LOPO · 2025 신규 190종 감사</p></div></div>
+    <figure class="svg-wrap">{charts_svg}</figure>
+    <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>모델 / 방식 (within-set LOPO · set_macro)</th><th>차원</th><th>Top-1</th><th>Top-5</th><th>Top-10</th><th>MRR</th><th>nDCG@10</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>자동 확장 BM25 (M0 대조군)</td><td>—</td><td>{m0['set_macro_expanded']['top1']:.2f}%</td><td>{m0['set_macro_expanded']['top5']:.2f}%</td><td>{m0['set_macro_expanded']['top10']:.2f}%</td><td>{m0['set_macro_expanded']['mrr']:.4f}</td><td>—</td></tr>
+        <tr><td>원문 BM25 (M0 기준선)</td><td>—</td><td>{m0['set_macro_raw']['top1']:.2f}%</td><td>{m0['set_macro_raw']['top5']:.2f}%</td><td>{m0['set_macro_raw']['top10']:.2f}%</td><td>{m0['set_macro_raw']['mrr']:.4f}</td><td>{m0['set_macro_raw']['ndcg10']:.4f}</td></tr>
+        <tr><td><code>BM-K/KoSimCSE-roberta</code> (Dense)</td><td>{dense['kosimcse_dense']['dim']}</td><td>{dense['kosimcse_dense']['top1']:.2f}%</td><td>{dense['kosimcse_dense']['top5']:.2f}%</td><td>{dense['kosimcse_dense']['top10']:.2f}%</td><td>{dense['kosimcse_dense']['mrr']:.4f}</td><td>{dense['kosimcse_dense']['ndcg10']:.4f}</td></tr>
+        <tr><td><code>BM25 + KoSimCSE-roberta</code> (RRF k=60)</td><td>{dense['kosimcse_rrf']['dim']}</td><td>{dense['kosimcse_rrf']['top1']:.2f}%</td><td>{dense['kosimcse_rrf']['top5']:.2f}%</td><td>{dense['kosimcse_rrf']['top10']:.2f}%</td><td>{dense['kosimcse_rrf']['mrr']:.4f}</td><td>{dense['kosimcse_rrf']['ndcg10']:.4f}</td></tr>
+        <tr><td><code>BAAI/bge-m3</code> (Dense)</td><td>{dense['bge_m3_dense']['dim']}</td><td>{dense['bge_m3_dense']['top1']:.2f}%</td><td>{dense['bge_m3_dense']['top5']:.2f}%</td><td>{dense['bge_m3_dense']['top10']:.2f}%</td><td>{dense['bge_m3_dense']['mrr']:.4f}</td><td>{dense['bge_m3_dense']['ndcg10']:.4f}</td></tr>
+        <tr><td><strong><code>BM25 + BAAI/bge-m3</code> (RRF k=60)</strong></td><td><strong>{dense['bge_m3_rrf']['dim']}</strong></td><td><strong>{dense['bge_m3_rrf']['top1']:.2f}%</strong></td><td><strong>{dense['bge_m3_rrf']['top5']:.2f}%</strong></td><td><strong>{dense['bge_m3_rrf']['top10']:.2f}%</strong></td><td><strong>{dense['bge_m3_rrf']['mrr']:.4f}</strong></td><td><strong>{dense['bge_m3_rrf']['ndcg10']:.4f}</strong></td></tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><span class="num">03</span><div><h2>시스템 아키텍처 및 프라이버시 경계</h2><p class="caption">데이터 자산 분리 → 검색·어댑터 → 상태·텔레메트리(0o600) → Track A·B 스튜디오</p></div></div>
     <figure class="svg-wrap">{arch_svg}</figure>
   </section>
 
   <section class="panel">
-    <div class="panel-head"><span class="num">03</span><div><h2>심층 감사에서 발견·수정한 핵심 결함 4건</h2><p class="caption">감사 전 문제와 수정 후 검증 결과</p></div></div>
+    <div class="panel-head"><span class="num">04</span><div><h2>주요 감사 수정 및 Stage 1–3 고도화 요약</h2><p class="caption">실데이터 검증과 코드 경화를 통해 해소한 핵심 결함</p></div></div>
     <div class="table-wrap">
     <table>
       <thead>
-        <tr><th>영역</th><th>감사 전 문제</th><th>수정 및 검증 결과</th></tr>
+        <tr><th>영역</th><th>개선 전 한계</th><th>구현 및 검증 결과</th></tr>
       </thead>
       <tbody>
         <tr>
-          <td><strong>한국어 부정어 역전</strong><br><span class="pill clay">Retrieval Bug</span></td>
-          <td><code>"{escape(neg['query'])}"</code> 검색 시 <code>차갑지</code> n-gram이 긍정 점수로 매칭되어 상위 5개 중 {neg['before_cold_in_top5']}개가 차가운/병원 관련 시편이었음.</td>
-          <td><code>parse_negated_clauses()</code>로 부정 절과 어근(<code>병원, 차갑, 차가</code>)을 분리·감점해 <strong>대표 후보 5개 중 오답 {neg['after_cold_in_top5']}건</strong>, 반례 {neg['after_counterexamples']}건으로 분리.</td>
+          <td><strong>한국어 부정어 &amp; 중복 클러스터</strong><br><span class="pill clay">Retrieval</span></td>
+          <td>부정어 역전(Top-5 냉감 오답 {neg['before_cold_in_top5']}/5) 및 카테고리 간 중복 시편 8쌍이 검색·대비쌍에 동시 노출.</td>
+          <td><code>parse_negated_clauses()</code> + 2자 이하 토큰 경계 매칭으로 오답 <strong>{neg['after_cold_in_top5']}/5</strong>, <code>physical_cluster_id</code>로 <strong>190 → {cat['clusters']} 실물</strong> 중복 제거.</td>
         </tr>
         <tr>
-          <td><strong>대비쌍 장문 속성 오염</strong><br><span class="pill clay">Contrast Bug</span></td>
-          <td><code>제품 특징</code>·<code>소재 기술</code> 장문 서술이 모두 달라 실데이터 상위 12개에서 <code>single_facet_focus=True</code> 쌍이 {neg['contrast_before_single_focus']}건이었음.</td>
-          <td><code>STRUCTURED_DIAGNOSTIC_FACETS</code>를 우선 비교해 <strong>상위 3쌍 모두 단일 구조 속성 집중</strong>(예: <code>외관느낌 Leather-like vs Rubber-like</code>).</td>
+          <td><strong>단일속성 대비 → 원클릭 필터</strong><br><span class="pill slate">Track A</span></td>
+          <td>장문 서술 차이로 단일속성 대비쌍이 {neg['contrast_before_single_focus']}/3건이었고, 가설 승인 후 필터 반영이 수동이었음.</td>
+          <td>구조속성 우선 비교로 <strong>{neg['contrast_after_single_focus']}/3</strong> 달성, 공개 가설에서 <code>apply_pair_facet</code> 원클릭 반영 및 경계선 미공개 전이 쌍 자동 추출.</td>
         </tr>
         <tr>
-          <td><strong>카탈로그 평가 하네스 부재</strong><br><span class="pill slate">Benchmark</span></td>
-          <td>{cat['total']}종 카탈로그 대상 Recall@20·nDCG@5·회피 위반율을 재는 독립 평가 도구가 없었음.</td>
-          <td><code>cmf.benchmark</code> + 앱 내 <code>독립 질의 수집</code>(<code>independent_queries.jsonl</code>) 추가로 EmbeddingGemma 2 비교 준비 완료.</td>
+          <td><strong>멀티 기기 블라인드 &amp; 의미 진단</strong><br><span class="pill sage">Track B</span></td>
+          <td>단일 브라우저 수동 전환 의존, 어휘 Jaccard만으로는 유의어(<code>차분한 무광</code> vs <code>정적인 매트</code>) 미탐지.</td>
+          <td>구성원별 토큰 링크·<code>403</code> 격리·4초 동기화, <code>BGE-M3</code> 유사도(<code>{neg['semantic_synonym_sim']:.2f}</code> vs 반대 <code>{neg['semantic_opposite_range']}</code>) 자동 연동 및 <code>auto_constraint_audit</code>.</td>
         </tr>
         <tr>
-          <td><strong>웹 스튜디오 연구 엄격성</strong><br><span class="pill sage">HCI Rigor</span></td>
-          <td>세션 이어하기, 사진 포커스 핀, 블라인드 전이 심사, 회고 기록, 지연 측정이 빠져 있었음.</td>
-          <td>세션 복구, 클릭 핀 <code>(x,y)</code>, 전체 근거 모달, 블라인드 <code>reveal_transfer</code>, <code>latency_ms</code> 텔레메트리 통합 완료.</td>
+          <td><strong>파일럿 엄격성 &amp; 오프라인 Dense</strong><br><span class="pill ochre">Evaluation</span></td>
+          <td>실험 중 조건 변경 위험 및 로컬 Dense 실측 부재.</td>
+          <td><code>--study-lock</code> 서버 잠금, <code>cmf.analyze_sessions</code> 익명 집계, Apple M3 Pro MPS <code>BGE-M3 + BM25 RRF</code> LOPO <strong>Top-5 {dense['bge_m3_rrf']['top5']:.2f}%</strong> 실측.</td>
         </tr>
       </tbody>
     </table>
@@ -724,15 +960,15 @@ def write_visual_html_report(
   </section>
 
   <section class="panel">
-    <div class="panel-head"><span class="num">04</span><div><h2>실행 명령 빠른 안내</h2><p class="caption">모든 명령은 저장소 루트에서 실행</p></div></div>
+    <div class="panel-head"><span class="num">05</span><div><h2>실행 명령 빠른 안내</h2><p class="caption">모든 명령은 저장소 루트에서 실행</p></div></div>
     <div class="table-wrap">
     <table>
       <thead><tr><th>목적</th><th>명령 (저장소 루트)</th></tr></thead>
       <tbody>
-        <tr><td>로컬 웹 스튜디오 실행</td><td><code>python3 -m cmf.webapp --open</code></td></tr>
-        <tr><td>고정 분할 확인 ({m0['participants']}명 / {cat['total']}카탈로그)</td><td><code>python3 -m cmf.splits responses</code> · <code>python3 -m cmf.splits catalog</code></td></tr>
-        <tr><td>LOPO 세트 동일 가중 평가 &amp; 오류 요약</td><td><code>python3 -m cmf.evaluation lopo --scope within-set</code> · <code>python3 -m cmf.evaluation errors</code></td></tr>
-        <tr><td>독립 질의 카탈로그 벤치마크</td><td><code>python3 -m cmf.benchmark --queries &lt;independent_queries.jsonl&gt;</code></td></tr>
+        <tr><td>로컬 웹 스튜디오 기본 실행 (Stdlib)</td><td><code>python3 -m cmf.webapp --open</code></td></tr>
+        <tr><td>BGE-M3 하이브리드 검색 + Track B 의미 진단 동시 연동</td><td><code>python -m cmf.webapp --open --embedding-cache "bge=$HOME/Desktop/CMF-private/cache/embeddings/catalog-bge-m3-text.json"</code></td></tr>
+        <tr><td>파일럿 실험 조건 잠금 모드</td><td><code>python3 -m cmf.webapp --study-lock --open</code></td></tr>
+        <tr><td>독립 질의 벤치마크 &amp; 파일럿 집계</td><td><code>python3 -m cmf.benchmark --queries &lt;independent_queries.jsonl&gt;</code> · <code>python3 -m cmf.analyze_sessions</code></td></tr>
       </tbody>
     </table>
     </div>
@@ -773,6 +1009,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             svg_dir = args.svg_dir.expanduser()
             svg_dir.mkdir(parents=True, exist_ok=True)
             if args.lang in ("ko", "both"):
+                (svg_dir / "pipeline-flow.svg").write_text(
+                    render_pipeline_flow_svg(lang="ko"), encoding="utf-8"
+                )
                 (svg_dir / "benchmark-charts.svg").write_text(
                     render_benchmark_charts_svg(stats, lang="ko"), encoding="utf-8"
                 )
@@ -780,6 +1019,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                     render_architecture_svg(lang="ko"), encoding="utf-8"
                 )
             if args.lang in ("en", "both"):
+                (svg_dir / "pipeline-flow-en.svg").write_text(
+                    render_pipeline_flow_svg(lang="en"), encoding="utf-8"
+                )
                 (svg_dir / "benchmark-charts-en.svg").write_text(
                     render_benchmark_charts_svg(stats, lang="en"), encoding="utf-8"
                 )

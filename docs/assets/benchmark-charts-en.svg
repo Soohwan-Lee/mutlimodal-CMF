@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 430" width="780" height="305" role="img" aria-label="Multimodal CMF empirical baselines and 2025 catalog audit">
-<title>Multimodal CMF empirical baselines and 2025 catalog audit</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 448" width="780" height="312" role="img" aria-label="Multimodal CMF empirical baselines, dense RRF LOPO gains, and 2025 catalog audit">
+<title>Multimodal CMF empirical baselines, dense RRF LOPO gains, and 2025 catalog audit</title>
 <style>
   .cb-bg { fill: #f6f4ef; }
   .cb-shadow { fill: #15171a; fill-opacity: 0.035; }
@@ -9,28 +9,30 @@
   .cb-kicker { font: 600 9px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #5e646e; letter-spacing: 0.14em; }
   .cb-title { font: 700 13.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.01em; }
   .cb-sub { font: 500 10.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; }
-  .cb-label { font: 600 11px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
-  .cb-legend { font: 500 10.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; }
-  .cb-val { font: 700 11px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #15171a; font-variant-numeric: tabular-nums; }
-  .cb-val-mute { font: 600 9.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #868b93; font-variant-numeric: tabular-nums; }
+  .cb-label { font: 600 10.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
+  .cb-label-b { font: 700 10.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #235c44; }
+  .cb-legend { font: 500 10px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; }
+  .cb-val { font: 700 10.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #15171a; font-variant-numeric: tabular-nums; }
+  .cb-val-sage { font: 700 10.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #235c44; font-variant-numeric: tabular-nums; }
+  .cb-val-mute { font: 600 9px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #868b93; font-variant-numeric: tabular-nums; }
   .cb-axis { font: 500 9px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #868b93; font-variant-numeric: tabular-nums; }
-  .cb-tag { font: 700 8.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: #ffffff; stroke-width: 3px; stroke-linejoin: round; }
   .cb-seg { font: 700 9px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #ffffff; }
   .cb-grid { stroke: #d8d2c6; stroke-width: 1; stroke-dasharray: 2 3; }
   .cb-axisline { stroke: #cdc6b8; stroke-width: 1; }
   .cb-track { fill: #efece4; }
   .cb-note { fill: #efece4; }
   .cb-note-bar { fill: #868b93; }
-  .cb-foot { font: 500 10px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
+  .cb-foot { font: 500 9.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
   .cb-slate { fill: #1b4965; }
   .cb-sage { fill: #235c44; }
   .cb-clay { fill: #a63d24; }
   .cb-ochre { fill: #8f5d14; }
+  .cb-stone { fill: #5e646e; }
   .cb-shuffle { fill: #c9c2b5; }
 </style>
-<rect class="cb-bg" x="0" y="0" width="1100" height="430" rx="12"/>
-<rect class="cb-shadow" x="20" y="20" width="340" height="394" rx="10"/>
-<rect class="cb-card" x="20" y="18" width="340" height="394" rx="10"/>
+<rect class="cb-bg" x="0" y="0" width="1100" height="448" rx="12"/>
+<rect class="cb-shadow" x="20" y="20" width="340" height="412" rx="10"/>
+<rect class="cb-card" x="20" y="18" width="340" height="412" rx="10"/>
 <text class="cb-num" x="40" y="42">01</text>
 <text class="cb-kicker" x="62" y="42">PRIOR · CONFIRMED</text>
 <text class="cb-title" x="40" y="63">Confirmed Prior Signal</text>
@@ -38,155 +40,156 @@
 <line class="cb-rule" x1="40" y1="95" x2="340" y2="95"/>
 <rect class="cb-sage" x="40.0" y="107.0" width="9" height="9" rx="2"/>
 <text class="cb-legend" x="54.0" y="115.0">openai-3-large</text>
-<rect class="cb-shuffle" x="156.2" y="107.0" width="9" height="9" rx="2"/>
-<text class="cb-legend" x="170.2" y="115.0">Label shuffle</text>
-<text class="cb-label" x="40" y="144">Discrimination AUC</text>
-<line class="cb-grid" x1="92.5" y1="150" x2="92.5" y2="180"/>
-<line class="cb-grid" x1="145.0" y1="150" x2="145.0" y2="180"/>
-<line class="cb-grid" x1="197.5" y1="150" x2="197.5" y2="180"/>
-<line class="cb-grid" x1="250.0" y1="150" x2="250.0" y2="180"/>
-<line class="cb-axisline" x1="40" y1="150" x2="40" y2="180"/>
-<rect class="cb-track" x="40" y="152" width="210" height="14" rx="2"/>
-<rect class="cb-sage" x="40" y="152" width="203.7" height="14" rx="2"/>
-<text class="cb-val" x="262" y="163">97.0%</text>
-<rect class="cb-shuffle" x="40" y="170" width="104.8" height="6" rx="1.5"/>
-<text class="cb-val-mute" x="262" y="177">49.9%</text>
-<text class="cb-label" x="40" y="204">Top-5 hit</text>
-<line class="cb-grid" x1="92.5" y1="210" x2="92.5" y2="240"/>
-<line class="cb-grid" x1="145.0" y1="210" x2="145.0" y2="240"/>
-<line class="cb-grid" x1="197.5" y1="210" x2="197.5" y2="240"/>
-<line class="cb-grid" x1="250.0" y1="210" x2="250.0" y2="240"/>
-<line class="cb-axisline" x1="40" y1="210" x2="40" y2="240"/>
-<rect class="cb-track" x="40" y="212" width="210" height="14" rx="2"/>
-<rect class="cb-sage" x="40" y="212" width="201.6" height="14" rx="2"/>
-<text class="cb-val" x="262" y="223">96.0%</text>
-<rect class="cb-shuffle" x="40" y="230" width="29.0" height="6" rx="1.5"/>
-<text class="cb-val-mute" x="262" y="237">13.8%</text>
-<text class="cb-label" x="40" y="264">Top-1 hit</text>
-<line class="cb-grid" x1="92.5" y1="270" x2="92.5" y2="300"/>
-<line class="cb-grid" x1="145.0" y1="270" x2="145.0" y2="300"/>
-<line class="cb-grid" x1="197.5" y1="270" x2="197.5" y2="300"/>
-<line class="cb-grid" x1="250.0" y1="270" x2="250.0" y2="300"/>
-<line class="cb-axisline" x1="40" y1="270" x2="40" y2="300"/>
-<rect class="cb-track" x="40" y="272" width="210" height="14" rx="2"/>
-<rect class="cb-sage" x="40" y="272" width="144.1" height="14" rx="2"/>
-<text class="cb-val" x="262" y="283">68.6%</text>
-<rect class="cb-shuffle" x="40" y="290" width="5.9" height="6" rx="1.5"/>
-<text class="cb-val-mute" x="262" y="297">2.8%</text>
-<text class="cb-axis" x="40.0" y="316" text-anchor="middle">0</text>
-<text class="cb-axis" x="92.5" y="316" text-anchor="middle">25</text>
-<text class="cb-axis" x="145.0" y="316" text-anchor="middle">50</text>
-<text class="cb-axis" x="197.5" y="316" text-anchor="middle">75</text>
-<text class="cb-axis" x="250.0" y="316" text-anchor="middle">100%</text>
-<rect class="cb-note" x="40" y="340" width="300" height="54" rx="6"/>
-<rect class="cb-note-bar" x="50" y="350" width="2" height="34" rx="1"/>
-<text class="cb-foot" x="60" y="363">Top-1 by n responses: 1 → 10.8% · 10 → 64.5%</text>
-<text class="cb-foot" x="60" y="381">Keyword-reduced set gap: .041 → .023</text>
-<rect class="cb-shadow" x="380" y="20" width="340" height="394" rx="10"/>
-<rect class="cb-card" x="380" y="18" width="340" height="394" rx="10"/>
+<rect class="cb-shuffle" x="152.0" y="107.0" width="9" height="9" rx="2"/>
+<text class="cb-legend" x="166.0" y="115.0">Label shuffle</text>
+<text class="cb-label" x="40" y="146">Discrimination AUC</text>
+<line class="cb-grid" x1="93.0" y1="152" x2="93.0" y2="182"/>
+<line class="cb-grid" x1="146.0" y1="152" x2="146.0" y2="182"/>
+<line class="cb-grid" x1="199.0" y1="152" x2="199.0" y2="182"/>
+<line class="cb-grid" x1="252.0" y1="152" x2="252.0" y2="182"/>
+<line class="cb-axisline" x1="40" y1="152" x2="40" y2="182"/>
+<rect class="cb-track" x="40" y="154" width="212" height="14" rx="2"/>
+<rect class="cb-sage" x="40" y="154" width="205.6" height="14" rx="2"/>
+<text class="cb-val" x="264" y="165">97.0%</text>
+<rect class="cb-shuffle" x="40" y="172" width="105.8" height="6" rx="1.5"/>
+<text class="cb-val-mute" x="264" y="179">49.9%</text>
+<text class="cb-label" x="40" y="208">Top-5 hit</text>
+<line class="cb-grid" x1="93.0" y1="214" x2="93.0" y2="244"/>
+<line class="cb-grid" x1="146.0" y1="214" x2="146.0" y2="244"/>
+<line class="cb-grid" x1="199.0" y1="214" x2="199.0" y2="244"/>
+<line class="cb-grid" x1="252.0" y1="214" x2="252.0" y2="244"/>
+<line class="cb-axisline" x1="40" y1="214" x2="40" y2="244"/>
+<rect class="cb-track" x="40" y="216" width="212" height="14" rx="2"/>
+<rect class="cb-sage" x="40" y="216" width="203.5" height="14" rx="2"/>
+<text class="cb-val" x="264" y="227">96.0%</text>
+<rect class="cb-shuffle" x="40" y="234" width="29.3" height="6" rx="1.5"/>
+<text class="cb-val-mute" x="264" y="241">13.8%</text>
+<text class="cb-label" x="40" y="270">Top-1 hit</text>
+<line class="cb-grid" x1="93.0" y1="276" x2="93.0" y2="306"/>
+<line class="cb-grid" x1="146.0" y1="276" x2="146.0" y2="306"/>
+<line class="cb-grid" x1="199.0" y1="276" x2="199.0" y2="306"/>
+<line class="cb-grid" x1="252.0" y1="276" x2="252.0" y2="306"/>
+<line class="cb-axisline" x1="40" y1="276" x2="40" y2="306"/>
+<rect class="cb-track" x="40" y="278" width="212" height="14" rx="2"/>
+<rect class="cb-sage" x="40" y="278" width="145.4" height="14" rx="2"/>
+<text class="cb-val" x="264" y="289">68.6%</text>
+<rect class="cb-shuffle" x="40" y="296" width="5.9" height="6" rx="1.5"/>
+<text class="cb-val-mute" x="264" y="303">2.8%</text>
+<text class="cb-axis" x="40.0" y="330" text-anchor="middle">0</text>
+<text class="cb-axis" x="93.0" y="330" text-anchor="middle">25</text>
+<text class="cb-axis" x="146.0" y="330" text-anchor="middle">50</text>
+<text class="cb-axis" x="199.0" y="330" text-anchor="middle">75</text>
+<text class="cb-axis" x="252.0" y="330" text-anchor="middle">100%</text>
+<rect class="cb-note" x="40" y="356" width="300" height="56" rx="6"/>
+<rect class="cb-note-bar" x="50" y="366" width="2" height="36" rx="1"/>
+<text class="cb-foot" x="60" y="379">Top-1 by n responses: 1 → 10.8% · 10 → 64.5%</text>
+<text class="cb-foot" x="60" y="398">Keyword-reduced set gap: .041 → .023</text>
+<rect class="cb-shadow" x="380" y="20" width="340" height="412" rx="10"/>
+<rect class="cb-card" x="380" y="18" width="340" height="412" rx="10"/>
 <text class="cb-num" x="400" y="42">02</text>
-<text class="cb-kicker" x="422" y="42">M0 · TEXT BASELINE</text>
-<text class="cb-title" x="400" y="63">M0 Text LOPO (112 · 4,032 queries)</text>
-<text class="cb-sub" x="400" y="81">Raw BM25 53.12% vs. expanded 51.91% (-1.21pp)</text>
+<text class="cb-kicker" x="422" y="42">M0 → DENSE RRF · LOPO</text>
+<text class="cb-title" x="400" y="63">Within-Set LOPO (112 · 4,032 queries)</text>
+<text class="cb-sub" x="400" y="81">BGE-M3 + BM25 RRF lifts Top-5 by +10.48pp</text>
 <line class="cb-rule" x1="400" y1="95" x2="700" y2="95"/>
-<rect class="cb-slate" x="400.0" y="107.0" width="9" height="9" rx="2"/>
-<text class="cb-legend" x="414.0" y="115.0">Raw BM25</text>
-<rect class="cb-clay" x="475.2" y="107.0" width="9" height="9" rx="2"/>
-<text class="cb-legend" x="489.2" y="115.0">Expanded (-221 drop / +171 gain)</text>
-<line class="cb-grid" x1="428" y1="214.0" x2="700" y2="214.0"/>
-<line class="cb-grid" x1="428" y1="176.0" x2="700" y2="176.0"/>
-<line class="cb-grid" x1="428" y1="138.0" x2="700" y2="138.0"/>
-<text class="cb-axis" x="422" y="255.0" text-anchor="end">0%</text>
-<text class="cb-axis" x="422" y="217.0" text-anchor="end">25%</text>
-<text class="cb-axis" x="422" y="179.0" text-anchor="end">50%</text>
-<text class="cb-axis" x="422" y="141.0" text-anchor="end">75%</text>
-<rect class="cb-slate" x="441.8" y="166.0" width="16" height="86.0" rx="2"/>
-<rect class="cb-clay" x="459.8" y="166.8" width="16" height="85.2" rx="2"/>
-<text class="cb-tag cb-slate" x="458.8" y="151.0" text-anchor="middle">56.61</text>
-<text class="cb-tag cb-clay" x="458.8" y="161.0" text-anchor="middle">56.08</text>
-<text class="cb-label" x="458.8" y="268" text-anchor="middle">A</text>
-<text class="cb-tag cb-clay" x="458.8" y="281" text-anchor="middle">-0.53</text>
-<rect class="cb-slate" x="495.4" y="166.8" width="16" height="85.2" rx="2"/>
-<rect class="cb-clay" x="513.4" y="168.8" width="16" height="83.2" rx="2"/>
-<text class="cb-tag cb-slate" x="512.4" y="151.8" text-anchor="middle">56.04</text>
-<text class="cb-tag cb-clay" x="512.4" y="161.8" text-anchor="middle">54.71</text>
-<text class="cb-label" x="512.4" y="268" text-anchor="middle">B</text>
-<text class="cb-tag cb-clay" x="512.4" y="281" text-anchor="middle">-1.33</text>
-<rect class="cb-slate" x="549.0" y="172.7" width="16" height="79.3" rx="2"/>
-<rect class="cb-clay" x="567.0" y="175.6" width="16" height="76.4" rx="2"/>
-<text class="cb-tag cb-slate" x="566.0" y="157.7" text-anchor="middle">52.17</text>
-<text class="cb-tag cb-clay" x="566.0" y="167.7" text-anchor="middle">50.24</text>
-<text class="cb-label" x="566.0" y="268" text-anchor="middle">C</text>
-<text class="cb-tag cb-clay" x="566.0" y="281" text-anchor="middle">-1.93</text>
-<rect class="cb-slate" x="602.6" y="185.4" width="16" height="66.6" rx="2"/>
-<rect class="cb-clay" x="620.6" y="189.8" width="16" height="62.2" rx="2"/>
-<text class="cb-tag cb-slate" x="619.6" y="170.4" text-anchor="middle">43.84</text>
-<text class="cb-tag cb-clay" x="619.6" y="180.4" text-anchor="middle">40.94</text>
-<text class="cb-label" x="619.6" y="268" text-anchor="middle">D</text>
-<text class="cb-tag cb-clay" x="619.6" y="281" text-anchor="middle">-2.90</text>
-<rect class="cb-slate" x="656.2" y="165.5" width="16" height="86.5" rx="2"/>
-<rect class="cb-clay" x="674.2" y="164.5" width="16" height="87.5" rx="2"/>
-<text class="cb-tag cb-slate" x="673.2" y="149.5" text-anchor="middle">56.94</text>
-<text class="cb-tag cb-clay" x="673.2" y="159.5" text-anchor="middle">57.58</text>
-<text class="cb-label" x="673.2" y="268" text-anchor="middle">E</text>
-<text class="cb-tag cb-sage" x="673.2" y="281" text-anchor="middle">+0.64</text>
-<line class="cb-axisline" x1="428" y1="252" x2="700" y2="252"/>
-<text class="cb-label" x="400" y="306">Top-5 dropped query traits (n=221)</text>
-<text class="cb-legend" x="400" y="327.5">Comparison</text>
-<rect class="cb-track" x="480" y="318" width="168" height="11" rx="2"/>
-<rect class="cb-ochre" x="480" y="318" width="72.9" height="11" rx="2"/>
-<text class="cb-val" x="658" y="327.5">43.4%</text>
-<text class="cb-legend" x="400" y="349.5">Mat./Color</text>
-<rect class="cb-track" x="480" y="340" width="168" height="11" rx="2"/>
-<rect class="cb-slate" x="480" y="340" width="60.8" height="11" rx="2"/>
-<text class="cb-val" x="658" y="349.5">36.2%</text>
-<text class="cb-legend" x="400" y="371.5">Negation</text>
-<rect class="cb-track" x="480" y="362" width="168" height="11" rx="2"/>
-<rect class="cb-clay" x="480" y="362" width="22.0" height="11" rx="2"/>
-<text class="cb-val" x="658" y="371.5">13.1%</text>
-<text class="cb-sub" x="400" y="396">Δ = expanded − raw Top-5 (pp) · set_macro</text>
-<rect class="cb-shadow" x="740" y="20" width="340" height="394" rx="10"/>
-<rect class="cb-card" x="740" y="18" width="340" height="394" rx="10"/>
+<rect class="cb-sage" x="400.0" y="107.0" width="9" height="9" rx="2"/>
+<text class="cb-legend" x="414.0" y="115.0">Top-5 (primary)</text>
+<rect class="cb-shuffle" x="515.0" y="107.0" width="9" height="9" rx="2"/>
+<text class="cb-legend" x="529.0" y="115.0">Top-1</text>
+<text class="cb-label" x="400" y="139">Auto-Expanded BM25</text>
+<line class="cb-grid" x1="470.7" y1="143" x2="470.7" y2="163"/>
+<line class="cb-grid" x1="541.3" y1="143" x2="541.3" y2="163"/>
+<line class="cb-grid" x1="612.0" y1="143" x2="612.0" y2="163"/>
+<rect class="cb-track" x="400" y="144" width="212" height="11" rx="2"/>
+<rect class="cb-clay" x="400" y="144" width="146.7" height="11" rx="2"/>
+<text class="cb-val" x="624" y="153">51.91%</text>
+<rect class="cb-shuffle" x="400" y="157" width="65.9" height="5" rx="1.5"/>
+<text class="cb-val-mute" x="624" y="163">23.3%</text>
+<text class="cb-label" x="400" y="179">Raw BM25 (M0)</text>
+<line class="cb-grid" x1="470.7" y1="183" x2="470.7" y2="203"/>
+<line class="cb-grid" x1="541.3" y1="183" x2="541.3" y2="203"/>
+<line class="cb-grid" x1="612.0" y1="183" x2="612.0" y2="203"/>
+<rect class="cb-track" x="400" y="184" width="212" height="11" rx="2"/>
+<rect class="cb-stone" x="400" y="184" width="150.2" height="11" rx="2"/>
+<text class="cb-val" x="624" y="193">53.12%</text>
+<rect class="cb-shuffle" x="400" y="197" width="67.6" height="5" rx="1.5"/>
+<text class="cb-val-mute" x="624" y="203">23.9%</text>
+<text class="cb-label" x="400" y="219">BGE-M3 Dense (1024d)</text>
+<line class="cb-grid" x1="470.7" y1="223" x2="470.7" y2="243"/>
+<line class="cb-grid" x1="541.3" y1="223" x2="541.3" y2="243"/>
+<line class="cb-grid" x1="612.0" y1="223" x2="612.0" y2="243"/>
+<rect class="cb-track" x="400" y="224" width="212" height="11" rx="2"/>
+<rect class="cb-ochre" x="400" y="224" width="172.9" height="11" rx="2"/>
+<text class="cb-val" x="624" y="233">61.17%</text>
+<rect class="cb-shuffle" x="400" y="237" width="78.1" height="5" rx="1.5"/>
+<text class="cb-val-mute" x="624" y="243">27.6%</text>
+<text class="cb-label" x="400" y="259">KoSimCSE + BM25 RRF</text>
+<line class="cb-grid" x1="470.7" y1="263" x2="470.7" y2="283"/>
+<line class="cb-grid" x1="541.3" y1="263" x2="541.3" y2="283"/>
+<line class="cb-grid" x1="612.0" y1="263" x2="612.0" y2="283"/>
+<rect class="cb-track" x="400" y="264" width="212" height="11" rx="2"/>
+<rect class="cb-slate" x="400" y="264" width="174.3" height="11" rx="2"/>
+<text class="cb-val" x="624" y="273">61.66%</text>
+<rect class="cb-shuffle" x="400" y="277" width="78.2" height="5" rx="1.5"/>
+<text class="cb-val-mute" x="624" y="283">27.7%</text>
+<text class="cb-label-b" x="400" y="299">BGE-M3 + BM25 RRF</text>
+<line class="cb-grid" x1="470.7" y1="303" x2="470.7" y2="323"/>
+<line class="cb-grid" x1="541.3" y1="303" x2="541.3" y2="323"/>
+<line class="cb-grid" x1="612.0" y1="303" x2="612.0" y2="323"/>
+<rect class="cb-track" x="400" y="304" width="212" height="11" rx="2"/>
+<rect class="cb-sage" x="400" y="304" width="179.8" height="11" rx="2"/>
+<text class="cb-val-sage" x="624" y="313">63.60%</text>
+<rect class="cb-shuffle" x="400" y="317" width="83.8" height="5" rx="1.5"/>
+<text class="cb-val-mute" x="624" y="323">29.7%</text>
+<text class="cb-axis" x="400.0" y="340" text-anchor="middle">0</text>
+<text class="cb-axis" x="470.7" y="340" text-anchor="middle">25</text>
+<text class="cb-axis" x="541.3" y="340" text-anchor="middle">50</text>
+<text class="cb-axis" x="612.0" y="340" text-anchor="middle">75%</text>
+<rect class="cb-note" x="400" y="356" width="300" height="56" rx="6"/>
+<rect class="cb-note-bar" x="410" y="366" width="2" height="36" rx="1"/>
+<text class="cb-foot" x="420" y="379">Auto-expand drops (221): cmp 43% · mat 36% · neg 13%</text>
+<text class="cb-foot" x="420" y="398">Frozen zero-shot MPS · set_macro (prior corpus LOPO)</text>
+<rect class="cb-shadow" x="740" y="20" width="340" height="412" rx="10"/>
+<rect class="cb-card" x="740" y="18" width="340" height="412" rx="10"/>
 <text class="cb-num" x="760" y="42">03</text>
 <text class="cb-kicker" x="782" y="42">2025 · CATALOG AUDIT</text>
 <text class="cb-title" x="760" y="63">2025 Catalog Audit (190 specimens)</text>
 <text class="cb-sub" x="760" y="81">Kept separate from the prior 180-item corpus</text>
 <line class="cb-rule" x1="760" y1="95" x2="1060" y2="95"/>
-<text class="cb-label" x="760" y="118">Affective Text &amp; Verified Photos</text>
-<text class="cb-val" x="1060" y="118" text-anchor="end">190/190</text>
-<rect class="cb-track" x="760" y="127" width="300" height="22" rx="3"/>
-<rect class="cb-sage" x="760.0" y="127" width="95.9" height="22" rx="3"/>
-<text class="cb-seg" x="768.0" y="142">Appliance 62</text>
-<rect class="cb-sage" x="857.9" y="127" width="95.9" height="22" rx="3"/>
-<text class="cb-seg" x="865.9" y="142">Beauty 62</text>
-<rect class="cb-sage" x="955.8" y="127" width="104.2" height="22" rx="3"/>
-<text class="cb-seg" x="963.8" y="142">Living 66</text>
-<text class="cb-legend" x="760" y="164">190 affective texts · 190/190 verified photos</text>
-<text class="cb-label" x="760" y="192">INPUT Code Join</text>
-<text class="cb-val" x="1060" y="192" text-anchor="end">172/190</text>
-<rect class="cb-track" x="760" y="201" width="300" height="22" rx="3"/>
-<rect class="cb-sage" x="760.0" y="201" width="269.6" height="22" rx="3"/>
-<text class="cb-seg" x="768.0" y="216">Verified 172</text>
-<rect class="cb-clay" x="1031.6" y="201" width="20.1" height="22" rx="3"/>
-<rect class="cb-ochre" x="1053.7" y="201" width="6.3" height="22" rx="3"/>
-<rect class="cb-sage" x="760.0" y="230.0" width="9" height="9" rx="2"/>
-<text class="cb-legend" x="774.0" y="238.0">Verified 172</text>
-<rect class="cb-clay" x="860.5" y="230.0" width="9" height="9" rx="2"/>
-<text class="cb-legend" x="874.5" y="238.0">Conflict 14</text>
-<rect class="cb-ochre" x="954.6" y="230.0" width="9" height="9" rx="2"/>
-<text class="cb-legend" x="968.6" y="238.0">Unlinked 4</text>
-<text class="cb-label" x="760" y="266">Duplicate-Cluster Split</text>
-<text class="cb-val" x="1060" y="266" text-anchor="end">182 clusters</text>
-<rect class="cb-track" x="760" y="275" width="300" height="22" rx="3"/>
-<rect class="cb-slate" x="760.0" y="275" width="181.2" height="22" rx="3"/>
-<text class="cb-seg" x="768.0" y="290">train 116</text>
-<rect class="cb-ochre" x="943.2" y="275" width="58.0" height="22" rx="3"/>
-<text class="cb-seg" x="951.2" y="290">val 38</text>
-<rect class="cb-sage" x="1003.2" y="275" width="56.8" height="22" rx="3"/>
-<text class="cb-seg" x="1011.2" y="290">test 36</text>
-<text class="cb-legend" x="760" y="312">Cluster-level train / val / test assignment</text>
-<rect class="cb-note" x="760" y="340" width="300" height="54" rx="6"/>
-<rect class="cb-note-bar" x="770" y="350" width="2" height="34" rx="1"/>
-<text class="cb-foot" x="780" y="363">8 duplicate pairs (SHA-256) in one split</text>
-<text class="cb-foot" x="780" y="381">18 unverified rows isolated from INPUT join</text>
+<text class="cb-label" x="760" y="122">Affective Text &amp; Verified Photos</text>
+<text class="cb-val" x="1060" y="122" text-anchor="end">190/190</text>
+<rect class="cb-track" x="760" y="131" width="300" height="22" rx="3"/>
+<rect class="cb-sage" x="760.0" y="131" width="95.9" height="22" rx="3"/>
+<text class="cb-seg" x="768.0" y="146">Appliance 62</text>
+<rect class="cb-sage" x="857.9" y="131" width="95.9" height="22" rx="3"/>
+<text class="cb-seg" x="865.9" y="146">Beauty 62</text>
+<rect class="cb-sage" x="955.8" y="131" width="104.2" height="22" rx="3"/>
+<text class="cb-seg" x="963.8" y="146">Living 66</text>
+<text class="cb-legend" x="760" y="168">190 affective texts · 190/190 verified photos</text>
+<text class="cb-label" x="760" y="200">INPUT Code Join</text>
+<text class="cb-val" x="1060" y="200" text-anchor="end">172/190</text>
+<rect class="cb-track" x="760" y="209" width="300" height="22" rx="3"/>
+<rect class="cb-sage" x="760.0" y="209" width="269.6" height="22" rx="3"/>
+<text class="cb-seg" x="768.0" y="224">Verified 172</text>
+<rect class="cb-clay" x="1031.6" y="209" width="20.1" height="22" rx="3"/>
+<rect class="cb-ochre" x="1053.7" y="209" width="6.3" height="22" rx="3"/>
+<rect class="cb-sage" x="760.0" y="238.0" width="9" height="9" rx="2"/>
+<text class="cb-legend" x="774.0" y="246.0">Verified 172</text>
+<rect class="cb-clay" x="857.0" y="238.0" width="9" height="9" rx="2"/>
+<text class="cb-legend" x="871.0" y="246.0">Conflict 14</text>
+<rect class="cb-ochre" x="948.0" y="238.0" width="9" height="9" rx="2"/>
+<text class="cb-legend" x="962.0" y="246.0">Unlinked 4</text>
+<text class="cb-label" x="760" y="278">Physical-Cluster Split</text>
+<text class="cb-val" x="1060" y="278" text-anchor="end">182 clusters</text>
+<rect class="cb-track" x="760" y="287" width="300" height="22" rx="3"/>
+<rect class="cb-slate" x="760.0" y="287" width="181.2" height="22" rx="3"/>
+<text class="cb-seg" x="768.0" y="302">train 116</text>
+<rect class="cb-ochre" x="943.2" y="287" width="58.0" height="22" rx="3"/>
+<text class="cb-seg" x="951.2" y="302">val 38</text>
+<rect class="cb-sage" x="1003.2" y="287" width="56.8" height="22" rx="3"/>
+<text class="cb-seg" x="1011.2" y="302">test 36</text>
+<text class="cb-legend" x="760" y="324">8 duplicate pairs collapsed in search &amp; splits</text>
+<rect class="cb-note" x="760" y="356" width="300" height="56" rx="6"/>
+<rect class="cb-note-bar" x="770" y="366" width="2" height="36" rx="1"/>
+<text class="cb-foot" x="780" y="379">Negation audit: Top-5 cold/hospital errors 4/5 → 0/5</text>
+<text class="cb-foot" x="780" y="398">18 unverified rows isolated from INPUT join</text>
 </svg>
