@@ -306,6 +306,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "results": [
                     {"specimen_id": specimen, "score": score}
                     for specimen, score in index.rank(args.query, expand=args.expand)[:args.top]
+                    if score > 0.0
                 ],
             }
     except (OSError, ValueError) as exc:

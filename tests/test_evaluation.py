@@ -1,12 +1,27 @@
+from contextlib import redirect_stdout
+from io import StringIO
+import json
 from math import log2
 import unittest
 from unittest.mock import patch
 
-from cmf.evaluation import _paired_bootstrap, evaluate_groups, evaluate_lopo, rank_metrics
+from cmf.evaluation import _paired_bootstrap, evaluate_groups, evaluate_lopo, main, rank_metrics
 from cmf.generation import RetrievalIndex
 
 
 class EvaluationTests(unittest.TestCase):
+    def test_search_returns_only_positive_matches(self):
+        documents = {"texture": "매끄러운 표면", "color": "붉은 색감"}
+        for query, expected_ids in (("unknown", []), ("매끄러운", ["texture"])):
+            with (
+                self.subTest(query=query),
+                patch("cmf.evaluation.load_catalog", return_value=documents),
+                redirect_stdout(StringIO()) as output,
+            ):
+                self.assertEqual(main(["search", query]), 0)
+                result = json.loads(output.getvalue())
+                self.assertEqual([match["specimen_id"] for match in result["results"]], expected_ids)
+
     def test_bootstrap_preserves_paired_differences(self):
         baseline = [{"hit": 0.0}, {"hit": 0.5}]
         comparison = [{"hit": 0.25}, {"hit": 0.75}]
@@ -21,6 +36,7 @@ class EvaluationTests(unittest.TestCase):
         self.assertAlmostEqual(scores["mrr"], (1 / 2 + 1 / 3) / 2)
         self.assertAlmostEqual(scores["ndcg10"], (1 / log2(3) + 1 / log2(4)) / 2)
         self.assertEqual(rank_metrics(ranking, "absent")["mrr"], 0.0)
+        self.assertEqual(rank_metrics([("a", 0.0), ("b", 0.0)], "b")["top1"], 0.5)
 
     def test_lopo_rebuilds_set_filtered_index_and_macro_averages_participants(self):
         responses = [
