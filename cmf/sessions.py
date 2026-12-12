@@ -1043,13 +1043,13 @@ def diagnose_group_alignment(
                 sum(sem_reason_sims) / len(sem_reason_sims) if sem_reason_sims else None
             )
 
-            words_same = (lex_sim >= 0.30) or (sem_sim is not None and sem_sim >= 0.72)
+            words_same = (lex_sim >= 0.30) or (sem_sim is not None and sem_sim >= 0.64)
             picks_same = pick_jaccard >= 0.34
             reasons_different = bool(
                 shared_picks
                 and reason_sims
                 and reason_sim < 0.25
-                and (sem_reason_sim is None or sem_reason_sim < 0.68)
+                and (sem_reason_sim is None or sem_reason_sim < 0.60)
             )
             sim_desc = (
                 f"어휘 {lex_sim:.2f}, 의미 {sem_sim:.2f}"

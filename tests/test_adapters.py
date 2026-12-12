@@ -13,8 +13,10 @@ from cmf.adapters.multimodal import (
     EmbeddingGemma2Backend,
     NoOpReranker,
     OllamaEmbeddingBackend,
+    TransformersEmbeddingBackend,
     check_environment,
     cosine_similarity,
+    evaluate_dense_lopo,
     l2_normalize,
     parse_cache_spec,
     register_cached_ranker,
@@ -206,6 +208,46 @@ class MultimodalAdapterTests(unittest.TestCase):
                 sys.modules.pop("torch", None)
             else:
                 sys.modules["torch"] = saved_torch
+
+        saved_torch_2 = sys.modules.get("torch")
+        sys.modules["torch"] = None  # type: ignore[assignment]
+        try:
+            tf = TransformersEmbeddingBackend("BAAI/bge-m3", local_files_only=True)
+            with self.assertRaises(RuntimeError) as tf_ctx:
+                tf.encode_query("차분한 무광")
+            self.assertIn("optional dependencies", str(tf_ctx.exception))
+        finally:
+            if saved_torch_2 is None:
+                sys.modules.pop("torch", None)
+            else:
+                sys.modules["torch"] = saved_torch_2
+
+    def test_evaluate_dense_lopo_within_set_participant_held_out(self):
+        responses = [
+            ("P1", "S1", "따뜻한 패브릭 질감"),
+            ("P1", "S2", "차가운 스틸 광택"),
+            ("P2", "S1", "포근한 천 소재"),
+            ("P2", "S2", "냉정한 병원 금속"),
+            ("P3", "S1", "온기 있는 직물"),
+            ("P3", "S2", "매끈한 병원 스테인리스"),
+        ]
+        specimen_sets = {"S1": "A", "S2": "A"}
+        doc_vectors = {}
+        for _, sid, text in responses:
+            doc_vectors[text] = [1.0, 0.0] if sid == "S1" else [0.0, 1.0]
+        report = evaluate_dense_lopo(
+            responses,
+            specimen_sets,
+            doc_vectors=doc_vectors,
+            model_id="mock-dense",
+        )
+        self.assertEqual(report["scope"], "within-set")
+        self.assertEqual(report["participants"], 3)
+        self.assertEqual(report["queries"], 6)
+        self.assertEqual(report["set_macro"]["dense"]["top1"], 1.0)
+        self.assertIn("bm25_raw", report["set_macro"])
+        self.assertIn("rrf_bm25_dense", report["set_macro"])
+        self.assertEqual(report["query_micro"]["dense"]["top1"], 1.0)
 
 
 if __name__ == "__main__":
