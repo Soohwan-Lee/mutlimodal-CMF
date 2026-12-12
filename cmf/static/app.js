@@ -175,7 +175,12 @@
   // 2. Domain vocabulary
   // =========================================================================
 
-  const IND_COND = { diagnostic_pair: "진단 대비쌍", free_compare: "자유 비교", list: "기본 목록" };
+  const IND_COND = {
+    diagnostic_pair: "진단 대비쌍",
+    hypothesis_committee: "가설 위원회 (QBC)",
+    free_compare: "자유 비교",
+    list: "기본 목록",
+  };
   const GRP_COND = {
     blind_reveal_diagnostic_rules: "비공개→동시 공개 + 진단·규칙",
     blind_reveal: "비공개→동시 공개",
@@ -446,6 +451,7 @@
     session: null,
     search: null,
     pairs: [],
+    committee: null,
     metrics: null,
     tray: "all",
     stale: false,
@@ -523,6 +529,7 @@
       session: null,
       search: null,
       pairs: [],
+      committee: null,
       metrics: null,
       stale: false,
       draft: emptyDraft(),
@@ -542,6 +549,7 @@
     A.session = view.session;
     localStorage.setItem(LS_IND, A.sessionId);
     A.pairs = view.diagnostic_pairs || [];
+    A.committee = view.committee || null;
     rememberCards(view.referenced_cards);
     A.metrics = view.transfer_metrics || null;
     if (!keepSearch && view.search) {
@@ -1046,10 +1054,47 @@
     );
   }
 
+  function committeeCard(committee) {
+    if (!committee || !committee.revealed) return null;
+    const personas = committee.ranked_personas || [];
+    const da = committee.devils_advocate;
+    return h(
+      "details.history",
+      { style: { "margin-top": "12px" }, open: indCondition() === "hypothesis_committee" },
+      h(
+        "summary",
+        icon("spark"),
+        "가설 위원회 가중치 & 반대 비평가 (Devil's Advocate)",
+        committee.top_persona ? badge(`${committee.top_persona.label_ko} ${fmtPct(committee.top_persona.weight)}`, "slate", true) : null
+      ),
+      h(
+        "div.stack",
+        { style: { "margin-top": "10px" } },
+        h(
+          "div.chips",
+          personas.map((p) => h("span.chip.chip--static", `${p.label_ko} · ${Math.round((p.weight || 0) * 100)}%`))
+        ),
+        da
+          ? h(
+              "div.nlp-box.nlp-box--ochre",
+              h("span.eyebrow", `반대 비평가 · ${da.critique_persona_label}`),
+              h("p.nlp-box__line", da.blind_spot_warning),
+              h("p.hint", da.question),
+              h(
+                "div.row",
+                h("button.btn.btn--sm", { type: "button", data: { action: "inspect", sid: da.counterexample_id, ctx: "ind" } }, icon("eye"), `대조 시편 ${da.counterexample_id} 보기`)
+              )
+            )
+          : null
+      )
+    );
+  }
+
   function renderHypothesis() {
     const judgments = (A.session && A.session.pair_judgments) || [];
     const revealed = A.revealedJid ? judgments.find((j) => j.judgment_id === A.revealedJid) : null;
-    setKids($("#ind-hyp"), revealed ? hypothesisCard(revealed, true) : null);
+    const committeeEl = committeeCard(A.committee);
+    setKids($("#ind-hyp"), revealed ? hypothesisCard(revealed, true) : null, committeeEl);
 
     const others = judgments.filter((j) => j.judgment_id !== A.revealedJid).reverse();
     const hist = $("#ind-history");

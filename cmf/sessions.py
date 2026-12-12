@@ -31,7 +31,7 @@ from cmf.splits import git_head_short
 
 
 DEFAULT_SESSIONS_DIR = Path.home() / "Desktop" / "CMF-private" / "sessions"
-IND_CONDITIONS = ("list", "free_compare", "diagnostic_pair")
+IND_CONDITIONS = ("list", "free_compare", "diagnostic_pair", "hypothesis_committee")
 GRP_CONDITIONS = ("shared_board", "blind_reveal", "blind_reveal_diagnostic_rules")
 PAIR_CHOICES = ("A", "B", "both", "neither", "physical_check")
 APPROVAL_STATES = (

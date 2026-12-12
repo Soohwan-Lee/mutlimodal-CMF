@@ -22,6 +22,7 @@ from cmf.adapters.multimodal import (
     TransformersEmbeddingBackend,
     register_cached_ranker_details,
 )
+from cmf.committee import build_committee_summary
 from cmf.evidence import EvidenceCard, discover_default_workbook, load_evidence_cards
 from cmf.retrieval import CMFSearchEngine, select_diagnostic_pairs
 from cmf.sessions import (
@@ -113,19 +114,61 @@ class StudioContext:
             referenced_ids.add(trial["first_id"])
             referenced_ids.add(trial["second_id"])
 
+        candidate_ids = list(session.get("last_search_candidate_ids", ()))
+        seen_pairs = [
+            (j["first_id"], j["second_id"]) for j in session.get("pair_judgments", ())
+        ]
+        committee_raw = (
+            build_committee_summary(self.cards, candidate_ids, session)
+            if candidate_ids
+            else None
+        )
         if diagnostic_pairs is None:
-            candidate_ids = list(session.get("last_search_candidate_ids", ()))
-            seen_pairs = [
-                (j["first_id"], j["second_id"]) for j in session.get("pair_judgments", ())
-            ]
             pairs = select_diagnostic_pairs(
                 self.cards, candidate_ids, seen_pairs=seen_pairs, max_pairs=3
             )
             diagnostic_pairs = [pair.to_dict() for pair in pairs]
+            if (
+                session.get("condition") == "hypothesis_committee"
+                and committee_raw
+                and committee_raw.get("recommended_pair")
+            ):
+                qbc_pair = dict(committee_raw["recommended_pair"])
+                existing = {tuple(sorted((p["first_id"], p["second_id"]))) for p in diagnostic_pairs}
+                key = tuple(sorted((qbc_pair["first_id"], qbc_pair["second_id"])))
+                if key not in existing:
+                    diagnostic_pairs = [qbc_pair, *diagnostic_pairs][:3]
+                else:
+                    diagnostic_pairs = [
+                        qbc_pair if tuple(sorted((p["first_id"], p["second_id"]))) == key else p
+                        for p in diagnostic_pairs
+                    ]
 
         for pair in diagnostic_pairs:
             referenced_ids.add(pair["first_id"])
             referenced_ids.add(pair["second_id"])
+
+        judged_count = len(session.get("pair_judgments", ()))
+        if committee_raw and judged_count > 0:
+            da = committee_raw.get("devils_advocate")
+            if da:
+                referenced_ids.add(da["target_specimen_id"])
+                referenced_ids.add(da["counterexample_id"])
+            committee_payload: dict[str, Any] | None = {
+                **committee_raw,
+                "revealed": True,
+            }
+        elif committee_raw:
+            committee_payload = {
+                "revealed": False,
+                "weights": {},
+                "ranked_personas": [],
+                "top_persona": None,
+                "recommended_pair": committee_raw.get("recommended_pair"),
+                "devils_advocate": None,
+            }
+        else:
+            committee_payload = None
 
         referenced_cards = {
             sid: self.cards[sid].to_public_dict()
@@ -139,6 +182,7 @@ class StudioContext:
             "session": clean_session,
             "search": search_payload,
             "diagnostic_pairs": diagnostic_pairs,
+            "committee": committee_payload,
             "referenced_cards": referenced_cards,
             "transfer_metrics": compute_ind_transfer_metrics(session),
         }
@@ -498,7 +542,12 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                 "study_lock": self.context.study_lock,
                 "semantic_encoder_model": self.context.semantic_encoder_model,
                 "retrieval_modes": list(self.context.engine.available_modes()),
-                "ind_conditions": ["list", "free_compare", "diagnostic_pair"],
+                "ind_conditions": [
+                    "list",
+                    "free_compare",
+                    "diagnostic_pair",
+                    "hypothesis_committee",
+                ],
                 "grp_conditions": [
                     "shared_board",
                     "blind_reveal",
