@@ -29,14 +29,22 @@ PROSE_FALLBACK_FACETS: tuple[str, ...] = (
 DIAGNOSTIC_FACETS: tuple[str, ...] = STRUCTURED_DIAGNOSTIC_FACETS + PROSE_FALLBACK_FACETS
 
 _CLAUSE_SPLIT_RE = re.compile(r"[,.;/\n]+")
+_NEGATION_ENDINGS = r"(?:않으면서|않은데|않도록|않으며|않게|않은|않고|않아)"
 _NEGATION_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
         r"(?:(?P<context>[^\s,.;/\n]+(?:\s+[^\s,.;/\n]+){0,2})\s*(?:처럼|같이|같은)\s+)?"
-        r"(?P<stem>[^\s,.;/\n]+?)(?:지\s*(?:않게|않은|않고|않아|않으며|않도록)|"
-        r"하지\s*(?:않게|않은|않고|않아|않으며|않도록))(?=\s|$)"
+        rf"(?P<stem>[^\s,.;/\n]+?)(?:지(?:는)?\s*{_NEGATION_ENDINGS}|하지(?:는)?\s*{_NEGATION_ENDINGS})(?=\s|$)"
+    ),
+    re.compile(
+        r"(?:(?:너무|과하게|지나치게)\s+)?"
+        r"(?:(?P<context>[^\s,.;/\n]+(?:\s+[^\s,.;/\n]+){0,2})\s*(?:처럼|같이|같은)\s+)?"
+        r"(?P<stem>[^\s,.;/\n]{2,}?)(?:이면|면)\s*싫(?:어서|으면|어도|고|어|은|다|음)(?=\s|$)"
     ),
     re.compile(r"(?P<stem>[^\s,.;/\n]{2,}?)(?:이|가)?\s*아닌(?=\s|$)"),
-    re.compile(r"(?P<stem>[^\s,.;/\n]{2,}?)\s*(?:말고|없이|없는|제외|피하고|피해)(?=\s|$)"),
+    re.compile(
+        r"(?P<stem>[^\s,.;/\n]{2,}?)\s*"
+        r"(?:말고|없이|없는|빼고|제외하고|제외하며|제외|피하고|피해서|피해)(?=\s|$)"
+    ),
     re.compile(r"(?:^|\s)안\s+(?P<stem>[^\s,.;/\n]{2,})(?=\s|$)"),
 )
 _CONTEXT_STOP_WORDS = frozenset({"같은", "느낌", "느낌의", "기구", "인상", "스타일", "분위기"})
@@ -58,6 +66,8 @@ def _expand_korean_negated_stem(token: str) -> list[str]:
     forms: list[str] = [clean]
     if clean.endswith("하") and len(clean) >= 3:
         forms.append(clean[:-1])
+    if clean.endswith("거리") and len(clean) >= 4:
+        forms.extend([clean[:-1], clean[:-2]])
     if clean.endswith(("스럽", "스러")) and len(clean) >= 4:
         forms.append(clean[:-2])
     if len(clean) >= 2:
@@ -189,6 +199,16 @@ class ConstraintCheck:
         }
 
 
+def _avoid_term_matches(term: str, searchable: str, tokens: Sequence[str]) -> bool:
+    """Match short (<=2-char) single-word avoid terms only on token boundaries/prefixes."""
+    clean = _norm(term)
+    if not clean:
+        return False
+    if len(clean) <= 2 and " " not in clean:
+        return any(tok == clean or tok.startswith(clean) for tok in tokens)
+    return clean in searchable
+
+
 def evaluate_constraints(
     card: EvidenceCard,
     *,
@@ -202,11 +222,12 @@ def evaluate_constraints(
     unknown: list[str] = []
 
     searchable = _norm(f"{card.affective_text} {card.metadata_text()}")
+    searchable_tokens = _words(searchable)
     for raw_term in avoid_terms:
         term = _norm(raw_term)
         if not term:
             continue
-        if term in searchable:
+        if _avoid_term_matches(term, searchable, searchable_tokens):
             violated.append(f"회피어:{raw_term.strip()}")
         else:
             matched.append(f"회피어:{raw_term.strip()} 미포함")
@@ -302,6 +323,10 @@ def select_diagnostic_pairs(
         for j in range(i + 1, len(pool)):
             first_id = pool[i]
             second_id = pool[j]
+            first_cluster = cards[first_id].physical_cluster_id or first_id
+            second_cluster = cards[second_id].physical_cluster_id or second_id
+            if first_cluster == second_cluster:
+                continue
             if frozenset((first_id, second_id)) in seen:
                 continue
 
@@ -440,6 +465,7 @@ class SearchResponse:
     expansion: QueryExpansion
     detected_negations: tuple[str, ...] = ()
     negation_clauses: tuple[str, ...] = ()
+    deduplicated_cluster_count: int = 0
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -449,6 +475,7 @@ class SearchResponse:
             "use_feedback_rerank": self.use_feedback_rerank,
             "detected_negations": list(self.detected_negations),
             "negation_clauses": list(self.negation_clauses),
+            "deduplicated_cluster_count": self.deduplicated_cluster_count,
             "candidates": [item.to_dict() for item in self.candidates],
             "representatives": [item.to_dict() for item in self.representatives],
             "near_counterexamples": [item.to_dict() for item in self.near_counterexamples],
@@ -530,6 +557,7 @@ class CMFSearchEngine:
         use_feedback_rerank: bool = True,
         parse_negations: bool = True,
         ignored_negations: Sequence[str] = (),
+        deduplicate_clusters: bool = True,
     ) -> SearchResponse:
         clean_raw = query.strip()
         clean_keep = [term.strip() for term in keep_terms if term.strip()]
@@ -645,6 +673,20 @@ class CMFSearchEngine:
             )
 
         candidates_all.sort(key=lambda item: (-item.score, -item.base_score, item.specimen_id))
+        deduplicated_cluster_count = 0
+        if deduplicate_clusters:
+            seen_clusters: set[str] = set()
+            working_candidates: list[SearchCandidate] = []
+            for item in candidates_all:
+                cluster_id = item.card.physical_cluster_id or item.specimen_id
+                if cluster_id in seen_clusters:
+                    deduplicated_cluster_count += 1
+                    continue
+                seen_clusters.add(cluster_id)
+                working_candidates.append(item)
+        else:
+            working_candidates = candidates_all
+
         ranked_candidates = tuple(
             SearchCandidate(
                 specimen_id=item.specimen_id,
@@ -655,11 +697,11 @@ class CMFSearchEngine:
                 constraint_check=item.constraint_check,
                 card=item.card,
             )
-            for idx, item in enumerate(candidates_all[:top], 1)
+            for idx, item in enumerate(working_candidates[:top], 1)
         )
 
         raw_pool = sorted(
-            candidates_all,
+            working_candidates,
             key=lambda item: (-item.base_score, item.specimen_id),
         )[: max(25, top)]
 
@@ -713,4 +755,5 @@ class CMFSearchEngine:
             expansion=expansion,
             detected_negations=detected_negations,
             negation_clauses=negation_clauses,
+            deduplicated_cluster_count=deduplicated_cluster_count,
         )

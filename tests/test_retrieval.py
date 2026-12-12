@@ -17,6 +17,7 @@ def _card(
     input_facets: dict[str, str] | None = None,
     catalog_facets: dict[str, str] | None = None,
     missing: tuple[str, ...] = (),
+    physical_cluster_id: str = "",
 ) -> EvidenceCard:
     category, _, sequence = specimen_id.partition(":")
     return EvidenceCard(
@@ -34,6 +35,7 @@ def _card(
         missing_fields=missing,
         observation_modes=("catalog_text",),
         unverified_modalities=UNVERIFIED_MODALITIES,
+        physical_cluster_id=physical_cluster_id,
     )
 
 
@@ -189,6 +191,57 @@ class RetrievalEngineTests(unittest.TestCase):
         self.assertEqual({pairs[0].first_id, pairs[0].second_id}, {"A:1", "A:2"})
         self.assertTrue(pairs[0].single_facet_focus)
         self.assertEqual(list(pairs[0].differing_facets.keys()), ["외관느낌"])
+
+    def test_cluster_deduplication_in_search_and_diagnostic_pairs(self):
+        cards = {
+            "가전:1": _card(
+                "가전:1",
+                "차분하고 은은한 무광 금속",
+                input_facets={"소재유형": "금속", "외관느낌": "무광"},
+                physical_cluster_id="가전:1",
+            ),
+            "생활:1": _card(
+                "생활:1",
+                "차분하고 은은한 무광 금속",
+                input_facets={"소재유형": "금속", "외관느낌": "유광"},
+                physical_cluster_id="가전:1",
+            ),
+            "뷰티:1": _card(
+                "뷰티:1",
+                "차분하고 은은한 유광 금속",
+                input_facets={"소재유형": "금속", "외관느낌": "유광"},
+                physical_cluster_id="뷰티:1",
+            ),
+        }
+        eng = CMFSearchEngine(cards)
+        deduped = eng.search("차분한 무광 금속", deduplicate_clusters=True)
+        self.assertEqual(deduped.deduplicated_cluster_count, 1)
+        self.assertEqual([c.specimen_id for c in deduped.candidates], ["가전:1", "뷰티:1"])
+
+        raw_all = eng.search("차분한 무광 금속", deduplicate_clusters=False)
+        self.assertEqual(raw_all.deduplicated_cluster_count, 0)
+        self.assertEqual(len(raw_all.candidates), 3)
+
+        pairs = select_diagnostic_pairs(cards, ["가전:1", "생활:1", "뷰티:1"], max_pairs=3)
+        self.assertFalse(
+            any({p.first_id, p.second_id} == {"가전:1", "생활:1"} for p in pairs)
+        )
+        self.assertTrue(
+            any({p.first_id, p.second_id} == {"가전:1", "뷰티:1"} for p in pairs)
+        )
+
+    def test_extended_korean_negations_and_short_avoid_boundaries(self):
+        parsed = parse_negated_clauses("차분한 무광, 너무 번들거리면 싫고, 유광은 빼고, 차갑지 않은데")
+        self.assertIn("차분한 무광", parsed.positive_query)
+        self.assertIn("번들", parsed.avoid_terms)
+        self.assertIn("유광", parsed.avoid_terms)
+        self.assertIn("차갑", parsed.avoid_terms)
+        self.assertNotIn("너무", parsed.positive_query)
+
+        safe_card = _card("가전:10", "지금 따뜻한 무광 표면", input_facets={"소재유형": "직물"})
+        metal_card = _card("가전:11", "은은한 금속 표면", input_facets={"소재유형": "금속"})
+        self.assertEqual(evaluate_constraints(safe_card, avoid_terms=("금",)).status, "match")
+        self.assertEqual(evaluate_constraints(metal_card, avoid_terms=("금",)).status, "violated")
 
 
 if __name__ == "__main__":

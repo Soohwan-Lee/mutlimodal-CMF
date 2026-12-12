@@ -76,6 +76,7 @@ class EvidenceCard:
     observation_modes: tuple[str, ...]
     unverified_modalities: tuple[str, ...]
     image_ref: VerifiedImageRef | None = None
+    physical_cluster_id: str = ""
 
     def observed_facets(self) -> dict[str, str]:
         """Return observed facets merged with explicit category context."""
@@ -117,7 +118,32 @@ class EvidenceCard:
             ),
             "image_sha256": self.image_ref.sha256 if self.image_ref is not None else None,
             "workbook_name": self.image_ref.workbook_name if self.image_ref is not None else None,
+            "physical_cluster_id": self.physical_cluster_id or self.specimen_id,
         }
+
+
+class _ClusterUnionFind:
+    def __init__(self, items: list[str]):
+        self.parent = {item: item for item in items}
+
+    def find(self, item: str) -> str:
+        root = item
+        while self.parent[root] != root:
+            root = self.parent[root]
+        while self.parent[item] != root:
+            nxt = self.parent[item]
+            self.parent[item] = root
+            item = nxt
+        return root
+
+    def union(self, left: str, right: str) -> None:
+        left_root = self.find(left)
+        right_root = self.find(right)
+        if left_root != right_root:
+            if left_root < right_root:
+                self.parent[right_root] = left_root
+            else:
+                self.parent[left_root] = right_root
 
 
 def discover_default_workbook(catalog_dir: Path) -> Path | None:
@@ -201,8 +227,32 @@ def load_evidence_cards(
     if workbook_path is not None:
         image_refs = index_verified_images(workbook_path.expanduser(), texts, texts.keys())
 
+    # Group physically duplicate specimens (identical normalized code or verified image SHA-256)
+    # under a deterministic canonical cluster anchor matching cmf.splits.build_catalog_splits.
+    sorted_ids = sorted(raw_catalog)
+    uf = _ClusterUnionFind(sorted_ids)
+    by_code: dict[str, list[str]] = {}
+    for specimen_id in sorted_ids:
+        norm_code = _normalized(raw_catalog[specimen_id][4])
+        if norm_code:
+            by_code.setdefault(norm_code, []).append(specimen_id)
+    for members in by_code.values():
+        head = members[0]
+        for member in members[1:]:
+            uf.union(head, member)
+
+    by_image_hash: dict[str, list[str]] = {}
+    for specimen_id in sorted_ids:
+        ref = image_refs.get(specimen_id)
+        if ref is not None and ref.sha256:
+            by_image_hash.setdefault(ref.sha256, []).append(specimen_id)
+    for members in by_image_hash.values():
+        head = members[0]
+        for member in members[1:]:
+            uf.union(head, member)
+
     cards: dict[str, EvidenceCard] = {}
-    for specimen_id in sorted(raw_catalog):
+    for specimen_id in sorted_ids:
         category = specimen_id.partition(":")[0]
         source_file, source_row, sequence, name, code, catalog_facets = raw_catalog[specimen_id]
         input_row = input_rows.get(specimen_id)
@@ -262,6 +312,7 @@ def load_evidence_cards(
             observation_modes=modes,
             unverified_modalities=UNVERIFIED_MODALITIES,
             image_ref=image_ref,
+            physical_cluster_id=uf.find(specimen_id),
         )
 
     return cards

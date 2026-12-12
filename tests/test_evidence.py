@@ -91,6 +91,21 @@ class EvidenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read_image_bytes(workbook, "xl/workbook.xml")
 
+    def test_load_evidence_cards_clusters_duplicate_codes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cat_header = [
+                "구분", "샘플명", "샘플 코드명", "감성 언어",
+                "제품 특징", "소재 기술", "적용 가능한 제품 영역", "디자이너 입장에서 유용한 추가 서술 정보 제안",
+            ]
+            _write_csv(root / "demo - 가전.csv", [cat_header, ["1", "금속 A", "DUP-10", "차분한 금속", "", "", "", ""]])
+            _write_csv(root / "demo - 뷰티.csv", [cat_header, ["1", "금속 B", "dup-10", "차분한 금속", "", "", "", ""]])
+            _write_csv(root / "demo - 생활.csv", [cat_header, ["1", "직물 C", "UNIQ-1", "따뜻한 직물", "", "", "", ""]])
+            cards = load_evidence_cards(root)
+            self.assertEqual(cards["가전:1"].physical_cluster_id, "가전:1")
+            self.assertEqual(cards["뷰티:1"].physical_cluster_id, "가전:1")
+            self.assertEqual(cards["생활:1"].physical_cluster_id, "생활:1")
+
 
 if __name__ == "__main__":
     unittest.main()
