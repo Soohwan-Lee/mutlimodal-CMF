@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import threading
+import time
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 import webbrowser
@@ -19,6 +20,7 @@ from cmf.retrieval import CMFSearchEngine, select_diagnostic_pairs
 from cmf.sessions import (
     DEFAULT_SESSIONS_DIR,
     SessionStore,
+    add_grp_physical_check,
     apply_ind_action,
     compute_ind_transfer_metrics,
     confirm_grp_diagnosis,
@@ -34,10 +36,12 @@ from cmf.sessions import (
     record_ind_pair_judgment,
     record_ind_transfer_choice,
     reveal_grp_session,
+    reveal_grp_transfer,
     serialize_grp_for_viewer,
     submit_grp_member,
     undo_ind_session,
     update_ind_hypothesis,
+    update_ind_reflection,
     upsert_grp_rule,
 )
 from cmf.splits import git_head_short
@@ -340,6 +344,17 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
         parts = [unquote(seg) for seg in parsed.path.strip("/").split("/") if seg]
         try:
             body = self._read_json_body()
+            if parts == ["api", "annotations"]:
+                with self.context.lock:
+                    rec = self.context.store.append_annotation(
+                        query=str(body.get("query", "")),
+                        relevant_ids=body.get("relevant_ids", ()),
+                        avoid_ids=body.get("avoid_ids", ()),
+                        notes=str(body.get("notes", "")),
+                        actor_id=str(body.get("actor_id", "annotator")),
+                    )
+                self._send_json(HTTPStatus.CREATED, rec)
+                return
             if len(parts) >= 3 and parts[:2] == ["api", "ind"] and parts[2] == "sessions":
                 self._handle_ind_post(parts[3:], body)
                 return
@@ -435,6 +450,7 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
     def _run_ind_search(
         self, session: dict[str, Any], top: int = 12
     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        t0 = time.perf_counter()
         resp = self.context.engine.search(
             str(session.get("raw_brief", "")),
             mode=str(session.get("retrieval_mode", "raw")),
@@ -446,6 +462,7 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
             positive_ids=session.get("pinned_ids", ()),
             negative_ids=session.get("rejected_ids", ()),
             use_feedback_rerank=bool(session.get("use_feedback_rerank", True)),
+            ignored_negations=session.get("ignored_negations", ()),
         )
         candidate_ids = [item.specimen_id for item in resp.candidates]
         session["last_search_candidate_ids"] = candidate_ids
@@ -453,11 +470,14 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
         pairs = select_diagnostic_pairs(
             self.context.cards, candidate_ids, seen_pairs=seen_pairs, max_pairs=3
         )
-        return resp.to_dict(), [p.to_dict() for p in pairs]
+        payload = resp.to_dict()
+        payload["latency_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+        return payload, [p.to_dict() for p in pairs]
 
     def _handle_ind_get(self, rest: list[str], query: Mapping[str, list[str]]) -> None:
         if not rest:
-            self._send_error_json(HTTPStatus.NOT_FOUND, "Missing session id")
+            with self.context.lock:
+                self._send_json(HTTPStatus.OK, {"sessions": self.context.store.list_sessions("ind")})
             return
         sid = rest[0]
         with self.context.lock:
@@ -536,6 +556,10 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                     session["keep_terms"] = [str(t).strip() for t in body["keep_terms"] if str(t).strip()]
                 if "avoid_terms" in body:
                     session["avoid_terms"] = [str(t).strip() for t in body["avoid_terms"] if str(t).strip()]
+                if "ignored_negations" in body:
+                    session["ignored_negations"] = [
+                        str(t).strip() for t in body["ignored_negations"] if str(t).strip()
+                    ]
                 if "unsure_notes" in body:
                     session["unsure_notes"] = [str(t).strip() for t in body["unsure_notes"] if str(t).strip()]
                 if "keep_facets" in body and isinstance(body["keep_facets"], dict):
@@ -568,6 +592,7 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                     payload={
                         "retrieval_mode": session["retrieval_mode"],
                         "use_feedback_rerank": session["use_feedback_rerank"],
+                        "latency_ms": search_dict.get("latency_ms"),
                     },
                 )
                 self._send_json(
@@ -617,6 +642,7 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                     choice=str(body.get("choice", "")),
                     reason=str(body.get("reason", "")),
                     visual_focus_note=str(body.get("visual_focus_note", "")),
+                    visual_focus_point=body.get("visual_focus_point"),
                     ai_hypothesis=str(body.get("ai_hypothesis") or computed_hyp),
                     confounds_warning=str(body.get("confounds_warning") or computed_warn),
                 )
@@ -664,6 +690,27 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                     HTTPStatus.OK,
                     {"judgment": item, "view": self.context.ind_view(session)},
                 )
+                return
+
+            if endpoint == "reflection":
+                refl = update_ind_reflection(
+                    session,
+                    reflection_type=str(body.get("reflection_type", "")),
+                    note=str(body.get("note", "")),
+                )
+                self.context.store.save_state("ind", session)
+                self.context.store.append_event(
+                    session_id=sid,
+                    track="ind",
+                    condition=str(session["condition"]),
+                    event_type="reflection",
+                    actor_id="user",
+                    reason=refl["note"],
+                    visibility_scope="private",
+                    approval_state="user_authored",
+                    payload={"reflection_type": refl["type"]},
+                )
+                self._send_json(HTTPStatus.OK, self.context.ind_view(session))
                 return
 
             if endpoint == "undo":
@@ -723,7 +770,8 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
 
     def _handle_grp_get(self, rest: list[str], query: Mapping[str, list[str]]) -> None:
         if not rest:
-            self._send_error_json(HTTPStatus.NOT_FOUND, "Missing session id")
+            with self.context.lock:
+                self._send_json(HTTPStatus.OK, {"sessions": self.context.store.list_sessions("grp")})
             return
         sid = rest[0]
         viewer = query.get("viewer", [None])[0]
@@ -810,7 +858,9 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                 return
 
             if endpoint == "reveal":
+                t0 = time.perf_counter()
                 reveal_grp_session(session, self.context.cards)
+                latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
                 self.context.store.save_state("grp", session)
                 self.context.store.append_event(
                     session_id=sid,
@@ -823,9 +873,12 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                     payload={
                         "diagnoses": len(session["diagnosis_items"]),
                         "peer_metrics": session["peer_prediction_metrics"],
+                        "latency_ms": latency_ms,
                     },
                 )
-                self._send_json(HTTPStatus.OK, self.context.grp_view(session))
+                view = self.context.grp_view(session)
+                view["reveal_latency_ms"] = latency_ms
+                self._send_json(HTTPStatus.OK, view)
                 return
 
             if endpoint == "confirm-diagnosis":
@@ -892,8 +945,32 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, self.context.grp_view(session))
                 return
 
+            if endpoint == "physical-check":
+                actor_id = str(body.get("actor_id", "team"))
+                add_grp_physical_check(
+                    session,
+                    specimen_id=str(body.get("specimen_id", "")),
+                    reason=str(body.get("reason", "")),
+                    actor_id=actor_id,
+                )
+                self.context.store.save_state("grp", session)
+                self.context.store.append_event(
+                    session_id=sid,
+                    track="grp",
+                    condition=str(session["condition"]),
+                    event_type="grp_physical_check",
+                    actor_id=actor_id,
+                    selected_ids=[str(body.get("specimen_id", ""))],
+                    reason=str(body.get("reason", "")),
+                    visibility_scope="shared",
+                    approval_state="user_authored",
+                )
+                self._send_json(HTTPStatus.OK, self.context.grp_view(session))
+                return
+
             if endpoint == "transfer":
                 action = str(body.get("action", "generate"))
+                viewer_id: str | None = None
                 if action == "generate":
                     create_grp_transfer_trials(
                         session, self.context.cards, count=max(1, min(8, int(body.get("count", 4))))
@@ -901,6 +978,7 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                     self.context.store.save_state("grp", session)
                 elif action == "judge":
                     member_id = str(body.get("member_id", ""))
+                    viewer_id = member_id
                     trial = record_grp_transfer_judgment(
                         session,
                         trial_id=str(body.get("trial_id", "")),
@@ -923,9 +1001,21 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                         visibility_scope="private",
                         approval_state="user_authored",
                     )
+                elif action == "reveal_transfer":
+                    reveal_grp_transfer(session)
+                    self.context.store.save_state("grp", session)
+                    self.context.store.append_event(
+                        session_id=sid,
+                        track="grp",
+                        condition=str(session["condition"]),
+                        event_type="grp_transfer_reveal",
+                        actor_id="facilitator",
+                        visibility_scope="shared",
+                        approval_state="user_authored",
+                    )
                 else:
                     raise ValueError(f"Unsupported transfer action: {action}")
-                self._send_json(HTTPStatus.OK, self.context.grp_view(session))
+                self._send_json(HTTPStatus.OK, self.context.grp_view(session, viewer_id=viewer_id))
                 return
 
         self._send_error_json(HTTPStatus.NOT_FOUND, "Unknown group endpoint")

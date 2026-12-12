@@ -159,6 +159,60 @@ class SessionStore:
         with path.open("r", encoding="utf-8") as handle:
             return [json.loads(line) for line in handle if line.strip()]
 
+    def list_sessions(self, track: str) -> list[dict[str, object]]:
+        if track not in ("ind", "grp"):
+            raise ValueError(f"Unsupported track: {track}")
+        items: list[dict[str, object]] = []
+        for path in self.base_dir.glob(f"{track}_*.state.json"):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            items.append(
+                {
+                    "session_id": str(data.get("session_id", "")),
+                    "track": track,
+                    "condition": str(data.get("condition", "")),
+                    "created_at": str(data.get("created_at", "")),
+                    "updated_at": str(data.get("updated_at", "")),
+                    "preview": str(
+                        data.get("raw_brief") or data.get("project_brief") or "(제목 없음)"
+                    )[:60],
+                }
+            )
+        items.sort(key=lambda item: item["updated_at"], reverse=True)
+        return items
+
+    def append_annotation(
+        self,
+        *,
+        query: str,
+        relevant_ids: Sequence[str],
+        avoid_ids: Sequence[str] = (),
+        notes: str = "",
+        actor_id: str = "annotator",
+    ) -> dict[str, object]:
+        clean_query = query.strip()
+        rel = list(dict.fromkeys(str(x).strip() for x in relevant_ids if str(x).strip()))
+        avoid = list(dict.fromkeys(str(x).strip() for x in avoid_ids if str(x).strip()))
+        if not clean_query or not rel:
+            raise ValueError("Annotation requires non-empty query and relevant_ids.")
+        record: dict[str, object] = {
+            "timestamp": _utc_now(),
+            "query_id": f"Q-{uuid4().hex[:8]}",
+            "query": clean_query,
+            "relevant_ids": rel,
+            "avoid_ids": avoid,
+            "notes": notes.strip(),
+            "actor_id": actor_id.strip() or "annotator",
+            "dataset_hash": self.dataset_hash,
+        }
+        path = self.base_dir / "independent_queries.jsonl"
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+        return record
+
 
 # ---------------------------------------------------------------------------
 # Track A: Individual Intent Studio
@@ -168,6 +222,7 @@ _IND_UNDO_KEYS = (
     "raw_brief",
     "keep_terms",
     "avoid_terms",
+    "ignored_negations",
     "unsure_notes",
     "keep_facets",
     "avoid_facets",
@@ -211,6 +266,7 @@ def create_ind_session(
         "raw_brief": raw_brief.strip(),
         "keep_terms": [],
         "avoid_terms": [],
+        "ignored_negations": [],
         "unsure_notes": [],
         "keep_facets": {},
         "avoid_facets": {},
@@ -220,6 +276,7 @@ def create_ind_session(
         "physical_check_queue": [],
         "pair_judgments": [],
         "transfer_trials": [],
+        "reflection": {"type": "", "note": ""},
         "last_search_candidate_ids": [],
         "undo_stack": [],
     }
@@ -301,6 +358,18 @@ def apply_ind_action(
         clean = (term or "").strip()
         if clean in avoid_terms:
             avoid_terms.remove(clean)
+    elif action == "ignore_negation":
+        clean = (term or "").strip()
+        if not clean:
+            raise ValueError("ignore_negation requires term")
+        ignored: list[str] = session.setdefault("ignored_negations", [])  # type: ignore[assignment]
+        if clean not in ignored:
+            ignored.append(clean)
+    elif action == "restore_negation":
+        clean = (term or "").strip()
+        ignored = session.setdefault("ignored_negations", [])  # type: ignore[assignment]
+        if clean in ignored:
+            ignored.remove(clean)
     elif action == "clear_feedback":
         pinned.clear()
         rejected.clear()
@@ -321,6 +390,7 @@ def record_ind_pair_judgment(
     choice: str,
     reason: str = "",
     visual_focus_note: str = "",
+    visual_focus_point: Mapping[str, object] | None = None,
     ai_hypothesis: str = "",
     confounds_warning: str = "",
 ) -> dict[str, object]:
@@ -368,6 +438,14 @@ def record_ind_pair_judgment(
         if target:
             notes[target] = reason.strip()
 
+    clean_point: dict[str, object] | None = None
+    if visual_focus_point and visual_focus_point.get("side") in ("A", "B"):
+        clean_point = {
+            "side": str(visual_focus_point["side"]),
+            "x": round(max(0.0, min(1.0, float(visual_focus_point.get("x", 0.5)))), 4),
+            "y": round(max(0.0, min(1.0, float(visual_focus_point.get("y", 0.5)))), 4),
+        }
+
     entry = {
         "judgment_id": uuid4().hex[:10],
         "first_id": first_id,
@@ -375,6 +453,7 @@ def record_ind_pair_judgment(
         "choice": choice,
         "reason": reason.strip(),
         "visual_focus_note": visual_focus_note.strip(),
+        "visual_focus_point": clean_point,
         "hypothesis_revealed_after_choice": True,
         "ai_hypothesis": ai_hypothesis,
         "confounds_warning": confounds_warning,
@@ -405,6 +484,16 @@ def update_ind_hypothesis(
             session["updated_at"] = _utc_now()
             return item
     raise KeyError(f"Pair judgment not found: {judgment_id}")
+
+
+def update_ind_reflection(
+    session: dict[str, object], *, reflection_type: str, note: str = ""
+) -> dict[str, str]:
+    if reflection_type not in ("", "restored", "discovered", "mixed"):
+        raise ValueError(f"Invalid reflection_type: {reflection_type}")
+    session["reflection"] = {"type": reflection_type, "note": note.strip()}
+    session["updated_at"] = _utc_now()
+    return session["reflection"]  # type: ignore[return-value]
 
 
 def undo_ind_session(session: dict[str, object]) -> bool:
@@ -544,6 +633,7 @@ def export_brief_dict(
         "physical_check_queue": list(session.get("physical_check_queue", [])),  # type: ignore[arg-type]
         "pair_judgments": list(session.get("pair_judgments", [])),  # type: ignore[arg-type]
         "transfer_metrics": compute_ind_transfer_metrics(session),
+        "reflection": dict(session.get("reflection", {})),  # type: ignore[arg-type]
         "exported_at": _utc_now(),
     }
 
@@ -595,12 +685,16 @@ def export_brief_markdown(
         lines.append("- 없음")
 
     transfer = data["transfer_metrics"]
+    refl = data.get("reflection", {})
     lines.extend(
         [
             "",
             "## 전이 검증 (추천 숨김 새 쌍)",
             f"- 전체 쌍: {transfer['total_trials']}, 타인 브리프 일치율: {transfer['self_partner_agreement']}, "
             f"본인 재검사 일치율: {transfer['self_retest_agreement']}",
+            "",
+            "## 회고 (의도 복원 vs 취향 발견)",
+            f"- 구분: {refl.get('type') or '(미선택)'} | 메모: {refl.get('note') or '없음'}",
         ]
     )
     return "\n".join(lines) + "\n"
@@ -658,6 +752,7 @@ def create_grp_session(
         "rules": [],
         "physical_check_queue": [],
         "transfer_trials": [],
+        "transfer_revealed": False,
     }
 
 
@@ -1095,14 +1190,44 @@ def evaluate_transfer_agreement(session: Mapping[str, object]) -> dict[str, obje
     }
 
 
+def add_grp_physical_check(
+    session: dict[str, object],
+    *,
+    specimen_id: str,
+    reason: str = "",
+    actor_id: str = "team",
+) -> list[dict[str, str]]:
+    queue: list[dict[str, str]] = session.setdefault("physical_check_queue", [])  # type: ignore[assignment]
+    if not specimen_id.strip():
+        raise ValueError("physical_check requires specimen_id")
+    if not any(item["specimen_id"] == specimen_id for item in queue):
+        queue.append(
+            {
+                "specimen_id": specimen_id.strip(),
+                "reason": reason.strip() or "실물 촉감/적용 스케일/광택 확인 필요",
+                "actor_id": actor_id.strip() or "team",
+                "added_at": _utc_now(),
+            }
+        )
+        session["updated_at"] = _utc_now()
+    return queue
+
+
+def reveal_grp_transfer(session: dict[str, object]) -> dict[str, object]:
+    session["transfer_revealed"] = True
+    session["updated_at"] = _utc_now()
+    return session
+
+
 def serialize_grp_for_viewer(
     session: Mapping[str, object],
     cards: Mapping[str, EvidenceCard],
     *,
     viewer_id: str | None = None,
 ) -> dict[str, object]:
-    """Serialize group session while enforcing blind privacy before simultaneous reveal."""
+    """Serialize group session while enforcing blind privacy before simultaneous reveals."""
     revealed = bool(session.get("revealed"))
+    transfer_revealed = bool(session.get("transfer_revealed"))
     submissions: Mapping[str, Mapping[str, object]] = session.get("submissions", {})  # type: ignore[assignment]
     submitted_members = [
         m["member_id"] for m in session["members"] if m["member_id"] in submissions  # type: ignore[attr-defined]
@@ -1120,6 +1245,31 @@ def serialize_grp_for_viewer(
         "rule_ranked_candidates": [],
         "rule_breakers": [],
     }
+
+    raw_trials: list[dict[str, object]] = list(session.get("transfer_trials", ()))  # type: ignore[arg-type]
+    if transfer_revealed:
+        visible_trials = raw_trials
+        transfer_metrics = evaluate_transfer_agreement(session)
+    else:
+        visible_trials = []
+        for trial in raw_trials:
+            judgments: Mapping[str, object] = trial.get("judgments", {})  # type: ignore[assignment]
+            own = {viewer_id: judgments[viewer_id]} if (viewer_id and viewer_id in judgments) else {}
+            visible_trials.append(
+                {
+                    **trial,
+                    "judgments": own,
+                    "submitted_members": sorted(judgments),
+                }
+            )
+        transfer_metrics = {
+            "specimens_total": len(raw_trials),
+            "paired_specimens": 0,
+            "pairwise_agreement_rate": None,
+            "constraint_satisfaction_rate": None,
+            "per_specimen": [],
+        }
+
     return {
         "session_id": session["session_id"],
         "track": "grp",
@@ -1131,6 +1281,7 @@ def serialize_grp_for_viewer(
         "members": list(session["members"]),  # type: ignore[arg-type]
         "submitted_members": submitted_members,
         "revealed": revealed,
+        "transfer_revealed": transfer_revealed,
         "viewer_id": viewer_id,
         "submissions": visible_submissions,
         "diagnosis_items": list(session.get("diagnosis_items", [])) if revealed else [],  # type: ignore[arg-type]
@@ -1138,8 +1289,8 @@ def serialize_grp_for_viewer(
         "rules": list(session.get("rules", [])) if revealed else [],  # type: ignore[arg-type]
         "rule_evaluation": rule_eval,
         "physical_check_queue": list(session.get("physical_check_queue", [])),  # type: ignore[arg-type]
-        "transfer_trials": list(session.get("transfer_trials", [])),  # type: ignore[arg-type]
-        "transfer_metrics": evaluate_transfer_agreement(session),
+        "transfer_trials": visible_trials,
+        "transfer_metrics": transfer_metrics,
     }
 
 

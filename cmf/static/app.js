@@ -20,6 +20,7 @@
         avoid_facets: {},
       },
       freeCompareSelection: [],
+      focusPoint: null,
       refPhotoUrl: null,
     },
     grp: {
@@ -112,8 +113,11 @@
     return null;
   }
 
-  function renderCardMedia(card, rankLabel = "") {
-    const wrap = el("div", { className: "card-media" });
+  function renderCardMedia(card, rankLabel = "", interactiveSide = null) {
+    const wrap = el("div", {
+      className: `card-media ${interactiveSide ? "pair-pinnable" : ""}`,
+      title: interactiveSide ? "사진에서 주목한 위치를 클릭해 표시할 수 있습니다" : "",
+    });
     if (card.has_image && card.image_url) {
       wrap.appendChild(el("img", { src: card.image_url, alt: `${card.specimen_id} 시편 사진`, loading: "lazy" }));
     } else {
@@ -122,7 +126,66 @@
     if (rankLabel) {
       wrap.appendChild(el("span", { className: "card-rank-tag" }, rankLabel));
     }
+    if (interactiveSide) {
+      const fp = state.ind.focusPoint;
+      if (fp && fp.side === interactiveSide) {
+        wrap.appendChild(
+          el("span", {
+            className: "focus-pin-dot",
+            style: `left:${(fp.x * 100).toFixed(1)}%;top:${(fp.y * 100).toFixed(1)}%;`,
+          })
+        );
+      }
+      wrap.addEventListener("click", (ev) => {
+        const rect = wrap.getBoundingClientRect();
+        const x = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+        const y = Math.max(0, Math.min(1, (ev.clientY - rect.top) / Math.max(1, rect.height)));
+        state.ind.focusPoint = { side: interactiveSide, x, y };
+        const existing = wrap.querySelector(".focus-pin-dot");
+        if (existing) existing.remove();
+        wrap.appendChild(
+          el("span", {
+            className: "focus-pin-dot",
+            style: `left:${(x * 100).toFixed(1)}%;top:${(y * 100).toFixed(1)}%;`,
+          })
+        );
+        const focusInput = document.getElementById("ind-pair-focus");
+        if (focusInput && !focusInput.value.trim()) {
+          focusInput.value = `${interactiveSide} 사진 위치 (${Math.round(x * 100)}%, ${Math.round(y * 100)}%)`;
+        }
+      });
+    }
     return wrap;
+  }
+
+  function openEvidenceModal(card) {
+    const modal = document.getElementById("evidence-modal");
+    document.getElementById("evidence-modal-title").textContent = `${card.specimen_id} · ${card.name}`;
+    const dl = el("dl", { className: "detail-dl" }, [
+      el("dt", {}, "카탈로그 출처"),
+      el("dd", {}, `${card.source_file} (행 ${card.source_row})`),
+      el("dt", {}, "샘플 코드명"),
+      el("dd", {}, card.code || "(없음)"),
+      el("dt", {}, "감성 원문"),
+      el("dd", {}, card.affective_text),
+      el("dt", {}, "INPUT 조인 상태"),
+      el("dd", {}, card.input_join_status),
+      el("dt", {}, "사진 검증"),
+      el("dd", {}, card.has_image ? `${card.workbook_name} · SHA256 ${String(card.image_sha256 || "").slice(0, 16)}…` : "없음"),
+      el("dt", {}, "관측된 구조/카탈로그 속성"),
+      el("dd", {}, Object.entries(card.observed_facets || {}).map(([k, v]) => `${k}=${v}`).join(" | ") || "없음"),
+      el("dt", {}, "결측 항목"),
+      el("dd", {}, (card.missing_fields || []).join(", ") || "없음"),
+      el("dt", {}, "관찰된 모달리티"),
+      el("dd", {}, (card.observation_modes || []).join(", ")),
+      el("dt", {}, "미검증 모달리티 (실물 확인 필요)"),
+      el("dd", {}, (card.unverified_modalities || []).join(", ")),
+    ]);
+    document.getElementById("evidence-modal-body").replaceChildren(
+      card.has_image && card.image_url ? renderCardMedia(card, card.specimen_id) : null,
+      dl
+    );
+    modal.showModal();
   }
 
   // ---------------------------------------------------------------------------
@@ -138,6 +201,38 @@
     });
   });
 
+  function updateFacetDatalist() {
+    const key = document.getElementById("ind-facet-key").value;
+    const dl = document.getElementById("facet-val-list");
+    const opts = (state.meta && state.meta.facet_options && state.meta.facet_options[key]) || [];
+    dl.replaceChildren(...opts.map((val) => el("option", { value: val })));
+  }
+
+  async function refreshSessionSelects() {
+    try {
+      const [indList, grpList] = await Promise.all([api("/api/ind/sessions"), api("/api/grp/sessions")]);
+      const indSel = document.getElementById("ind-session-select");
+      indSel.replaceChildren(
+        el("option", { value: "" }, "-- 새 세션 시작 --"),
+        ...(indList.sessions || []).map((s) =>
+          el("option", { value: s.session_id }, `${s.session_id} · ${s.preview}`)
+        )
+      );
+      if (state.ind.sessionId) indSel.value = state.ind.sessionId;
+
+      const grpSel = document.getElementById("grp-session-select");
+      grpSel.replaceChildren(
+        el("option", { value: "" }, "-- 새 팀 세션 --"),
+        ...(grpList.sessions || []).map((s) =>
+          el("option", { value: s.session_id }, `${s.session_id} · ${s.preview}`)
+        )
+      );
+      if (state.grp.sessionId) grpSel.value = state.grp.sessionId;
+    } catch (_) {
+      // Non-fatal
+    }
+  }
+
   async function loadMeta() {
     try {
       const meta = await api("/api/meta");
@@ -149,7 +244,36 @@
         el("span", { className: "badge" }, `INPUT 검증 ${meta.verified_input_joins}`),
         el("span", { className: "badge" }, `hash ${meta.dataset_hash}`)
       );
+      updateFacetDatalist();
       await loadGrpPicker("");
+      await refreshSessionSelects();
+
+      const savedInd = localStorage.getItem("cmf_ind_sid");
+      if (savedInd) {
+        try {
+          const view = await api(`/api/ind/sessions/${encodeURIComponent(savedInd)}`);
+          document.getElementById("ind-raw-brief").value = view.session.raw_brief || "";
+          document.getElementById("ind-condition").value = view.session.condition || "diagnostic_pair";
+          document.getElementById("ind-mode").value = view.session.retrieval_mode || "raw";
+          document.getElementById("ind-rerank").checked = Boolean(view.session.use_feedback_rerank);
+          applyIndView(view);
+        } catch (_) {
+          localStorage.removeItem("cmf_ind_sid");
+        }
+      }
+
+      const savedGrp = localStorage.getItem("cmf_grp_sid");
+      if (savedGrp) {
+        try {
+          const gview = await api(`/api/grp/sessions/${encodeURIComponent(savedGrp)}`);
+          state.grp.sessionId = gview.session_id;
+          state.grp.view = gview;
+          state.grp.activeViewer = (gview.members[0] && gview.members[0].member_id) || null;
+          renderGrpView();
+        } catch (_) {
+          localStorage.removeItem("cmf_grp_sid");
+        }
+      }
     } catch (err) {
       showToast(`메타 정보 로드 실패: ${err.message}`);
     }
@@ -174,6 +298,7 @@
   function applyIndView(view, { keepSearch = false } = {}) {
     state.ind.sessionId = view.session.session_id;
     state.ind.session = view.session;
+    localStorage.setItem("cmf_ind_sid", view.session.session_id);
     state.ind.diagnosticPairs = view.diagnostic_pairs || [];
     state.ind.referencedCards = view.referenced_cards || {};
     state.ind.transferMetrics = view.transfer_metrics || null;
@@ -181,6 +306,10 @@
       state.ind.search = view.search;
       state.ind.staleOrder = false;
     }
+    const refl = view.session.reflection || {};
+    document.getElementById("ind-reflection-type").value = refl.type || "";
+    document.getElementById("ind-reflection-note").value = refl.note || "";
+    refreshSessionSelects();
     renderIndAll();
   }
 
@@ -401,6 +530,45 @@
     fillList("ind-queue-list", "ind-queue-count", sess.physical_check_queue || [], null);
   }
 
+  function renderIndNegationBanner() {
+    const banner = document.getElementById("ind-negation-banner");
+    const search = state.ind.search;
+    if (!search || ((!search.detected_negations || !search.detected_negations.length) && search.latency_ms === undefined)) {
+      banner.hidden = true;
+      return;
+    }
+    const negs = search.detected_negations || [];
+    const clauses = search.negation_clauses || [];
+    if (!negs.length && !clauses.length) {
+      banner.hidden = true;
+      return;
+    }
+    banner.hidden = false;
+    document.getElementById("ind-latency-pill").textContent =
+      search.latency_ms !== undefined ? `검색 ${search.latency_ms}ms` : "";
+    document.getElementById("ind-negation-summary").textContent =
+      `부정 표현(${clauses.join(", ")})을 감지해 긍정 질의("${search.executed_query}")에서 분리하고 아래 어근을 자동 감점했습니다.`;
+    document.getElementById("ind-negation-chips").replaceChildren(
+      ...negs.map((term) =>
+        el("span", { className: "chip avoid" }, [
+          `자동 회피: ${term}`,
+          el(
+            "button",
+            {
+              type: "button",
+              title: "이번 세션에서 이 자동 회피 무시",
+              onClick: async () => {
+                await runIndAction("ignore_negation", { term });
+                await runIndSearch();
+              },
+            },
+            "무시"
+          ),
+        ])
+      )
+    );
+  }
+
   function renderIndExpansion() {
     const panel = document.getElementById("ind-expansion-panel");
     const list = document.getElementById("ind-expansion-list");
@@ -466,7 +634,16 @@
         el(
           "p",
           { className: "empty-state" },
-          condition === "free_compare"
+          el(
+          "button",
+          {
+            type: "button",
+            className: "btn ghost small",
+            onClick: () => openEvidenceModal(card),
+          },
+          "전체 근거 보기"
+        ),
+        condition === "free_compare"
             ? "아래 후보 카드에서 '비교 선택' 버튼을 눌러 두 시편을 고르세요."
             : "브리프를 검색하면 경쟁 가설을 가르는 대비 쌍이 여기에 나타납니다."
         )
@@ -482,7 +659,7 @@
 
     const buildSide = (label, card) =>
       el("div", { className: "specimen-card" }, [
-        renderCardMedia(card, `${label} · ${card.specimen_id}`),
+        renderCardMedia(card, `${label} · ${card.specimen_id}`, label),
         el("div", { className: "card-body" }, [
           el("div", { className: "card-title-row" }, [
             el("span", { className: "card-id" }, `${card.specimen_id} · ${card.name}`),
@@ -521,11 +698,13 @@
             choice,
             reason: reasonInput.value,
             visual_focus_note: focusInput.value,
+            visual_focus_point: state.ind.focusPoint,
             ai_hypothesis: activePair.hypothesis_text,
             confounds_warning: activePair.confounds_warning,
           },
         });
         state.ind.freeCompareSelection = [];
+        state.ind.focusPoint = null;
         applyIndView(res.view, { keepSearch: true });
         showToast("선택이 기록되었고 대비 해석 가설이 공개되었습니다.");
       } catch (err) {
@@ -702,6 +881,15 @@
           },
           "실물확인"
         ),
+        el(
+          "button",
+          {
+            type: "button",
+            className: "btn ghost small",
+            onClick: () => openEvidenceModal(card),
+          },
+          "전체 근거 보기"
+        ),
         condition === "free_compare"
           ? el(
               "button",
@@ -834,6 +1022,7 @@
   function renderIndAll() {
     renderIndChips();
     renderIndSidebarBuckets();
+    renderIndNegationBanner();
     renderIndExpansion();
     renderDiagnosticPairStage();
     renderJudgmentsHistory();
@@ -915,6 +1104,40 @@
 
   document.getElementById("ind-search-btn").addEventListener("click", runIndSearch);
   document.getElementById("ind-condition").addEventListener("change", renderDiagnosticPairStage);
+  document.getElementById("ind-facet-key").addEventListener("change", updateFacetDatalist);
+  document.getElementById("ind-session-select").addEventListener("change", async (ev) => {
+    const sid = ev.target.value;
+    if (!sid) {
+      document.getElementById("ind-new-btn").click();
+      return;
+    }
+    try {
+      const view = await api(`/api/ind/sessions/${encodeURIComponent(sid)}`);
+      document.getElementById("ind-raw-brief").value = view.session.raw_brief || "";
+      document.getElementById("ind-condition").value = view.session.condition || "diagnostic_pair";
+      document.getElementById("ind-mode").value = view.session.retrieval_mode || "raw";
+      document.getElementById("ind-rerank").checked = Boolean(view.session.use_feedback_rerank);
+      applyIndView(view);
+    } catch (err) {
+      showToast(`세션 불러오기 오류: ${err.message}`);
+    }
+  });
+  document.getElementById("ind-reflection-save").addEventListener("click", async () => {
+    try {
+      const sid = await ensureIndSession();
+      const view = await api(`/api/ind/sessions/${sid}/reflection`, {
+        method: "POST",
+        body: {
+          reflection_type: document.getElementById("ind-reflection-type").value,
+          note: document.getElementById("ind-reflection-note").value,
+        },
+      });
+      applyIndView(view, { keepSearch: true });
+      showToast("회고가 저장되었습니다.");
+    } catch (err) {
+      showToast(`회고 저장 오류: ${err.message}`);
+    }
+  });
 
   document.getElementById("ind-undo-btn").addEventListener("click", async () => {
     if (!state.ind.sessionId) return;
@@ -929,14 +1152,17 @@
   });
 
   document.getElementById("ind-new-btn").addEventListener("click", () => {
+    localStorage.removeItem("cmf_ind_sid");
     state.ind.sessionId = null;
     state.ind.session = null;
     state.ind.search = null;
     state.ind.diagnosticPairs = [];
     state.ind.transferMetrics = null;
     state.ind.staleOrder = false;
+    state.ind.focusPoint = null;
     state.ind.localDraft = { keep_terms: [], avoid_terms: [], unsure_notes: [], keep_facets: {}, avoid_facets: {} };
     document.getElementById("ind-raw-brief").value = "";
+    document.getElementById("ind-session-select").value = "";
     renderIndAll();
   });
 
@@ -1128,9 +1354,18 @@
   function renderGrpView() {
     const view = state.grp.view;
     if (!view) return;
+    localStorage.setItem("cmf_grp_sid", view.session_id);
     document.getElementById("grp-session-pill").textContent = `팀 ${view.session_id}`;
     document.getElementById("grp-status-panel").hidden = false;
     document.getElementById("grp-submit-form-wrap").hidden = false;
+
+    const grpQueue = view.physical_check_queue || [];
+    document.getElementById("grp-queue-count").textContent = String(grpQueue.length);
+    document.getElementById("grp-queue-list").replaceChildren(
+      ...(grpQueue.length
+        ? grpQueue.map((item) => el("li", {}, `${item.specimen_id} · ${item.reason}`))
+        : [el("li", { className: "empty-state" }, "없음")])
+    );
 
     const activeMember = view.members.find((m) => m.member_id === state.grp.activeViewer) || view.members[0];
     state.grp.activeViewer = activeMember.member_id;
@@ -1262,10 +1497,34 @@
           bp
             ? el("div", { className: "history-item" }, [
                 el("strong", {}, `경계 대비 시편: ${bp.first_id} vs ${bp.second_id}`),
+                el("span", { className: "pill amber", style: "margin-left:0.4rem;" }, "단독 사진 기반 · 적용 맥락 가정"),
                 el("p", { className: "card-sub" }, bp.hypothesis_text),
                 bpCards.length === 2
                   ? el("div", { className: "pair-compare-grid" }, bpCards.map((c) => renderCardMedia(c, c.specimen_id)))
                   : null,
+                el("div", { className: "btn-row", style: "margin-top:0.35rem;" }, [
+                  el(
+                    "button",
+                    {
+                      type: "button",
+                      className: "btn amber small",
+                      onClick: async () => {
+                        try {
+                          const updated = await api(`/api/grp/sessions/${view.session_id}/physical-check`, {
+                            method: "POST",
+                            body: { specimen_id: bp.first_id, reason: `${diag.diagnosis_id} 경계 실물 확인`, actor_id: state.grp.activeViewer || "team" },
+                          });
+                          state.grp.view = updated;
+                          renderGrpView();
+                          showToast(`${bp.first_id}이(가) 팀 실물 확인 대기열에 추가되었습니다.`);
+                        } catch (err) {
+                          showToast(`실물 확인 추가 오류: ${err.message}`);
+                        }
+                      },
+                    },
+                    `${bp.first_id} 팀 실물확인 추가`
+                  ),
+                ]),
               ])
             : null,
           el("div", { className: "inline-form", style: "margin-top:0.5rem;" }, [
@@ -1391,9 +1650,11 @@
             showToast(`독립 심사 오류: ${err.message}`);
           }
         };
-        const recorded = Object.entries(trial.judgments || {})
-          .map(([m, j]) => `${m}: ${j.decision}`)
-          .join(" | ");
+        const recorded = view.transfer_revealed
+          ? Object.entries(trial.judgments || {})
+              .map(([m, j]) => `${m}: ${j.decision}`)
+              .join(" | ")
+          : `비공개 제출: ${(trial.submitted_members || Object.keys(trial.judgments || {})).join(", ") || "대기"}`;
         return el("div", { className: "transfer-card" }, [
           el("div", { className: "panel-head" }, [
             el("strong", {}, `${trial.trial_id} · ${trial.specimen_id}`),
@@ -1435,6 +1696,7 @@
       state.grp.draftPersonal = [];
       state.grp.draftProject = [];
       state.grp.draftReasons = {};
+      await refreshSessionSelects();
       renderGrpView();
       showToast("새 팀 세션이 시작되었습니다. 구성원별로 비공개 제출을 진행하세요.");
     } catch (err) {
@@ -1548,6 +1810,72 @@
       renderGrpView();
     } catch (err) {
       showToast(`심사 시편 생성 오류: ${err.message}`);
+    }
+  });
+
+  document.getElementById("grp-transfer-reveal").addEventListener("click", async () => {
+    try {
+      const view = await api(`/api/grp/sessions/${state.grp.sessionId}/transfer`, {
+        method: "POST",
+        body: { action: "reveal_transfer" },
+      });
+      state.grp.view = view;
+      renderGrpView();
+      showToast("독립 심사 결과가 공개되어 일치율이 계산되었습니다.");
+    } catch (err) {
+      showToast(`심사 집계 오류: ${err.message}`);
+    }
+  });
+
+  document.getElementById("grp-session-select").addEventListener("change", async (ev) => {
+    const sid = ev.target.value;
+    if (!sid) return;
+    try {
+      const view = await api(`/api/grp/sessions/${encodeURIComponent(sid)}`);
+      state.grp.sessionId = view.session_id;
+      state.grp.view = view;
+      state.grp.activeViewer = (view.members[0] && view.members[0].member_id) || null;
+      renderGrpView();
+    } catch (err) {
+      showToast(`팀 세션 불러오기 오류: ${err.message}`);
+    }
+  });
+
+  document.getElementById("evidence-modal-close").addEventListener("click", () => {
+    document.getElementById("evidence-modal").close();
+  });
+  document.getElementById("open-annot-modal").addEventListener("click", () => {
+    document.getElementById("annot-modal").showModal();
+  });
+  document.getElementById("annot-modal-close").addEventListener("click", () => {
+    document.getElementById("annot-modal").close();
+  });
+  document.getElementById("annot-save-btn").addEventListener("click", async () => {
+    try {
+      const splitIds = (id) =>
+        document
+          .getElementById(id)
+          .value.split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+      const rec = await api("/api/annotations", {
+        method: "POST",
+        body: {
+          query: document.getElementById("annot-query").value,
+          relevant_ids: splitIds("annot-relevant"),
+          avoid_ids: splitIds("annot-avoid"),
+          actor_id: document.getElementById("annot-actor").value,
+          notes: document.getElementById("annot-notes").value,
+        },
+      });
+      document.getElementById("annot-query").value = "";
+      document.getElementById("annot-relevant").value = "";
+      document.getElementById("annot-avoid").value = "";
+      document.getElementById("annot-notes").value = "";
+      document.getElementById("annot-modal").close();
+      showToast(`독립 질의(${rec.query_id})가 저장소 밖 파일에 기록되었습니다.`);
+    } catch (err) {
+      showToast(`독립 질의 저장 오류: ${err.message}`);
     }
   });
 

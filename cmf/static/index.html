@@ -20,6 +20,7 @@
       <div class="meta-badges" id="meta-badges" aria-live="polite">
         <span class="badge">카탈로그 불러오는 중…</span>
       </div>
+      <button type="button" id="open-annot-modal" class="btn secondary small">독립 질의 수집</button>
     </div>
   </header>
 
@@ -34,6 +35,13 @@
             <div class="panel-head">
               <h2>1. 브리프 &amp; 조건 설정</h2>
               <span id="ind-session-pill" class="pill muted">새 세션</span>
+            </div>
+
+            <div class="field-row">
+              <label for="ind-session-select">이전 세션 이어하기</label>
+              <select id="ind-session-select">
+                <option value="">-- 새 세션 시작 --</option>
+              </select>
             </div>
 
             <div class="field-row">
@@ -110,9 +118,11 @@
                   <option value="외관느낌">외관느낌</option>
                   <option value="소재유형">소재유형</option>
                   <option value="표면처리">표면처리</option>
+                  <option value="색상유형">색상유형</option>
                   <option value="카테고리">카테고리</option>
                 </select>
-                <input type="text" id="ind-facet-val" placeholder="값 (예: 무광, 금속)">
+                <input type="text" id="ind-facet-val" list="facet-val-list" placeholder="값 (예: Glossy, 단일소재)">
+                <datalist id="facet-val-list"></datalist>
               </div>
               <div class="btn-row">
                 <button type="button" id="ind-facet-keep-btn" class="btn secondary small">속성 유지 추가</button>
@@ -159,6 +169,16 @@
         </aside>
 
         <div class="workspace">
+          <!-- Parsed Negation Banner -->
+          <section id="ind-negation-banner" class="panel compact" hidden>
+            <div class="panel-head">
+              <h2>부정·회피 표현 자동 분리</h2>
+              <span id="ind-latency-pill" class="pill slate"></span>
+            </div>
+            <p class="card-sub" id="ind-negation-summary"></p>
+            <div id="ind-negation-chips" class="chip-list"></div>
+          </section>
+
           <!-- Expansion suggestions (explicit accept only) -->
           <section id="ind-expansion-panel" class="panel compact" hidden>
             <div class="panel-head">
@@ -207,6 +227,19 @@
             <div id="ind-transfer-list" class="transfer-grid">
               <p class="empty-state">브리프 정리 후 '새 검증 쌍 생성'을 눌러 추천 없이 판단 일관성과 타인 전달 정확도를 점검하세요.</p>
             </div>
+            <div id="ind-reflection-box" class="reflection-box">
+              <h3>세션 회고 (원래 의도 복원 vs 탐색 중 취향 발견)</h3>
+              <div class="facet-add-grid">
+                <select id="ind-reflection-type">
+                  <option value="">-- 회고 유형 선택 --</option>
+                  <option value="restored">처음부터 있던 의도를 언어로 복원함</option>
+                  <option value="discovered">시편 탐색 중 새로운 취향/기준을 발견함</option>
+                  <option value="mixed">의도 복원과 새 기준 발견이 함께 일어남</option>
+                </select>
+                <input type="text" id="ind-reflection-note" placeholder="판단 기준이 어떻게 구체화되었는지 메모">
+              </div>
+              <button type="button" id="ind-reflection-save" class="btn secondary small">회고 저장</button>
+            </div>
           </section>
         </div>
       </div>
@@ -220,6 +253,13 @@
             <div class="panel-head">
               <h2>1. 팀 세션 &amp; 비공개 제어</h2>
               <span id="grp-session-pill" class="pill muted">세션 시작 전</span>
+            </div>
+
+            <div class="field-row">
+              <label for="grp-session-select">이전 팀 세션 이어하기</label>
+              <select id="grp-session-select">
+                <option value="">-- 새 팀 세션 --</option>
+              </select>
             </div>
 
             <div class="field-row">
@@ -262,6 +302,10 @@ M3:디자이너 C:PM</textarea>
                 <button type="button" id="grp-export-md" class="btn secondary small" disabled>결정 기록 .md</button>
                 <button type="button" id="grp-export-json" class="btn secondary small" disabled>결정 기록 .json</button>
               </div>
+            </div>
+            <div style="margin-top:0.7rem;">
+              <h3>팀 실물 확인 대기열 (<span id="grp-queue-count">0</span>)</h3>
+              <ul id="grp-queue-list" class="mini-list"></ul>
             </div>
           </section>
         </aside>
@@ -380,7 +424,10 @@ M3:디자이너 C:PM</textarea>
           <section class="panel" id="grp-transfer-panel" hidden>
             <div class="panel-head">
               <h2>5. 미공개 사례 독립 적용 검증 (점수·타인 의견 숨김)</h2>
-              <button type="button" id="grp-transfer-gen" class="btn secondary small">새 심사 시편 생성</button>
+              <div class="btn-row">
+                <button type="button" id="grp-transfer-gen" class="btn secondary small">새 심사 시편 생성</button>
+                <button type="button" id="grp-transfer-reveal" class="btn primary small">독립 심사 집계 공개</button>
+              </div>
             </div>
             <div id="grp-transfer-metrics" class="metrics-strip"></div>
             <div id="grp-transfer-list" class="transfer-grid"></div>
@@ -389,6 +436,51 @@ M3:디자이너 C:PM</textarea>
       </div>
     </section>
   </main>
+
+  <dialog id="evidence-modal" class="modal-dialog">
+    <div class="modal-card">
+      <div class="panel-head">
+        <h2 id="evidence-modal-title">시편 근거 상세</h2>
+        <button type="button" id="evidence-modal-close" class="btn ghost small">닫기</button>
+      </div>
+      <div id="evidence-modal-body"></div>
+    </div>
+  </dialog>
+
+  <dialog id="annot-modal" class="modal-dialog">
+    <div class="modal-card">
+      <div class="panel-head">
+        <h2>독립 평가 질의 수집 (benchmark.py 호환 JSONL)</h2>
+        <button type="button" id="annot-modal-close" class="btn ghost small">닫기</button>
+      </div>
+      <p class="card-sub">카탈로그 문장을 복사하지 말고, 사진을 보고 디자이너가 원하는 표현과 적합/제외 시편 ID를 직접 기록하세요.</p>
+      <div class="field-row">
+        <label for="annot-query">독립 질의 문장</label>
+        <textarea id="annot-query" rows="2" placeholder="예: 따뜻한 질감이지만 거칠지 않고 생활 스크래치에 강해 보이는 무광 표면"></textarea>
+      </div>
+      <div class="facet-add-grid">
+        <div class="field-row">
+          <label for="annot-relevant">적합 시편 ID (쉼표 구분)</label>
+          <input type="text" id="annot-relevant" placeholder="예: 생활:026, 가전:011">
+        </div>
+        <div class="field-row">
+          <label for="annot-avoid">회피/오답 시편 ID (선택, 쉼표 구분)</label>
+          <input type="text" id="annot-avoid" placeholder="예: 가전:047">
+        </div>
+      </div>
+      <div class="facet-add-grid">
+        <div class="field-row">
+          <label for="annot-actor">작성자 ID</label>
+          <input type="text" id="annot-actor" value="designer-1">
+        </div>
+        <div class="field-row">
+          <label for="annot-notes">비고 (선택)</label>
+          <input type="text" id="annot-notes" placeholder="판단 맥락 메모">
+        </div>
+      </div>
+      <button type="button" id="annot-save-btn" class="btn primary">저장소 밖 independent_queries.jsonl에 저장</button>
+    </div>
+  </dialog>
 
   <script src="/static/app.js"></script>
 </body>

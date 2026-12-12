@@ -6,6 +6,7 @@ from pathlib import Path
 from cmf.evidence import EvidenceCard, UNVERIFIED_MODALITIES
 from cmf.sessions import (
     SessionStore,
+    add_grp_physical_check,
     apply_ind_action,
     compute_ind_transfer_metrics,
     confirm_grp_diagnosis,
@@ -21,10 +22,12 @@ from cmf.sessions import (
     record_ind_pair_judgment,
     record_ind_transfer_choice,
     reveal_grp_session,
+    reveal_grp_transfer,
     serialize_grp_for_viewer,
     submit_grp_member,
     undo_ind_session,
     update_ind_hypothesis,
+    update_ind_reflection,
     upsert_grp_rule,
 )
 
@@ -84,6 +87,10 @@ class SessionTests(unittest.TestCase):
             self.assertEqual(event["engine_version"], "deadbeef")
             events = store.load_events("ind", str(session["session_id"]))
             self.assertEqual(len(events), 1)
+            self.assertEqual(len(store.list_sessions("ind")), 1)
+            ann = store.append_annotation(query="따뜻한 무광", relevant_ids=["가전:1"], avoid_ids=["뷰티:1"])
+            self.assertTrue(ann["query_id"].startswith("Q-"))
+            self.assertTrue((Path(tmp) / "independent_queries.jsonl").is_file())
             state_mode = stat.S_IMODE((Path(tmp) / f"ind_{session['session_id']}.state.json").stat().st_mode)
             self.assertEqual(state_mode, 0o600)
 
@@ -104,8 +111,11 @@ class SessionTests(unittest.TestCase):
             second_id="가전:2",
             choice="A",
             reason="반사가 적음",
+            visual_focus_point={"side": "A", "x": 0.25, "y": 0.75},
             ai_hypothesis="외관느낌 차이",
         )
+        self.assertEqual(judgment["visual_focus_point"], {"side": "A", "x": 0.25, "y": 0.75})
+        update_ind_reflection(session, reflection_type="discovered", note="무광 대비 확인")
         self.assertTrue(judgment["hypothesis_revealed_after_choice"])
         self.assertEqual(judgment["hypothesis_status"], "ai_proposed")
 
@@ -239,9 +249,17 @@ class SessionTests(unittest.TestCase):
         record_grp_transfer_judgment(
             session, trial_id=tid, member_id="M1", decision="accept", applied_rule_ids=["R-01"], constraints_met=True
         )
+        # Before transfer reveal, M2 cannot inspect M1's transfer judgment
+        blind_view = serialize_grp_for_viewer(session, self.cards, viewer_id="M2")
+        self.assertFalse(blind_view["transfer_revealed"])
+        self.assertEqual(blind_view["transfer_trials"][0]["judgments"], {})
+        self.assertEqual(blind_view["transfer_trials"][0]["submitted_members"], ["M1"])
+
         record_grp_transfer_judgment(
             session, trial_id=tid, member_id="M2", decision="accept", applied_rule_ids=["R-01"], constraints_met=True
         )
+        reveal_grp_transfer(session)
+        add_grp_physical_check(session, specimen_id="뷰티:1", reason="촉감 확인", actor_id="M1")
         transfer = evaluate_transfer_agreement(session)
         self.assertEqual(transfer["pairwise_agreement_rate"], 1.0)
         self.assertEqual(transfer["constraint_satisfaction_rate"], 1.0)

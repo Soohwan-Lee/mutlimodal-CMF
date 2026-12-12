@@ -132,8 +132,11 @@ class WebAppTests(unittest.TestCase):
         )
         self.assertEqual(status, 201)
         sid = created["session"]["session_id"]
+        self.assertIn("latency_ms", created["search"])
         self.assertTrue(created["search"]["candidates"])
         self.assertTrue(created["diagnostic_pairs"])
+        _, _, sess_list = self._request("/api/ind/sessions")
+        self.assertTrue(any(item["session_id"] == sid for item in sess_list["sessions"]))
 
         # Pin then undo
         _, _, pinned = self._request(
@@ -155,11 +158,26 @@ class WebAppTests(unittest.TestCase):
                 "second_id": "뷰티:1",
                 "choice": "A",
                 "reason": "차가운 느낌 제외",
+                "visual_focus_point": {"side": "A", "x": 0.4, "y": 0.6},
             },
         )
         jid = judged["judgment"]["judgment_id"]
+        self.assertEqual(judged["judgment"]["visual_focus_point"], {"side": "A", "x": 0.4, "y": 0.6})
         self.assertTrue(judged["judgment"]["hypothesis_revealed_after_choice"])
         self.assertEqual(judged["judgment"]["hypothesis_status"], "ai_proposed")
+
+        self._request(
+            f"/api/ind/sessions/{sid}/reflection",
+            method="POST",
+            body={"reflection_type": "restored", "note": "초기 의도를 정확히 언어화"},
+        )
+        ann_status, _, ann = self._request(
+            "/api/annotations",
+            method="POST",
+            body={"query": "따뜻한 직물 질감", "relevant_ids": ["생활:1"], "avoid_ids": ["뷰티:1"]},
+        )
+        self.assertEqual(ann_status, 201)
+        self.assertTrue(ann["query_id"].startswith("Q-"))
 
         _, _, reviewed = self._request(
             f"/api/ind/sessions/{sid}/hypothesis",
@@ -275,7 +293,7 @@ class WebAppTests(unittest.TestCase):
             any(b["specimen_id"] == "뷰티:1" for b in approved["rule_evaluation"]["rule_breakers"])
         )
 
-        # Independent transfer evaluation
+        # Independent transfer evaluation (blind until reveal_transfer)
         _, _, tgen = self._request(
             f"/api/grp/sessions/{sid}/transfer",
             method="POST",
@@ -287,12 +305,31 @@ class WebAppTests(unittest.TestCase):
             method="POST",
             body={"action": "judge", "trial_id": tid, "member_id": "M1", "decision": "accept", "constraints_met": True},
         )
-        _, _, tdone = self._request(
+        _, _, blind_m2 = self._request(f"/api/grp/sessions/{sid}?viewer=M2")
+        self.assertFalse(blind_m2["transfer_revealed"])
+        self.assertEqual(blind_m2["transfer_trials"][0]["judgments"], {})
+        self.assertIsNone(blind_m2["transfer_metrics"]["pairwise_agreement_rate"])
+
+        self._request(
             f"/api/grp/sessions/{sid}/transfer",
             method="POST",
             body={"action": "judge", "trial_id": tid, "member_id": "M2", "decision": "accept", "constraints_met": True},
         )
+        _, _, tdone = self._request(
+            f"/api/grp/sessions/{sid}/transfer",
+            method="POST",
+            body={"action": "reveal_transfer"},
+        )
         self.assertEqual(tdone["transfer_metrics"]["pairwise_agreement_rate"], 1.0)
+
+        _, _, pq = self._request(
+            f"/api/grp/sessions/{sid}/physical-check",
+            method="POST",
+            body={"specimen_id": "뷰티:1", "reason": "실물 냉감 확인", "actor_id": "M1"},
+        )
+        self.assertEqual(len(pq["physical_check_queue"]), 1)
+        _, _, grp_list = self._request("/api/grp/sessions")
+        self.assertTrue(any(item["session_id"] == sid for item in grp_list["sessions"]))
 
         _, _, md_bytes = self._request(f"/api/grp/sessions/{sid}/export?format=md")
         self.assertIn("뷰티:1", md_bytes.decode("utf-8"))
