@@ -2950,6 +2950,53 @@ button.chip:hover {
 }
 
 /* ==========================================================================
+   NLP group alignment panels & multimodal RAG grounding
+   ========================================================================== */
+
+.nlp-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--canvas);
+}
+
+.nlp-box--clay {
+  background: var(--clay-tint);
+  border-color: rgba(166, 61, 36, 0.25);
+}
+
+.nlp-box--slate {
+  background: var(--slate-tint);
+  border-color: rgba(27, 73, 101, 0.22);
+}
+
+.nlp-box--ochre {
+  background: var(--ochre-tint);
+  border-color: rgba(143, 93, 20, 0.25);
+}
+
+.nlp-box__line {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.nlp-audit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+
+/* ==========================================================================
    Responsive
    ========================================================================== */
 

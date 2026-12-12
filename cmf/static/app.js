@@ -2015,6 +2015,28 @@
         pickChips("공통", d.shared_picks, "keep"),
         pickChips(`${memberName(d.member_a)}만`, d.only_a_picks, "slate"),
         pickChips(`${memberName(d.member_b)}만`, d.only_b_picks, "unsure"),
+        (d.scope_aspect_conflicts || []).length
+          ? h(
+              "div.nlp-box.nlp-box--clay",
+              h("span.eyebrow", "부위 · 극성 구조 충돌 (NLP)"),
+              d.scope_aspect_conflicts.map((c) => h("p.nlp-box__line", c.summary))
+            )
+          : null,
+        d.lexicon_bridge && d.lexicon_bridge.translation_note
+          ? h(
+              "div.nlp-box.nlp-box--slate",
+              h("span.eyebrow", "화용 지시체 다리 · Lexicon Bridge"),
+              h("p.nlp-box__line", d.lexicon_bridge.translation_note),
+              (d.lexicon_bridge.divergent_facets || []).length
+                ? h(
+                    "div.chips",
+                    d.lexicon_bridge.divergent_facets.map((df) =>
+                      h("span.chip.chip--unsure.chip--static", `${df.facet}: ${df.member_a} vs ${df.member_b}`)
+                    )
+                  )
+                : null
+            )
+          : null,
         bp
           ? h(
               "div.diag__boundary",
@@ -2270,6 +2292,10 @@
       : emptyState("아직 규칙이 없습니다. 3단계 진단 카드의 ‘AI 규칙 초안’이나 편집기로 시작하세요.");
 
     const re = v.rule_evaluation || {};
+    const ra = v.rule_alignment_audit || {};
+    const unaddressedClaims = ra.unaddressed_member_claims || [];
+    const ruleContradictions = ra.rule_contradictions || [];
+    const semanticBreakers = ra.semantic_rule_breakers || [];
     const ranked = re.rule_ranked_candidates || [];
     const breakers = re.rule_breakers || [];
     const miniSpec = (item, breaker) =>
@@ -2312,7 +2338,30 @@
           h("div.row.row--between", h("strong", { style: { color: "var(--clay)" } }, "규칙 경계 반례 · Rule-Breakers"), h("span.hint", "긍정 조건과 예외 조건에 동시에 걸리는 시편")),
           breakers.length ? breakers.map((item) => miniSpec(item, true)) : emptyState("승인된 규칙을 깨는 경계 반례가 없습니다.", true)
         )
-      )
+      ),
+      (unaddressedClaims.length || ruleContradictions.length || semanticBreakers.length)
+        ? h(
+            "div.nlp-audit",
+            h("div.row.row--between", h("strong", "NLP 규칙 누락 · 모순 감사 (Pluralistic Audit)"), h("span.hint", `미반영 ${unaddressedClaims.length} · 모순 ${ruleContradictions.length} · 잠재 반례 ${semanticBreakers.length}`)),
+            ruleContradictions.length
+              ? h("div.nlp-box.nlp-box--clay", ruleContradictions.map((c) => h("p.nlp-box__line", c.message)))
+              : null,
+            unaddressedClaims.length
+              ? h(
+                  "div.nlp-box.nlp-box--ochre",
+                  h("span.eyebrow", "규칙에서 누락된 구성원 회피/부위 조건"),
+                  unaddressedClaims.slice(0, 5).map((u) => h("p.nlp-box__line", u.warning))
+                )
+              : null,
+            semanticBreakers.length
+              ? h(
+                  "div.nlp-box.nlp-box--slate",
+                  h("span.eyebrow", "의미 충돌 경계 시편"),
+                  semanticBreakers.map((sb) => h("p.nlp-box__line", `${sb.specimen_id}: ${sb.reason}`))
+                )
+              : null
+          )
+        : null
     );
   }
 
@@ -2355,6 +2404,7 @@
   function renderTransferGrp() {
     const v = B.view;
     const tm = v.transfer_metrics || {};
+    const traj = v.alignment_trajectory || {};
     const trials = v.transfer_trials || [];
     const isMemberLocked = v.auth_role === "member";
     const genBtn = $('[data-action="gt-gen"]');
@@ -2438,7 +2488,8 @@
         kpi("심사 시편", String(tm.specimens_total ?? trials.length)),
         kpi("2인 이상 판단 시편", v.transfer_revealed ? String(tm.paired_specimens || 0) : null),
         kpi("독립 판단 쌍별 일치율", fmtPct(tm.pairwise_agreement_rate)),
-        kpi("제약 충족률", fmtPct(tm.constraint_satisfaction_rate))
+        kpi("제약 충족률", fmtPct(tm.constraint_satisfaction_rate)),
+        traj.pragmatic_specificity !== undefined ? kpi("규칙 구체성(범위/예외)", fmtNum(traj.pragmatic_specificity, 2), traj.surface_lexical_overlap !== null && traj.surface_lexical_overlap !== undefined ? `표면 어휘 겹침 ${fmtNum(traj.surface_lexical_overlap, 2)}` : null) : null
       ),
       v.transfer_revealed
         ? callout("sage", icon("eye"), h("span", "집계가 공개되었습니다. 모든 구성원의 판단과 일치율을 볼 수 있으며, 추가 판단은 잠겼습니다."))

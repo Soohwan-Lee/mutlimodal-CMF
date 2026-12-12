@@ -15,6 +15,13 @@ from uuid import uuid4
 
 from cmf.evidence import EvidenceCard
 from cmf.generation import _words
+from cmf.nlp_alignment import (
+    audit_rule_alignment,
+    build_lexicon_referent_bridge,
+    compute_alignment_trajectory,
+    detect_scope_aspect_conflicts,
+    extract_cmf_claims,
+)
 from cmf.retrieval import (
     evaluate_constraints,
     parse_negated_clauses,
@@ -1082,6 +1089,19 @@ def diagnose_group_alignment(
                     f"선택 시편(일치도 {pick_jaccard:.2f})이 대체로 일치합니다."
                 )
 
+            claims1 = extract_cmf_claims(
+                " . ".join([brief1, *(s1.get("must_constraints") or ()), *(reasons1.values())])
+            )
+            claims2 = extract_cmf_claims(
+                " . ".join([brief2, *(s2.get("must_constraints") or ()), *(reasons2.values())])
+            )
+            scope_conflicts = detect_scope_aspect_conflicts(claims1, claims2)
+            lex_bridge = build_lexicon_referent_bridge(m1, s1, m2, s2, cards)
+            if scope_conflicts:
+                if kind == "aligned":
+                    kind = "same_words_different_picks"
+                summary = f"{summary} [구조 충돌: {scope_conflicts[0]['summary']}]"
+
             pool = sorted((p1 - p2) | (p2 - p1)) or sorted(p1 | p2)
             boundary = select_diagnostic_pairs(cards, pool, max_pairs=1)
             items.append(
@@ -1104,6 +1124,8 @@ def diagnose_group_alignment(
                     "only_a_picks": sorted(p1 - p2),
                     "only_b_picks": sorted(p2 - p1),
                     "summary": summary,
+                    "scope_aspect_conflicts": scope_conflicts,
+                    "lexicon_bridge": lex_bridge,
                     "boundary_pair": boundary[0].to_dict() if boundary else None,
                     "approval_state": "ai_proposed",
                     "confirmations": {},
@@ -1550,6 +1572,7 @@ def serialize_grp_for_viewer(
     *,
     viewer_id: str | None = None,
     auth_role: str = "facilitator",
+    text_encoder: Callable[[Sequence[str]], Sequence[Sequence[float]]] | None = None,
 ) -> dict[str, object]:
     """Serialize group session while enforcing blind privacy before simultaneous reveals."""
     if auth_role not in ("facilitator", "member"):
@@ -1605,6 +1628,24 @@ def serialize_grp_for_viewer(
             "per_specimen": [],
         }
 
+    rule_alignment_audit = (
+        audit_rule_alignment(session, cards, text_encoder=text_encoder)
+        if revealed
+        else {}
+    )
+    alignment_trajectory = (
+        compute_alignment_trajectory(
+            session,
+            transfer_agreement_rate=(
+                transfer_metrics.get("pairwise_agreement_rate")  # type: ignore[arg-type]
+                if transfer_revealed
+                else None
+            ),
+        )
+        if revealed
+        else {}
+    )
+
     payload: dict[str, object] = {
         "session_id": session["session_id"],
         "track": "grp",
@@ -1625,6 +1666,8 @@ def serialize_grp_for_viewer(
         "peer_prediction_metrics": dict(session.get("peer_prediction_metrics", {})) if revealed else {},  # type: ignore[arg-type]
         "rules": list(session.get("rules", [])) if revealed else [],  # type: ignore[arg-type]
         "rule_evaluation": rule_eval,
+        "rule_alignment_audit": rule_alignment_audit,
+        "alignment_trajectory": alignment_trajectory,
         "physical_check_queue": list(session.get("physical_check_queue", [])),  # type: ignore[arg-type]
         "transfer_trials": visible_trials,
         "transfer_metrics": transfer_metrics,
@@ -1643,6 +1686,7 @@ def export_decision_record_dict(
     if not session.get("revealed"):
         raise ValueError("Simultaneous reveal must occur before exporting a team decision record.")
     rule_eval = evaluate_rules(cards, session.get("rules", ()))  # type: ignore[arg-type]
+    transfer = evaluate_transfer_agreement(session, cards=cards)
     return {
         "session_id": session["session_id"],
         "condition": session["condition"],
@@ -1661,8 +1705,17 @@ def export_decision_record_dict(
             {"specimen_id": b["specimen_id"], "reason": b["reason"]}
             for b in rule_eval["rule_breakers"]
         ],
+        "rule_alignment_audit": audit_rule_alignment(session, cards),
+        "alignment_trajectory": compute_alignment_trajectory(
+            session,
+            transfer_agreement_rate=(
+                transfer.get("pairwise_agreement_rate")  # type: ignore[arg-type]
+                if session.get("transfer_revealed")
+                else None
+            ),
+        ),
         "physical_check_queue": list(session.get("physical_check_queue", [])),  # type: ignore[arg-type]
-        "transfer_metrics": evaluate_transfer_agreement(session, cards=cards),
+        "transfer_metrics": transfer,
         "exported_at": _utc_now(),
     }
 
@@ -1711,8 +1764,12 @@ def export_decision_record_markdown(
         lines.append("- 없음")
 
     transfer = data["transfer_metrics"]
+    traj = data.get("alignment_trajectory", {})
     lines.extend(
         [
+            "",
+            "## 정렬 궤적 요약 (어휘 겹침 vs 규칙 구체성)",
+            f"- {traj.get('trajectory_summary', '-')}",
             "",
             "## 미공개 사례 독립 적용 결과",
             f"- 쌍별 판단 일치율: {transfer['pairwise_agreement_rate']}, "

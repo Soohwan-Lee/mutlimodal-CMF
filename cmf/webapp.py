@@ -151,7 +151,11 @@ class StudioContext:
         auth_role: str = "facilitator",
     ) -> dict[str, Any]:
         payload = serialize_grp_for_viewer(
-            session, self.cards, viewer_id=viewer_id, auth_role=auth_role
+            session,
+            self.cards,
+            viewer_id=viewer_id,
+            auth_role=auth_role,
+            text_encoder=self.text_encoder,
         )
         referenced_ids: set[str] = set()
         for sub in payload["submissions"].values():
