@@ -859,6 +859,18 @@ button, input, select, textarea {
   border-color: var(--ink);
 }
 
+.cmd-capsule.is-dragover {
+  border-color: var(--slate);
+  background: var(--slate-tint);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.capsule-hint {
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-left: 2px;
+}
+
 .cmd-capsule__textarea {
   width: 100%;
   border: 0;
@@ -3007,6 +3019,179 @@ kbd {
   max-width: 360px;
 }
 
+/* UX v2.1 · Zero-state journey, disclosure, next-step ribbon, quick filters & kbd */
+.journey-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.hero-stage:not(.is-zero) .journey-strip {
+  display: none;
+}
+
+.journey-strip__step {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 0.79rem;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.journey-strip__num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: var(--subtle);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--stone);
+}
+
+.research-disclosure {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--subtle);
+  padding: 8px 12px;
+}
+
+.research-disclosure summary {
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--stone);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.research-disclosure summary::-webkit-details-marker {
+  display: none;
+}
+
+.research-disclosure summary::after {
+  content: "+";
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.research-disclosure[open] summary::after {
+  content: "−";
+}
+
+.research-disclosure__body {
+  padding-top: 12px;
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.next-ribbon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-xs);
+}
+
+.next-ribbon[hidden] {
+  display: none;
+}
+
+.next-ribbon__text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--ink-2);
+  margin: 0;
+}
+
+.next-ribbon__tag {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  background: var(--slate-tint);
+  color: var(--slate-ink);
+}
+
+.cat-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.cat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--stone);
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.14s var(--ease), background 0.14s var(--ease), color 0.14s var(--ease);
+}
+
+.cat-pill:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.cat-pill[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+
+.cat-pill[aria-pressed="true"] .tab__count {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.kbd-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
 .toast {
   display: flex;
   align-items: center;
@@ -3053,6 +3238,9 @@ kbd {
   .cmd-capsule { padding: 12px; border-radius: var(--r-lg); }
   .cmd-capsule__bar { flex-direction: column; align-items: stretch; }
   .cmd-capsule__cta .btn { width: 100%; }
+  .capsule-hint { display: none; }
+  .journey-strip { grid-template-columns: 1fr; gap: 6px; }
+  .next-ribbon { flex-direction: column; align-items: flex-start; }
   .subnav { min-width: 0; max-width: 100%; }
   .subnav__tabs { min-width: 0; max-width: 100%; flex-wrap: wrap; gap: 6px; }
   .subnav__tab { padding: 6px 11px; font-size: 0.76rem; }

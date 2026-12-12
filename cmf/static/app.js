@@ -382,8 +382,8 @@
       $("#telemetry"),
       item(String(meta.catalog_specimens), `시편${clusterSuffix}`),
       item(String(meta.verified_photos), "사진"),
-      meta.visual_search_ready ? item("ON", "시각 RAG", "64-d CMF 시각 인덱스") : null,
-      meta.semantic_encoder_model ? item("ON", "BGE-M3", String(meta.semantic_encoder_model)) : null
+      meta.visual_search_ready ? item("ON", "시각 검색", "64-d CMF 시각 인덱스") : null,
+      meta.semantic_encoder_model ? item("ON", "의미 엔진", String(meta.semantic_encoder_model)) : null
     );
 
     const modeSel = $("#ind-mode");
@@ -455,6 +455,7 @@
     drawerOpen: false,
     settingsOpen: false,
     tray: "all",
+    catFilter: "all",
     stale: false,
     draft: emptyDraft(),
     freeSel: [],
@@ -506,6 +507,8 @@
     $$('input[name="ind-condition"]').forEach((r) => (r.disabled = indLocked));
     const modeSel = $("#ind-mode");
     if (modeSel) modeSel.disabled = indLocked;
+    const disc = $("#ind-research-disclosure");
+    if (disc && (indLocked || AUTH.initCondition || AUTH.initMode)) disc.open = true;
     const grpLocked = isGrpLocked();
     $$('input[name="grp-condition"]').forEach((r) => (r.disabled = grpLocked));
   }
@@ -519,6 +522,7 @@
     $("#ind-view-explore").hidden = v !== "explore";
     $("#ind-view-compare").hidden = v !== "compare";
     $("#ind-view-verify").hidden = v !== "verify";
+    renderNextRibbon();
   }
 
   function toggleDrawer(force) {
@@ -560,6 +564,7 @@
       committee: null,
       metrics: null,
       view: "explore",
+      catFilter: "all",
       stale: false,
       draft: emptyDraft(),
       freeSel: [],
@@ -659,6 +664,7 @@
         },
       });
       A.freeSel = [];
+      A.catFilter = "all";
       A.pairCursor = 0;
       A.view = "explore";
       applyIndView(view);
@@ -1048,9 +1054,11 @@
       focusReadout,
       h(
         "div.choice-row",
-        CHOICES.map(([value, label, cls]) =>
-          h(`button.btn.${cls}`, { type: "button", data: { action: "pair-choose", choice: value } }, value === "A" ? `A · ${a.specimen_id}` : value === "B" ? `B · ${b.specimen_id}` : label)
-        )
+        CHOICES.map(([value, label, cls]) => {
+          const text = value === "A" ? `A · ${a.specimen_id}` : value === "B" ? `B · ${b.specimen_id}` : label;
+          const kbd = value === "A" || value === "B" ? h("kbd.kbd-hint", value === "A" ? "1" : "2") : null;
+          return h(`button.btn.${cls}`, { type: "button", data: { action: "pair-choose", choice: value } }, text, kbd);
+        })
       )
     );
 
@@ -1253,6 +1261,11 @@
     );
   }
 
+  function cardCategory(item) {
+    const card = (item && item.card) || item || {};
+    return String((card.observed_facets && card.observed_facets["카테고리"]) || card.category || "").trim();
+  }
+
   function renderTray() {
     const search = A.search;
     const shell = $("#ind-gallery-shell");
@@ -1277,6 +1290,26 @@
       return;
     }
     if (shell) shell.hidden = false;
+
+    const activePool =
+      A.tray === "stratified"
+        ? [...(search.representatives || []), ...(search.near_counterexamples || [])]
+        : A.tray === "physical"
+        ? search.physical_check_recommended || []
+        : search.candidates || [];
+    const catCounts = { all: activePool.length, 가전: 0, 뷰티: 0, 생활: 0 };
+    for (const item of activePool) {
+      const cat = cardCategory(item);
+      if (cat in catCounts) catCounts[cat] += 1;
+    }
+    $$("#ind-cat-pills [data-action='cat-filter']").forEach((btn) => {
+      const cat = btn.dataset.cat || "all";
+      btn.setAttribute("aria-pressed", String(cat === A.catFilter));
+      const cntEl = $(`[data-cat-count="${cat}"]`, btn);
+      if (cntEl) cntEl.textContent = String(catCounts[cat] ?? 0);
+    });
+    const matchesCat = (item) => A.catFilter === "all" || cardCategory(item) === A.catFilter;
+
     const rag = search.rag_grounding;
     setKids(
       $("#ind-rag"),
@@ -1316,8 +1349,8 @@
     }
 
     if (A.tray === "stratified") {
-      const reps = search.representatives || [];
-      const near = search.near_counterexamples || [];
+      const reps = (search.representatives || []).filter(matchesCat);
+      const near = (search.near_counterexamples || []).filter(matchesCat);
       setKids(
         tray,
         h(
@@ -1332,15 +1365,25 @@
         )
       );
     } else if (A.tray === "physical") {
-      const phys = search.physical_check_recommended || [];
+      const phys = (search.physical_check_recommended || []).filter(matchesCat);
       setKids(
         tray,
         phys.length
           ? [callout("", icon("scan"), h("span", "구조 속성이 결측되어 사진·문장만으로는 판단이 어려운 후보입니다. 실물 확인 대기열로 보내세요.")), h("div.gallery", { style: { "margin-top": "14px" } }, phys.map((c) => specCard(c, "실물")))]
-          : emptyState("결측으로 인한 실물 확인 권장 후보가 없습니다.")
+          : emptyState(A.catFilter === "all" ? "결측으로 인한 실물 확인 권장 후보가 없습니다." : `선택한 '${A.catFilter}' 카테고리에 실물 확인 권장 후보가 없습니다.`)
       );
     } else {
-      setKids(tray, h("div.gallery", search.candidates.map((c) => specCard(c))));
+      const filtered = (search.candidates || []).filter(matchesCat);
+      setKids(
+        tray,
+        filtered.length
+          ? h("div.gallery", filtered.map((c) => specCard(c)))
+          : h(
+              "div.empty",
+              `선택한 '${A.catFilter}' 카테고리에 해당하는 검색 후보가 없습니다. `,
+              h("button.btn.btn--sm", { type: "button", data: { action: "cat-filter", cat: "all" } }, "전체 보기")
+            )
+      );
     }
   }
 
@@ -1471,8 +1514,54 @@
     );
   }
 
+  function renderNextRibbon() {
+    const ribbon = $("#ind-next-ribbon");
+    if (!ribbon) return;
+    const s = A.session;
+    const search = A.search;
+    if (!s && !search) {
+      ribbon.hidden = true;
+      setKids(ribbon);
+      return;
+    }
+    const pairCount = indCondition() === "free_compare" ? (A.freeSel.length === 2 ? 1 : 0) : A.pairs.length;
+    const judgments = (s && s.pair_judgments) || [];
+    const trials = (s && s.transfer_trials) || [];
+    const completedTrials = trials.some((t) => Object.keys(t.judgments || {}).length > 0);
+    let tag = "NEXT";
+    let msg = "";
+    let cta = null;
+    if (A.view === "explore" && A.stale) {
+      tag = "SYNC";
+      msg = "핀·반례를 반영하려면 근거 반영 재검색을 눌러 순위를 업데이트하세요.";
+      cta = h("button.btn.btn--sm.btn--ochre", { type: "button", data: { action: "ind-search" } }, icon("refresh"), "근거 반영 재검색");
+    } else if (A.view === "explore" && pairCount > 0 && judgments.length === 0) {
+      tag = "STEP 02";
+      msg = "다음 단계: 1:1 대비에서 두 시편 중 하나를 고르면 AI가 숨은 선택 기준을 정리해 줍니다.";
+      cta = h("button.btn.btn--sm.btn--primary", { type: "button", data: { action: "ind-view", view: "compare" } }, "1:1 대비 열기");
+    } else if (A.view === "compare" && judgments.length === 0 && pairCount > 0) {
+      tag = "STEP 02";
+      msg = "이유를 한 줄 적고 A(단축키 1) 또는 B(단축키 2)를 고르면 잠긴 AI 가설이 공개됩니다.";
+    } else if (A.view === "compare" && judgments.length >= 1 && trials.length === 0) {
+      tag = "STEP 03";
+      msg = "기준이 잡혔다면 점수 없는 경계 시편으로 내 판단이 일관적인지 확인해 보세요.";
+      cta = h("button.btn.btn--sm.btn--primary", { type: "button", data: { action: "ind-view", view: "verify" } }, "블라인드 검증 열기");
+    } else if (A.view === "verify" && completedTrials) {
+      tag = "EXPORT";
+      msg = "일관성 검증이 기록되었습니다. 팀 공유·핸드오프용 CMF 브리프를 내려받을 수 있습니다.";
+      cta = h("button.btn.btn--sm.btn--primary", { type: "button", data: { action: "ind-export", format: "md" } }, icon("download"), "브리프 .md 저장");
+    } else {
+      ribbon.hidden = true;
+      setKids(ribbon);
+      return;
+    }
+    ribbon.hidden = false;
+    setKids(ribbon, h("p.next-ribbon__text", h("span.next-ribbon__tag", tag), msg), cta);
+  }
+
   function renderInd() {
     renderIndHeader();
+    renderNextRibbon();
     renderIndChips();
     renderIndSignals();
     renderPairStage();
@@ -2940,6 +3029,10 @@
       A.tray = el.dataset.tray;
       renderTray();
     },
+    "cat-filter": (el) => {
+      A.catFilter = el.dataset.cat || "all";
+      renderTray();
+    },
     "ind-act": async (el) => {
       const { act, sid } = el.dataset;
       let reason = A.cardReasons[sid] || "";
@@ -3411,6 +3504,21 @@
       $("#ind-raw-brief").focus();
       return;
     }
+    if (!inField && A.view === "compare" && (ev.key === "1" || ev.key === "2") && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+      const choice = ev.key === "1" ? "A" : "B";
+      const btn = $(`#ind-pair-stage [data-action="pair-choose"][data-choice="${choice}"]`);
+      if (btn) {
+        ev.preventDefault();
+        const reasonEl = $("#ind-pair-reason");
+        if (reasonEl && reasonEl.value.trim()) {
+          btn.click();
+        } else {
+          toast("먼저 선택 이유를 한 줄 적은 뒤 1(A) 또는 2(B)를 누르세요.", "info");
+          if (reasonEl) reasonEl.focus();
+        }
+        return;
+      }
+    }
     const pinFrame = ev.target.closest && ev.target.closest("[data-pin-side]");
     if (pinFrame && (ev.key === "Enter" || ev.key === " ")) {
       ev.preventDefault();
@@ -3476,6 +3584,54 @@
     $("#ind-ref-photo").value = "";
   }
 
+  function bindCapsuleImageUpload() {
+    const capsule = $("#ind-cmd-capsule");
+    if (capsule) {
+      const clearDrag = () => capsule.classList.remove("is-dragover");
+      ["dragenter", "dragover"].forEach((evt) =>
+        capsule.addEventListener(evt, (ev) => {
+          if (ev.dataTransfer && Array.from(ev.dataTransfer.types || []).includes("Files")) {
+            ev.preventDefault();
+            capsule.classList.add("is-dragover");
+          }
+        })
+      );
+      capsule.addEventListener("dragleave", (ev) => {
+        if (!capsule.contains(ev.relatedTarget)) clearDrag();
+      });
+      capsule.addEventListener("drop", (ev) => {
+        clearDrag();
+        const files = ev.dataTransfer && ev.dataTransfer.files;
+        if (!files || !files.length) return;
+        const imageFile = Array.from(files).find((f) => f.type && f.type.startsWith("image/"));
+        if (!imageFile) {
+          toast("이미지 파일(PNG, JPG, WebP 등)만 참고 사진으로 첨부할 수 있습니다.", "error");
+          return;
+        }
+        ev.preventDefault();
+        showRefPhoto(imageFile);
+        toast("참고 사진이 첨부되었습니다. 검색을 누르면 시각 특징이 함께 반영됩니다.", "ok");
+      });
+    }
+    const textarea = $("#ind-raw-brief");
+    if (textarea) {
+      textarea.addEventListener("paste", (ev) => {
+        const items = (ev.clipboardData && ev.clipboardData.items) || [];
+        for (const item of items) {
+          if (item.kind === "file" && item.type && item.type.startsWith("image/")) {
+            const file = item.getAsFile();
+            if (file) {
+              ev.preventDefault();
+              showRefPhoto(file);
+              toast("참고 사진이 첨부되었습니다. 검색을 누르면 시각 특징이 함께 반영됩니다.", "ok");
+              return;
+            }
+          }
+        }
+      });
+    }
+  }
+
   // =========================================================================
   // 9. Boot
   // =========================================================================
@@ -3486,6 +3642,7 @@
     document.addEventListener("change", onChange);
     document.addEventListener("submit", onSubmit);
     document.addEventListener("keydown", onKeydown);
+    bindCapsuleImageUpload();
     $$("dialog").forEach((dlg) =>
       dlg.addEventListener("click", (ev) => {
         if (ev.target === dlg) dlg.close(); // backdrop click
