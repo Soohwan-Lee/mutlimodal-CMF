@@ -48,8 +48,8 @@ When a design brief asks for a handle finish that feels ***"calm and refined, no
 | Dimension | Track A · Individual Intent Studio (`Ind`) | Track B · Team Shared Criteria Studio (`Grp`) |
 |---|---|---|
 | **Core Goal** | Turn vague initial taste into an explicit brief another designer can apply accurately. | Surface hidden team misalignments, codify conditional rules, and verify consistent independent review. |
-| **System Scaffolding** | Negation-aware RRF · physical cluster dedup (`190 → 182`) · 1-facet diagnostic pairs · **AI hypothesis locked until first user pick** | Multi-device invite links (`403` isolation, 4s sync) · simultaneous reveal · 2×2 diagnosis (lexical + `BGE-M3` sim) · Hit/Jaccard/Brier peer prediction |
-| **Human Control** | Photo focus pin `(x, y)` · hypothesis `approve / edit / reject` · 1-click hypothesis-to-filter · card order lock · **Undo stack** | `AI draft → team approved` rules (`v1 → v2`) · scope-weighted **Rule-Breaker** checks · shared physical-inspection queue |
+| **System Scaffolding** | Negation-aware RRF · physical cluster dedup (`190 → 182`) · 1-facet pairs · **QBC Hypothesis Committee (`hypothesis_committee`) locked until first pick** · **64-d visual RRF & citation-locked Multimodal RAG (`cmf/rag.py`)** | Multi-device invite links (`403` isolation, 4s sync) · simultaneous reveal · 2×2 diagnosis (lexical + `BGE-M3`) · **NLP scope/aspect conflict & Lexicon-Referent Bridge** · Hit/Jaccard/Brier |
+| **Human Control** | Photo focus pin `(x, y)` · **reference photo upload** · hypothesis & Devil's Advocate `approve / edit / reject` · 1-click filter apply · **Undo stack** | `AI draft → team approved` rules (`v1 → v2`) · **pluralistic minority-preserving audit** · scope-weighted **Rule-Breaker** checks · trajectory tracking |
 | **Transfer Verification** | Score-hidden unseen boundary pairs (self / partner / retest agreement) + exportable `.md` / `.json` brief | Score-hidden independent review + pairwise agreement + catalog `auto_constraint_audit` + `.md` / `.json` decision record |
 
 > **How the tracks connect:** Track A helps each designer articulate concrete positive/negative boundaries *before* joining a team meeting; Track B's team edge cases and Rule-Breakers feed back into richer individual contrast criteria.
@@ -83,9 +83,24 @@ We strictly separate **confirmed prior results**, **implemented within-set LOPO 
 > *Scope boundary:* The table above evaluates participant-held-out prior responses (180 specimens). Benchmarking frozen `EmbeddingGemma 2` (text/photo/multimodal) and `BGE-M3` on the **2025 190-specimen catalog** awaits independent human-authored photo queries (`independent_queries.jsonl`), collected directly via the studio's top-bar **`독립 질의 수집`** drawer.
 
 ### 3. 2025 Catalog Provenance & Hardening Audit (`190 specimens`)
-- **Complete multimodal records:** `190/190` affective descriptions (`Appliance 62 · Beauty 62 · Living 66`) and `190/190` verified embedded workbook photos.
+- **Complete multimodal records:** `190/190` affective descriptions (`Appliance 62 · Beauty 62 · Living 66`) and `190/190` verified embedded workbook photos, indexed into `190` 64-d optical/texture descriptors (`cmf-visual-64d`) and fused `1088-d` `BGE-M3 + Visual` multimodal caches.
 - **Strict metadata join:** NFKC case-folded code matching verifies **`172/190`** `INPUT.csv` joins and isolates **`18`** unverified rows (`14` conflicts, `3` missing codes, `1` unmatched).
 - **Physical cluster deduplication:** Union-Find on normalized codes + photo SHA-256 collapses **`8`** cross-category duplicate pairs into **`182` unique physical specimens** across both search/contrast pairs and locked `116 / 38 / 36` splits.
+
+### 4. NLP Ambiguity Audit, Held-Out Matryoshka Adapter & QBC Simulation
+- **4,032-response ambiguity audit (`cmf.nlp_alignment`, `342` terms + `BAAI/bge-m3`):** Abstract feel terms scatter across specimens—highest normalized entropy **`질감`** (`167` specimens, `H_norm = .9606`) and **`촉감`** (`135`, `.9155`)—while physical descriptors stay tightly grounded (**`오렌지`** `7` / `.3482`, **`우드`** `11` / `.4277`, **`헤어라인`** `11` / `.4254`), motivating Track B's **Lexicon-Referent Bridge**.
+- **Participant-held-out Matryoshka InfoNCE adapter (`cmf.adapters.finetune`, Apple MPS):** Pure-PyTorch `ContrastiveProjectionAdapter` trained on `66` participants (`2,376` pairs), selected on `23` validation participants (`best_val_top5 = 0.6192` at epoch 2), and evaluated on **`23` unseen test participants (`828` queries, `set_macro`)**. *Methodological note:* `adapt-cached` tests unseen-participant generalization on Set 1–3; cluster-disjoint LoRA (`110/36/36` physical clusters, `116` triplets) for `google/embeddinggemma-2` passed two-step gradient dry-run verification (`grad_verified = true`, `trainable_params = 2,048`) and awaits gated `HF_TOKEN` execution.
+
+| Method (`set_macro` · 23 Held-Out Test Participants · 828 Queries) | Dim | Top-1 | Top-5 | Top-10 | MRR | nDCG@10 |
+|---|---:|---:|---:|---:|---:|---:|
+| Raw BM25 | — | 25.14% | 55.67% | 72.15% | .3996 | .4629 |
+| Frozen `BAAI/bge-m3` | 1024 | 30.42% | 63.06% | 80.78% | .4572 | .5313 |
+| Adapted `BGE-M3` MRL (**8× compact**) | 128 | 28.97% | 67.14% | 82.86% | .4571 | .5376 |
+| Adapted `BGE-M3` MRL | 512 | 30.36% | 67.83% | 82.94% | .4649 | .5437 |
+| Adapted `BGE-M3` MRL | 1024 | 29.83% | **68.00%** | 82.58% | .4629 | .5412 |
+| **`BM25 + Adapted BGE-M3` (RRF)** | **1024** | **31.49%** | 67.31% | **85.65%** | **.4780** | **.5608** |
+
+- **Offline QBC Hypothesis Committee simulation (`cmf.committee`):** Across `182` physical clusters (`127 train / 55 test`, `5` latent CMF personas, `5` clicks under structured-facet utility), `hypothesis_committee` reaches mean Kendall $\tau$ **`0.8944`** (click 5 **`0.9998`**) vs. `random_pair` `0.8284` and `single_facet` `0.7835` *(offline simulation; human pilot evidence pending)*.
 
 ---
 
@@ -99,12 +114,12 @@ python3 -m cmf.webapp --open
 ```
 Binds strictly to `http://127.0.0.1:8765/`, loads `~/Desktop/CMF-private/raw/2025` with on-demand verified photos (`--no-workbook` for text-only), and saves all sessions outside the repo (`~/Desktop/CMF-private/sessions`).
 
-### 2. Enable Local Dense RRF + Track B Semantic Diagnosis (Optional ML Env)
+### 2. Enable Multimodal Visual-Text RAG + Track B Semantic Diagnosis (Optional ML Env)
 ```sh
 python -m cmf.webapp --open \
-  --embedding-cache "bge=$HOME/Desktop/CMF-private/cache/embeddings/catalog-bge-m3-text.json"
+  --embedding-cache "mm=$HOME/Desktop/CMF-private/cache/embeddings/catalog-bge-m3-visual-multimodal.json"
 ```
-A single `--embedding-cache` automatically enables `bge` / `rrf_all` hybrid search in Track A **and** wires the same local `BAAI/bge-m3` encoder into Track B's semantic mismatch diagnosis (without loading the model twice).
+Passing the fused `1088-d` `BGE-M3 + Visual` cache automatically unlocks multimodal RRF + **citation-locked reference-photo RAG** (paired with `catalog-visual-cmf-image.json`) in Track A, **Hypothesis Committee** (`?condition=hypothesis_committee`), **and** Track B's local `BAAI/bge-m3` claim/lexicon semantic diagnosis without loading the model twice.
 
 ### 3. Lock Conditions for Human Pilot Studies (`docs/pilot-protocol.md`)
 ```sh
@@ -122,7 +137,9 @@ Prevents mid-session switching of experimental conditions or retrieval modes and
 | **LOPO Eval** | `python3 -m cmf.evaluation lopo --scope within-set` | Participant-held-out `set_macro`, `by_set`, 5,000-draw bootstrap CIs |
 | **Error Export** | `python3 -m cmf.evaluation errors --scope within-set --top 25 --export-cases "$HOME/Desktop/CMF-private/results/261212/cases.csv"` | Specimen error breakdown & blinded coding CSV outside repo |
 | **Catalog Benchmark** | `python3 -m cmf.benchmark --queries "<outside-repo>/independent_queries.jsonl"` | `Recall@20`, `nDCG@5`, `avoid_violation@5`, `p50/p95` ms latency |
-| **Dense / Multimodal** | `python3 -m cmf.adapters.multimodal check`<br>`python3 -m cmf.adapters.multimodal index --backend transformers --model BAAI/bge-m3 --local-files-only --out "<cache>.json"`<br>`python3 -m cmf.adapters.multimodal lopo-eval --backend transformers --model BAAI/bge-m3 --local-files-only` | Inspect MPS/HF/Ollama readiness, build cached dense/multimodal indices, run dense vs. BM25 LOPO ablations |
+| **Dense / Multimodal** | `python3 -m cmf.adapters.multimodal check`<br>`python3 -m cmf.adapters.multimodal index --backend visual_cmf --out "<vis>.json"` · `fuse` · `lopo-eval` | Inspect MPS/HF/Ollama readiness, build `64-d` visual & `1088-d` multimodal indices, run LOPO ablations |
+| **NLP & QBC Sim** | `python3 -m cmf.nlp_alignment ambiguity-audit`<br>`python3 -m cmf.committee simulate` | Run 4,032-response ambiguity audit (`BGE-M3`) and 182-cluster QBC hypothesis simulation |
+| **MRL / LoRA Train** | `python -m cmf.adapters.finetune adapt-cached --lopo-cache "<bge-lopo>.json"`<br>`python -m cmf.adapters.finetune lora-embeddinggemma2 --dry-run` | Train participant-held-out Matryoshka InfoNCE adapter (`128–1024d`) or zero-`peft` LoRA (`182` clusters) |
 | **Pilot Analyzer** | `python3 -m cmf.analyze_sessions --csv-out "$HOME/Desktop/CMF-private/results/261212/pilot-summary.csv"` | Privacy-safe Track A/B condition summary (`latency_ms`, focus pins, Jaccard/Brier, transfer) |
 | **Visual Report** | `python3 -m cmf.report --svg-dir docs/assets --lang both --html "$HOME/Desktop/CMF-private/results/261212/cmf-visual-report.html"` | Regenerate all 6 bilingual SVGs + CSP-locked offline HTML report |
 | **CLI Demo** | `python3 -m cmf.studio individual` · `python3 -m cmf.studio group` | Terminal retrieval/contrast demo & offline HTML sheets ([`STUDIO.md`](STUDIO.md)) |
@@ -153,13 +170,16 @@ mutlimodal-CMF/
 │   ├── evidence.py         # Evidence cards (172 verified INPUT joins, 182 physical clusters)
 │   ├── generation.py       # Korean char n-gram BM25, evidence expansion, group greedy pick
 │   ├── retrieval.py        # Negation split/demotion, cluster dedup, RRF, 1-facet pairs
+│   ├── committee.py        # Track A 5-persona QBC pairwise active selector & Devil's Advocate
+│   ├── nlp_alignment.py    # Track B Korean claim/scope extraction, Lexicon Bridge & pluralistic audit
+│   ├── rag.py              # Strictly specimen-cited Multimodal RAG grounding synthesis
 │   ├── splits.py           # Set-stratified & SHA-256 physical-cluster splits + manifest
 │   ├── evaluation.py       # Equal-weighted LOPO (set_macro/by_set), errors, blinded CSV
 │   ├── benchmark.py        # Independent query catalog benchmark (Recall@20, nDCG@5)
 │   ├── analyze_sessions.py # Privacy-safe Track A/B pilot aggregator (M3)
 │   ├── sessions.py         # Track A/B state, M2 JSONL logs, token blind lock, transfer, audit
-│   ├── webapp.py           # 127.0.0.1 stdlib HTTP server, REST APIs, auto semantic wiring
-│   ├── adapters/           # Optional local Transformers / Ollama / EmbeddingGemma 2 hooks
+│   ├── webapp.py           # 127.0.0.1 stdlib HTTP server, REST APIs, auto semantic/visual wiring
+│   ├── adapters/           # Optional visual_cmf / Transformers / Ollama / EmbeddingGemma 2 / pure-PyTorch LoRA+MRL
 │   ├── studio.py           # CLI search/contrast demo & offline HTML comparison sheets
 │   ├── gallery.py          # CSP-restricted offline HTML contact-sheet generator
 │   ├── report.py           # Reproducible bilingual SVGs & offline HTML visual report
