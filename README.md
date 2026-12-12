@@ -88,6 +88,11 @@ We strictly separate **confirmed prior results**, **implemented within-set LOPO 
 - **Physical cluster deduplication:** Union-Find on normalized codes + photo SHA-256 collapses **`8`** cross-category duplicate pairs into **`182` unique physical specimens** across both search/contrast pairs and locked `116 / 38 / 36` splits.
 
 ### 4. NLP Ambiguity Audit, Held-Out Matryoshka Adapter & QBC Simulation
+
+<p align="center">
+  <img src="docs/assets/experiments-charts-en.svg" alt="Matryoshka Adapter Held-Out Retrieval, Learning Curve, Ambiguity Audit, and QBC Simulation" width="100%" />
+</p>
+
 - **4,032-response ambiguity audit (`cmf.nlp_alignment`, `342` terms + `BAAI/bge-m3`):** Abstract feel terms scatter across specimens—highest normalized entropy **`질감`** (`167` specimens, `H_norm = .9606`) and **`촉감`** (`135`, `.9155`)—while physical descriptors stay tightly grounded (**`오렌지`** `7` / `.3482`, **`우드`** `11` / `.4277`, **`헤어라인`** `11` / `.4254`), motivating Track B's **Lexicon-Referent Bridge**.
 - **Participant-held-out Matryoshka InfoNCE adapter (`cmf.adapters.finetune`, Apple MPS):** Pure-PyTorch `ContrastiveProjectionAdapter` trained on `66` participants (`2,376` pairs), selected on `23` validation participants (`best_val_top5 = 0.6192` at epoch 2), and evaluated on **`23` unseen test participants (`828` queries, `set_macro`)**. *Methodological note:* `adapt-cached` tests unseen-participant generalization on Set 1–3; cluster-disjoint LoRA (`110/36/36` physical clusters, `116` triplets) for `google/embeddinggemma-2` passed two-step gradient dry-run verification (`grad_verified = true`, `trainable_params = 2,048`) and awaits gated `HF_TOKEN` execution.
 

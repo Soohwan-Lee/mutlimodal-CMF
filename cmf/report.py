@@ -82,6 +82,83 @@ DEFAULT_REPORT_STATS: dict[str, Any] = {
         "semantic_synonym_sim": 0.6506,
         "semantic_opposite_range": "0.48–0.50",
     },
+    "mrl_adapter": {
+        "base_model_id": "BAAI/bge-m3",
+        "device": "Apple MPS (35s)",
+        "train_participants": 66,
+        "val_participants": 23,
+        "test_participants": 23,
+        "train_pairs": 2376,
+        "test_queries": 828,
+        "best_val_epoch": 2,
+        "best_val_top5": 61.92,
+        "history": [
+            {"epoch": 1, "loss": 4.0630, "val_top5": 61.50},
+            {"epoch": 2, "loss": 3.2148, "val_top5": 61.92},
+            {"epoch": 3, "loss": 3.1008, "val_top5": 60.44},
+            {"epoch": 4, "loss": 2.6656, "val_top5": 60.42},
+            {"epoch": 5, "loss": 2.3006, "val_top5": 61.22},
+            {"epoch": 6, "loss": 2.0021, "val_top5": 61.11},
+            {"epoch": 7, "loss": 1.8367, "val_top5": 61.44},
+            {"epoch": 8, "loss": 1.6554, "val_top5": 59.64},
+            {"epoch": 9, "loss": 1.4556, "val_top5": 58.75},
+            {"epoch": 10, "loss": 1.3002, "val_top5": 59.19},
+            {"epoch": 11, "loss": 1.1947, "val_top5": 58.78},
+            {"epoch": 12, "loss": 1.0669, "val_top5": 57.69},
+            {"epoch": 13, "loss": 0.9785, "val_top5": 57.31},
+            {"epoch": 14, "loss": 0.9408, "val_top5": 56.83},
+            {"epoch": 15, "loss": 0.8590, "val_top5": 55.81},
+            {"epoch": 16, "loss": 0.8019, "val_top5": 54.11},
+        ],
+        "set_macro": {
+            "bm25_raw": {"top1": 25.14, "top5": 55.67, "top10": 72.15, "mrr": 0.3996, "ndcg10": 0.4629},
+            "frozen_bge_m3": {"top1": 30.42, "top5": 63.06, "top10": 80.78, "mrr": 0.4572, "ndcg10": 0.5313},
+            "adapted_128d": {"top1": 28.97, "top5": 67.14, "top10": 82.86, "mrr": 0.4571, "ndcg10": 0.5376},
+            "adapted_256d": {"top1": 30.03, "top5": 67.33, "top10": 82.86, "mrr": 0.4663, "ndcg10": 0.5447},
+            "adapted_512d": {"top1": 30.36, "top5": 67.83, "top10": 82.94, "mrr": 0.4649, "ndcg10": 0.5437},
+            "adapted_1024d": {"top1": 29.83, "top5": 68.00, "top10": 82.58, "mrr": 0.4629, "ndcg10": 0.5412},
+            "bm25_plus_adapted_rrf": {"top1": 31.49, "top5": 67.31, "top10": 85.65, "mrr": 0.4780, "ndcg10": 0.5608},
+        },
+        "gemma2_dry_run": {
+            "model_id": "google/embeddinggemma-2",
+            "train_clusters": 110,
+            "val_clusters": 36,
+            "test_clusters": 36,
+            "triplets_constructed": 116,
+            "trainable_params": 2048,
+            "frozen_params": 8320,
+            "grad_verified": True,
+        },
+    },
+    "ambiguity_audit": {
+        "responses_total": 4032,
+        "candidate_terms_count": 342,
+        "model_id": "BAAI/bge-m3",
+        "ambiguous": [
+            {"term": "질감", "en": "texture", "specimens": 167, "entropy": 0.9606, "dispersion": 0.3751},
+            {"term": "촉감", "en": "tactile", "specimens": 135, "entropy": 0.9155, "dispersion": 0.3464},
+            {"term": "부드러운", "en": "soft", "specimens": 123, "entropy": 0.8932, "dispersion": 0.3741},
+            {"term": "고급", "en": "refined", "specimens": 119, "entropy": 0.8840, "dispersion": 0.3711},
+            {"term": "차가운", "en": "cold", "specimens": 118, "entropy": 0.8794, "dispersion": 0.3710},
+        ],
+        "grounded": [
+            {"term": "나뭇결", "en": "woodgrain", "specimens": 11, "entropy": 0.4405, "dispersion": 0.3117},
+            {"term": "우드", "en": "wood", "specimens": 11, "entropy": 0.4277, "dispersion": 0.2902},
+            {"term": "헤어라인", "en": "hairline", "specimens": 11, "entropy": 0.4254, "dispersion": 0.3373},
+            {"term": "물결", "en": "wave", "specimens": 10, "entropy": 0.4018, "dispersion": 0.3463},
+            {"term": "오렌지", "en": "orange", "specimens": 7, "entropy": 0.3482, "dispersion": 0.3777},
+        ],
+    },
+    "committee_sim": {
+        "cluster_count": 182,
+        "train_pool": 127,
+        "test_pool": 55,
+        "personas": 5,
+        "clicks": [1, 2, 3, 4, 5],
+        "hypothesis_committee": {"values": [0.7329, 0.8124, 0.9427, 0.9844, 0.9998], "mean": 0.8944},
+        "random_pair": {"values": [0.7440, 0.7672, 0.8432, 0.8763, 0.9115], "mean": 0.8284},
+        "single_facet": {"values": [0.7350, 0.7509, 0.7688, 0.8202, 0.8427], "mean": 0.7835},
+    },
 }
 
 
@@ -338,6 +415,230 @@ def render_pipeline_flow_svg(*, lang: str = "ko") -> str:
         parts.append(f'<rect class="pf-pill" x="{px:.1f}" y="456" width="{pill_w:.1f}" height="24" rx="12"/>')
         parts.append(f'<text class="pf-pill-t" x="{px + pill_w / 2:.1f}" y="471.5" text-anchor="middle">{escape(label)}</text>')
 
+    parts.append("</svg>")
+    return "\n".join(parts)
+
+
+def render_experiments_charts_svg(
+    stats: Mapping[str, Any] = DEFAULT_REPORT_STATS, *, lang: str = "ko"
+) -> str:
+    """Render a 4-panel chart suite for Stage 1-3 ML/NLP & simulation experiments."""
+    _validate_lang(lang)
+    width = 1120
+    height = 780
+    sans, mono = _FONT_SANS, _FONT_MONO
+    mrl = stats.get("mrl_adapter", DEFAULT_REPORT_STATS["mrl_adapter"])
+    amb = stats.get("ambiguity_audit", DEFAULT_REPORT_STATS["ambiguity_audit"])
+    sim = stats.get("committee_sim", DEFAULT_REPORT_STATS["committee_sim"])
+
+    is_en = lang == "en"
+    aria = (
+        "Multimodal CMF Finetuning, Ambiguity Audit, and Hypothesis Committee Visual Charts"
+        if is_en
+        else "Multimodal CMF 파인튜닝 · 어휘 모호성 감사 · 가설 위원회 실험 시각화"
+    )
+    copy = {
+        "p1_k": "01 · MATRYOSHKA ADAPTER",
+        "p1_t": "Held-Out Participant Retrieval (23 Users · 828 Queries)" if is_en else "미지 참가자 홀드아웃 검색 (23명 · 828질의)",
+        "p1_sub": "Trained on 66 users (2,376 pairs) · Val 23 · Tested on unseen 23 users" if is_en else "66명(2,376쌍) 학습 · 23명 검증 · 테스트 23명 set_macro 결과",
+        "p1_leg1": "Top@5",
+        "p1_leg2": "Top@10",
+        "p1_foot": "Adapted 128d (8x smaller) beats frozen 1024d; BM25+Adapted RRF hits Top@10 85.65% (+4.87pp)" if is_en else "8배 압축한 128차원(67.1%)도 동결 1024d(63.1%) 추월 · BM25 결합 Top-10 85.65%",
+        "p2_k": "02 · TRAINING DYNAMICS",
+        "p2_t": "InfoNCE Loss vs. Held-Out Validation Top@5" if is_en else "대조 학습 손실(Loss) vs. 검증(Val) Top@5 변화",
+        "p2_sub": "Small-N overfitting risk controlled via strict val early stopping at Epoch 2" if is_en else "소규모 데이터 과적합 방지를 위해 검증 최고점(Epoch 2) 가중치 선택",
+        "p2_leg1": "Train Loss (Left)",
+        "p2_leg2": "Val Top@5 (Right)",
+        "p2_best": "Best Val Epoch 2: 61.92%" if is_en else "최적 Epoch 2 · 검증 61.92%",
+        "p2_foot": "Train loss drops 4.06 -> 0.80, while Epoch 2 generalizes best on unseen users." if is_en else "Epoch 8 이후 학습 손실은 줄지만 검증 정확도는 하락 → 조기 종료 효과 실증",
+        "p3_k": "03 · LEXICAL AMBIGUITY AUDIT",
+        "p3_t": "Normalized Specimen Entropy Across 4,032 Responses" if is_en else "4,032건 응답 어휘 모호성 감사 (표준화 엔트로피 H)",
+        "p3_sub": "Abstract sensory words scatter widely; concrete referents stay tightly grounded" if is_en else "추상 감성어는 시편 전반에 분산(오해 위험↑) · 물리 지시어는 소수 시편 집중",
+        "p3_leg1": "Most Ambiguous" if is_en else "모호·분산 상위",
+        "p3_leg2": "Most Grounded" if is_en else "물리 접지 상위",
+        "p3_foot": "Motivates Track B Lexicon-Referent Bridge linking vague terms to anchors." if is_en else "Track B '어휘-지시대상 브리지'가 추상어를 우드·헤어라인 등 구체 시편과 연결하는 근거",
+        "p4_k": "04 · OFFLINE SIMULATION (NOT HUMAN PILOT)",
+        "p4_t": "QBC Hypothesis Committee Active Alignment (Clicks 1–5)" if is_en else "QBC 가설 위원회 능동 질문 일치율 (클릭 1–5)",
+        "p4_sub": "182 physical clusters (127 train / 55 test) · 5 latent CMF personas" if is_en else "182 실물 클러스터(127/55) · 5개 가상 CMF 페르소나 구조속성 효용 기준",
+        "p4_c1": "QBC Committee (0.8944)" if is_en else "가설 위원회 QBC (평균 .8944)",
+        "p4_c2": "Random Pair (0.8284)" if is_en else "무작위 대비 (평균 .8284)",
+        "p4_c3": "Single-Facet (0.7835)" if is_en else "단일 속성 휴리스틱 (평균 .7835)",
+        "p4_foot": "Offline facet-utility simulation; human user pilot required before final claim." if is_en else "오프라인 시뮬레이션 수치로, 실제 디자이너 대상 인간 파일럿 검증이 후속 과제임",
+    }
+
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" role="img" aria-label="{escape(aria)}">',
+        f"<title>{escape(aria)}</title>",
+        "<style>",
+        "  .ec-bg { fill: #fafafa; }",
+        "  .ec-card { fill: #ffffff; stroke: #e5e7eb; stroke-width: 1; }",
+        "  .ec-grid { stroke: #f1f5f9; stroke-width: 1; }",
+        "  .ec-axis { stroke: #cbd5e1; stroke-width: 1; }",
+        f"  .ec-k {{ font: 700 9.5px {mono}; letter-spacing: 0.08em; fill: #2563eb; }}",
+        f"  .ec-k-warn {{ fill: #b45309; }}",
+        f"  .ec-h {{ font: 700 14px {sans}; fill: #0a0b0d; letter-spacing: -0.02em; }}",
+        f"  .ec-sub {{ font: 500 10.5px {sans}; fill: #525866; }}",
+        f"  .ec-lbl {{ font: 600 10.5px {sans}; fill: #1f242d; }}",
+        f"  .ec-val {{ font: 700 10px {mono}; fill: #0a0b0d; }}",
+        f"  .ec-muted {{ font: 500 9.5px {mono}; fill: #64748b; }}",
+        f"  .ec-foot {{ font: 500 10px {sans}; fill: #525866; }}",
+        "  .ec-b-top10 { fill: #dbeafe; }",
+        "  .ec-b-top5 { fill: #2563eb; }",
+        "  .ec-b-base10 { fill: #e2e8f0; }",
+        "  .ec-b-base5 { fill: #64748b; }",
+        "  .ec-b-win5 { fill: #0a0b0d; }",
+        "  .ec-b-amb { fill: #dc2626; }",
+        "  .ec-b-grd { fill: #15803d; }",
+        "</style>",
+        f'<rect class="ec-bg" x="0" y="0" width="{width}" height="{height}" rx="14"/>',
+    ]
+
+    def _card(x: float, y: float, w: float, h: float, k: str, title: str, sub: str, warn: bool = False) -> None:
+        parts.append(f'<rect class="ec-card" x="{x}" y="{y}" width="{w}" height="{h}" rx="12"/>')
+        k_cls = "ec-k ec-k-warn" if warn else "ec-k"
+        parts.append(f'<text class="{k_cls}" x="{x + 22}" y="{y + 26}">{escape(k)}</text>')
+        parts.append(f'<text class="ec-h" x="{x + 22}" y="{y + 46}">{escape(title)}</text>')
+        parts.append(f'<text class="ec-sub" x="{x + 22}" y="{y + 63}">{escape(sub)}</text>')
+
+    # ---- Panel A: Matryoshka Adapter Bars ----
+    x1, y1, cw, ch = 24, 22, 526, 356
+    _card(x1, y1, cw, ch, copy["p1_k"], copy["p1_t"], copy["p1_sub"])
+    rows_a = [
+        ("BM25 Raw", mrl["set_macro"]["bm25_raw"], False, False),
+        ("Frozen BGE-M3 (1024d)", mrl["set_macro"]["frozen_bge_m3"], False, False),
+        ("Adapted MRL 128d (8x)", mrl["set_macro"]["adapted_128d"], True, False),
+        ("Adapted MRL 512d", mrl["set_macro"]["adapted_512d"], True, False),
+        ("Adapted MRL 1024d", mrl["set_macro"]["adapted_1024d"], True, False),
+        ("BM25 + Adapted RRF", mrl["set_macro"]["bm25_plus_adapted_rrf"], True, True),
+    ]
+    lx_bar = x1 + 168
+    bw_max = 248.0
+    for idx, (label, row, is_adapted, is_winner) in enumerate(rows_a):
+        ry = y1 + 102 + idx * 36
+        parts.append(f'<text class="ec-lbl" x="{x1 + 22}" y="{ry + 12}">{escape(label)}</text>')
+        w10 = bw_max * (row["top10"] / 100.0)
+        w5 = bw_max * (row["top5"] / 100.0)
+        c10 = "ec-b-top10" if is_adapted else "ec-b-base10"
+        c5 = "ec-b-win5" if is_winner else ("ec-b-top5" if is_adapted else "ec-b-base5")
+        parts.append(f'<rect class="{c10}" x="{lx_bar}" y="{ry}" width="{w10:.1f}" height="15" rx="4"/>')
+        parts.append(f'<rect class="{c5}" x="{lx_bar}" y="{ry + 2}" width="{w5:.1f}" height="11" rx="3"/>')
+        parts.append(
+            f'<text class="ec-val" x="{lx_bar + w10 + 8:.1f}" y="{ry + 12}">'
+            f'{row["top5"]:.1f}% / {row["top10"]:.1f}%</text>'
+        )
+    parts.append(f'<rect class="ec-b-top5" x="{lx_bar}" y="{y1 + 78}" width="12" height="8" rx="2"/>')
+    parts.append(f'<text class="ec-muted" x="{lx_bar + 17}" y="{y1 + 86}">{escape(copy["p1_leg1"])}</text>')
+    parts.append(f'<rect class="ec-b-top10" x="{lx_bar + 74}" y="{y1 + 78}" width="12" height="8" rx="2"/>')
+    parts.append(f'<text class="ec-muted" x="{lx_bar + 91}" y="{y1 + 86}">{escape(copy["p1_leg2"])}</text>')
+    parts.append(f'<text class="ec-foot" x="{x1 + 22}" y="{y1 + ch - 18}">{escape(copy["p1_foot"])}</text>')
+
+    # ---- Panel B: Learning Curve ----
+    x2 = 570
+    _card(x2, y1, cw, ch, copy["p2_k"], copy["p2_t"], copy["p2_sub"])
+    gx, gy, gw, gh = x2 + 54, y1 + 98, 420.0, 200.0
+    for pct in (52, 56, 60, 64):
+        py = gy + gh * (1.0 - (pct - 52.0) / 13.0)
+        parts.append(f'<line class="ec-grid" x1="{gx}" y1="{py:.1f}" x2="{gx + gw}" y2="{py:.1f}"/>')
+        parts.append(f'<text class="ec-muted" x="{gx + gw + 6}" y="{py + 3:.1f}">{pct}%</text>')
+    for lv in (1, 2, 3, 4):
+        py = gy + gh * (1.0 - lv / 4.5)
+        parts.append(f'<text class="ec-muted" x="{gx - 8}" y="{py + 3:.1f}" text-anchor="end">{lv}.0</text>')
+    parts.append(f'<line class="ec-axis" x1="{gx}" y1="{gy + gh}" x2="{gx + gw}" y2="{gy + gh}"/>')
+
+    hist = mrl["history"]
+    loss_pts = []
+    val_pts = []
+    for h_row in hist:
+        ep = h_row["epoch"]
+        px = gx + gw * ((ep - 1) / 15.0)
+        ly = gy + gh * (1.0 - h_row["loss"] / 4.5)
+        vy = gy + gh * (1.0 - (h_row["val_top5"] - 52.0) / 13.0)
+        loss_pts.append((ep, px, ly))
+        val_pts.append((ep, px, vy, h_row["val_top5"]))
+        if ep in (1, 2, 4, 8, 12, 16):
+            parts.append(f'<text class="ec-muted" x="{px:.1f}" y="{gy + gh + 14}" text-anchor="middle">E{ep}</text>')
+
+    loss_d = " ".join(("M" if i == 0 else "L") + f" {px:.1f} {py:.1f}" for i, (_, px, py) in enumerate(loss_pts))
+    val_d = " ".join(("M" if i == 0 else "L") + f" {px:.1f} {py:.1f}" for i, (_, px, py, _) in enumerate(val_pts))
+    best_x = gx + gw * (1.0 / 15.0)
+    parts.append(f'<line x1="{best_x:.1f}" y1="{gy}" x2="{best_x:.1f}" y2="{gy + gh}" stroke="#15803d" stroke-width="1.4" stroke-dasharray="4 3"/>')
+    parts.append(f'<path d="{loss_d}" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="5 3"/>')
+    parts.append(f'<path d="{val_d}" fill="none" stroke="#2563eb" stroke-width="2.5"/>')
+    for ep, px, py, vpct in val_pts:
+        fill = "#15803d" if ep == 2 else "#2563eb"
+        r = "4.2" if ep == 2 else "2.8"
+        parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{r}" fill="{fill}"/>')
+    parts.append(f'<rect x="{best_x + 8:.1f}" y="{gy + 4}" width="168" height="20" rx="10" fill="#ecfdf5" stroke="#15803d" stroke-width="0.8"/>')
+    parts.append(f'<text class="ec-val" x="{best_x + 18:.1f}" y="{gy + 17.5}" style="fill:#15803d">{escape(copy["p2_best"])}</text>')
+    parts.append(f'<line x1="{gx + gw - 246}" y1="{y1 + 83}" x2="{gx + gw - 228}" y2="{y1 + 83}" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="4 2"/>')
+    parts.append(f'<text class="ec-muted" x="{gx + gw - 222}" y="{y1 + 86}">{escape(copy["p2_leg1"])}</text>')
+    parts.append(f'<line x1="{gx + gw - 108}" y1="{y1 + 83}" x2="{gx + gw - 90}" y2="{y1 + 83}" stroke="#2563eb" stroke-width="2.5"/>')
+    parts.append(f'<text class="ec-muted" x="{gx + gw - 84}" y="{y1 + 86}">{escape(copy["p2_leg2"])}</text>')
+    parts.append(f'<text class="ec-foot" x="{x2 + 22}" y="{y1 + ch - 18}">{escape(copy["p2_foot"])}</text>')
+
+    # ---- Panel C: Ambiguity Spectrum ----
+    y3 = 398
+    _card(x1, y3, cw, ch, copy["p3_k"], copy["p3_t"], copy["p3_sub"])
+    amb_rows = [(r, True) for r in amb["ambiguous"]] + [(r, False) for r in amb["grounded"]]
+    lx_c = x1 + 168
+    cw_max = 232.0
+    for idx, (r, is_amb) in enumerate(amb_rows):
+        offset = 10 if idx >= len(amb["ambiguous"]) else 0
+        ry = y3 + 96 + idx * 21 + offset
+        if idx == len(amb["ambiguous"]):
+            parts.append(f'<line class="ec-axis" x1="{x1 + 22}" y1="{ry - 6}" x2="{x1 + cw - 22}" y2="{ry - 6}" stroke-dasharray="3 3"/>')
+        lbl = f'{r["term"]} ({r["en"]})' if is_en else r["term"]
+        bw = cw_max * float(r["entropy"])
+        cls = "ec-b-amb" if is_amb else "ec-b-grd"
+        parts.append(f'<text class="ec-lbl" x="{x1 + 22}" y="{ry + 10}">{escape(lbl)}</text>')
+        parts.append(f'<rect class="{cls}" x="{lx_c}" y="{ry + 1}" width="{bw:.1f}" height="12" rx="3"/>')
+        spec_unit = " items" if is_en else "종"
+        parts.append(f'<text class="ec-val" x="{lx_c + bw + 7:.1f}" y="{ry + 10}">H {r["entropy"]:.3f} · {r["specimens"]}{spec_unit}</text>')
+    parts.append(f'<rect class="ec-b-amb" x="{lx_c}" y="{y3 + 74}" width="10" height="8" rx="2"/>')
+    parts.append(f'<text class="ec-muted" x="{lx_c + 15}" y="{y3 + 82}">{escape(copy["p3_leg1"])}</text>')
+    parts.append(f'<rect class="ec-b-grd" x="{lx_c + 114}" y="{y3 + 74}" width="10" height="8" rx="2"/>')
+    parts.append(f'<text class="ec-muted" x="{lx_c + 129}" y="{y3 + 82}">{escape(copy["p3_leg2"])}</text>')
+    parts.append(f'<text class="ec-foot" x="{x1 + 22}" y="{y3 + ch - 18}">{escape(copy["p3_foot"])}</text>')
+
+    # ---- Panel D: QBC Committee Simulation ----
+    _card(x2, y3, cw, ch, copy["p4_k"], copy["p4_t"], copy["p4_sub"], warn=True)
+    sx, sy, sw, sh = x2 + 54, y3 + 98, 434.0, 198.0
+    for tv in (0.75, 0.80, 0.85, 0.90, 0.95, 1.00):
+        py = sy + sh * (1.0 - (tv - 0.72) / 0.29)
+        parts.append(f'<line class="ec-grid" x1="{sx}" y1="{py:.1f}" x2="{sx + sw}" y2="{py:.1f}"/>')
+        parts.append(f'<text class="ec-muted" x="{sx - 8}" y="{py + 3:.1f}" text-anchor="end">{tv:.2f}</text>')
+    parts.append(f'<line class="ec-axis" x1="{sx}" y1="{sy + sh}" x2="{sx + sw}" y2="{sy + sh}"/>')
+    for ci, cnum in enumerate(sim["clicks"]):
+        px = sx + sw * (ci / 4.0)
+        parts.append(f'<text class="ec-muted" x="{px:.1f}" y="{sy + sh + 15}" text-anchor="middle">Click {cnum}</text>')
+
+    series_d = [
+        (sim["single_facet"]["values"], "#b45309", "2.0", "5 3", copy["p4_c3"], 18),
+        (sim["random_pair"]["values"], "#64748b", "2.0", "", copy["p4_c2"], -4),
+        (sim["hypothesis_committee"]["values"], "#2563eb", "2.8", "", copy["p4_c1"], -8),
+    ]
+    for vals, color, sw_px, dash, leg_lbl, y_adj in series_d:
+        pts = [(sx + sw * (i / 4.0), sy + sh * (1.0 - (v - 0.72) / 0.29), v) for i, v in enumerate(vals)]
+        d_str = " ".join(("M" if i == 0 else "L") + f" {px:.1f} {py:.1f}" for i, (px, py, _) in enumerate(pts))
+        dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
+        parts.append(f'<path d="{d_str}" fill="none" stroke="{color}" stroke-width="{sw_px}"{dash_attr}/>')
+        for px, py, _ in pts:
+            parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="3.4" fill="{color}"/>')
+        last_x, last_y, last_v = pts[-1]
+        parts.append(f'<text class="ec-val" x="{last_x - 42:.1f}" y="{last_y + y_adj:.1f}" style="fill:{color}">{last_v:.4f}</text>')
+
+    lx_d = x2 + 22
+    for color, dash, leg_lbl in (
+        ("#2563eb", "", copy["p4_c1"]),
+        ("#64748b", "", copy["p4_c2"]),
+        ("#b45309", "4 2", copy["p4_c3"]),
+    ):
+        dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
+        parts.append(f'<line x1="{lx_d}" y1="{y3 + 80}" x2="{lx_d + 14}" y2="{y3 + 80}" stroke="{color}" stroke-width="2.4"{dash_attr}/>')
+        parts.append(f'<text class="ec-muted" x="{lx_d + 19}" y="{y3 + 83}">{escape(leg_lbl)}</text>')
+        lx_d += 24 + _text_width(leg_lbl, 9.5) + 12
+
+    parts.append(f'<text class="ec-foot" x="{x2 + 22}" y="{y3 + ch - 18}">{escape(copy["p4_foot"])}</text>')
     parts.append("</svg>")
     return "\n".join(parts)
 
@@ -631,6 +932,230 @@ def render_benchmark_charts_svg(
     return "\n".join(parts)
 
 
+def render_experiments_charts_svg(
+    stats: Mapping[str, Any] = DEFAULT_REPORT_STATS, *, lang: str = "ko"
+) -> str:
+    """Render a 4-panel chart suite for Stage 1-3 ML/NLP & simulation experiments."""
+    _validate_lang(lang)
+    width = 1120
+    height = 780
+    sans, mono = _FONT_SANS, _FONT_MONO
+    mrl = stats.get("mrl_adapter", DEFAULT_REPORT_STATS["mrl_adapter"])
+    amb = stats.get("ambiguity_audit", DEFAULT_REPORT_STATS["ambiguity_audit"])
+    sim = stats.get("committee_sim", DEFAULT_REPORT_STATS["committee_sim"])
+
+    is_en = lang == "en"
+    aria = (
+        "Multimodal CMF Finetuning, Ambiguity Audit, and Hypothesis Committee Visual Charts"
+        if is_en
+        else "Multimodal CMF 파인튜닝 · 어휘 모호성 감사 · 가설 위원회 실험 시각화"
+    )
+    copy = {
+        "p1_k": "01 · MATRYOSHKA ADAPTER",
+        "p1_t": "Held-Out Participant Retrieval (23 Users · 828 Queries)" if is_en else "미지 참가자 홀드아웃 검색 (23명 · 828질의)",
+        "p1_sub": "Trained on 66 users (2,376 pairs) · Val 23 · Tested on unseen 23 users" if is_en else "66명(2,376쌍) 학습 · 23명 검증 · 테스트 23명 set_macro 결과",
+        "p1_leg1": "Top@5",
+        "p1_leg2": "Top@10",
+        "p1_foot": "Adapted 128d (8x smaller) beats frozen 1024d; BM25+Adapted RRF hits Top@10 85.65% (+4.87pp)" if is_en else "8배 압축한 128차원(67.1%)도 동결 1024d(63.1%) 추월 · BM25 결합 Top-10 85.65%",
+        "p2_k": "02 · TRAINING DYNAMICS",
+        "p2_t": "InfoNCE Loss vs. Held-Out Validation Top@5" if is_en else "대조 학습 손실(Loss) vs. 검증(Val) Top@5 변화",
+        "p2_sub": "Small-N overfitting risk controlled via strict val early stopping at Epoch 2" if is_en else "소규모 데이터 과적합 방지를 위해 검증 최고점(Epoch 2) 가중치 선택",
+        "p2_leg1": "Train Loss (Left)",
+        "p2_leg2": "Val Top@5 (Right)",
+        "p2_best": "Best Val Epoch 2: 61.92%" if is_en else "최적 Epoch 2 · 검증 61.92%",
+        "p2_foot": "Train loss drops 4.06 -> 0.80, while Epoch 2 generalizes best on unseen users." if is_en else "Epoch 8 이후 학습 손실은 줄지만 검증 정확도는 하락 → 조기 종료 효과 실증",
+        "p3_k": "03 · LEXICAL AMBIGUITY AUDIT",
+        "p3_t": "Normalized Specimen Entropy Across 4,032 Responses" if is_en else "4,032건 응답 어휘 모호성 감사 (표준화 엔트로피 H)",
+        "p3_sub": "Abstract sensory words scatter widely; concrete referents stay tightly grounded" if is_en else "추상 감성어는 시편 전반에 분산(오해 위험↑) · 물리 지시어는 소수 시편 집중",
+        "p3_leg1": "Most Ambiguous" if is_en else "모호·분산 상위",
+        "p3_leg2": "Most Grounded" if is_en else "물리 접지 상위",
+        "p3_foot": "Motivates Track B Lexicon-Referent Bridge linking vague terms to anchors." if is_en else "Track B '어휘-지시대상 브리지'가 추상어를 우드·헤어라인 등 구체 시편과 연결하는 근거",
+        "p4_k": "04 · OFFLINE SIMULATION (NOT HUMAN PILOT)",
+        "p4_t": "QBC Hypothesis Committee Active Alignment (Clicks 1–5)" if is_en else "QBC 가설 위원회 능동 질문 일치율 (클릭 1–5)",
+        "p4_sub": "182 physical clusters (127 train / 55 test) · 5 latent CMF personas" if is_en else "182 실물 클러스터(127/55) · 5개 가상 CMF 페르소나 구조속성 효용 기준",
+        "p4_c1": "QBC Committee (0.8944)" if is_en else "가설 위원회 QBC (평균 .8944)",
+        "p4_c2": "Random Pair (0.8284)" if is_en else "무작위 대비 (평균 .8284)",
+        "p4_c3": "Single-Facet (0.7835)" if is_en else "단일 속성 휴리스틱 (평균 .7835)",
+        "p4_foot": "Offline facet-utility simulation; human user pilot required before final claim." if is_en else "오프라인 시뮬레이션 수치로, 실제 디자이너 대상 인간 파일럿 검증이 후속 과제임",
+    }
+
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" role="img" aria-label="{escape(aria)}">',
+        f"<title>{escape(aria)}</title>",
+        "<style>",
+        "  .ec-bg { fill: #fafafa; }",
+        "  .ec-card { fill: #ffffff; stroke: #e5e7eb; stroke-width: 1; }",
+        "  .ec-grid { stroke: #f1f5f9; stroke-width: 1; }",
+        "  .ec-axis { stroke: #cbd5e1; stroke-width: 1; }",
+        f"  .ec-k {{ font: 700 9.5px {mono}; letter-spacing: 0.08em; fill: #2563eb; }}",
+        f"  .ec-k-warn {{ fill: #b45309; }}",
+        f"  .ec-h {{ font: 700 14px {sans}; fill: #0a0b0d; letter-spacing: -0.02em; }}",
+        f"  .ec-sub {{ font: 500 10.5px {sans}; fill: #525866; }}",
+        f"  .ec-lbl {{ font: 600 10.5px {sans}; fill: #1f242d; }}",
+        f"  .ec-val {{ font: 700 10px {mono}; fill: #0a0b0d; }}",
+        f"  .ec-muted {{ font: 500 9.5px {mono}; fill: #64748b; }}",
+        f"  .ec-foot {{ font: 500 10px {sans}; fill: #525866; }}",
+        "  .ec-b-top10 { fill: #dbeafe; }",
+        "  .ec-b-top5 { fill: #2563eb; }",
+        "  .ec-b-base10 { fill: #e2e8f0; }",
+        "  .ec-b-base5 { fill: #64748b; }",
+        "  .ec-b-win5 { fill: #0a0b0d; }",
+        "  .ec-b-amb { fill: #dc2626; }",
+        "  .ec-b-grd { fill: #15803d; }",
+        "</style>",
+        f'<rect class="ec-bg" x="0" y="0" width="{width}" height="{height}" rx="14"/>',
+    ]
+
+    def _card(x: float, y: float, w: float, h: float, k: str, title: str, sub: str, warn: bool = False) -> None:
+        parts.append(f'<rect class="ec-card" x="{x}" y="{y}" width="{w}" height="{h}" rx="12"/>')
+        k_cls = "ec-k ec-k-warn" if warn else "ec-k"
+        parts.append(f'<text class="{k_cls}" x="{x + 22}" y="{y + 26}">{escape(k)}</text>')
+        parts.append(f'<text class="ec-h" x="{x + 22}" y="{y + 46}">{escape(title)}</text>')
+        parts.append(f'<text class="ec-sub" x="{x + 22}" y="{y + 63}">{escape(sub)}</text>')
+
+    # ---- Panel A: Matryoshka Adapter Bars ----
+    x1, y1, cw, ch = 24, 22, 526, 356
+    _card(x1, y1, cw, ch, copy["p1_k"], copy["p1_t"], copy["p1_sub"])
+    rows_a = [
+        ("BM25 Raw", mrl["set_macro"]["bm25_raw"], False, False),
+        ("Frozen BGE-M3 (1024d)", mrl["set_macro"]["frozen_bge_m3"], False, False),
+        ("Adapted MRL 128d (8x)", mrl["set_macro"]["adapted_128d"], True, False),
+        ("Adapted MRL 512d", mrl["set_macro"]["adapted_512d"], True, False),
+        ("Adapted MRL 1024d", mrl["set_macro"]["adapted_1024d"], True, False),
+        ("BM25 + Adapted RRF", mrl["set_macro"]["bm25_plus_adapted_rrf"], True, True),
+    ]
+    lx_bar = x1 + 168
+    bw_max = 248.0
+    for idx, (label, row, is_adapted, is_winner) in enumerate(rows_a):
+        ry = y1 + 102 + idx * 36
+        parts.append(f'<text class="ec-lbl" x="{x1 + 22}" y="{ry + 12}">{escape(label)}</text>')
+        w10 = bw_max * (row["top10"] / 100.0)
+        w5 = bw_max * (row["top5"] / 100.0)
+        c10 = "ec-b-top10" if is_adapted else "ec-b-base10"
+        c5 = "ec-b-win5" if is_winner else ("ec-b-top5" if is_adapted else "ec-b-base5")
+        parts.append(f'<rect class="{c10}" x="{lx_bar}" y="{ry}" width="{w10:.1f}" height="15" rx="4"/>')
+        parts.append(f'<rect class="{c5}" x="{lx_bar}" y="{ry + 2}" width="{w5:.1f}" height="11" rx="3"/>')
+        parts.append(
+            f'<text class="ec-val" x="{lx_bar + w10 + 8:.1f}" y="{ry + 12}">'
+            f'{row["top5"]:.1f}% / {row["top10"]:.1f}%</text>'
+        )
+    parts.append(f'<rect class="ec-b-top5" x="{lx_bar}" y="{y1 + 78}" width="12" height="8" rx="2"/>')
+    parts.append(f'<text class="ec-muted" x="{lx_bar + 17}" y="{y1 + 86}">{escape(copy["p1_leg1"])}</text>')
+    parts.append(f'<rect class="ec-b-top10" x="{lx_bar + 74}" y="{y1 + 78}" width="12" height="8" rx="2"/>')
+    parts.append(f'<text class="ec-muted" x="{lx_bar + 91}" y="{y1 + 86}">{escape(copy["p1_leg2"])}</text>')
+    parts.append(f'<text class="ec-foot" x="{x1 + 22}" y="{y1 + ch - 18}">{escape(copy["p1_foot"])}</text>')
+
+    # ---- Panel B: Learning Curve ----
+    x2 = 570
+    _card(x2, y1, cw, ch, copy["p2_k"], copy["p2_t"], copy["p2_sub"])
+    gx, gy, gw, gh = x2 + 54, y1 + 98, 420.0, 200.0
+    for pct in (52, 56, 60, 64):
+        py = gy + gh * (1.0 - (pct - 52.0) / 13.0)
+        parts.append(f'<line class="ec-grid" x1="{gx}" y1="{py:.1f}" x2="{gx + gw}" y2="{py:.1f}"/>')
+        parts.append(f'<text class="ec-muted" x="{gx + gw + 6}" y="{py + 3:.1f}">{pct}%</text>')
+    for lv in (1, 2, 3, 4):
+        py = gy + gh * (1.0 - lv / 4.5)
+        parts.append(f'<text class="ec-muted" x="{gx - 8}" y="{py + 3:.1f}" text-anchor="end">{lv}.0</text>')
+    parts.append(f'<line class="ec-axis" x1="{gx}" y1="{gy + gh}" x2="{gx + gw}" y2="{gy + gh}"/>')
+
+    hist = mrl["history"]
+    loss_pts = []
+    val_pts = []
+    for h_row in hist:
+        ep = h_row["epoch"]
+        px = gx + gw * ((ep - 1) / 15.0)
+        ly = gy + gh * (1.0 - h_row["loss"] / 4.5)
+        vy = gy + gh * (1.0 - (h_row["val_top5"] - 52.0) / 13.0)
+        loss_pts.append((ep, px, ly))
+        val_pts.append((ep, px, vy, h_row["val_top5"]))
+        if ep in (1, 2, 4, 8, 12, 16):
+            parts.append(f'<text class="ec-muted" x="{px:.1f}" y="{gy + gh + 14}" text-anchor="middle">E{ep}</text>')
+
+    loss_d = " ".join(("M" if i == 0 else "L") + f" {px:.1f} {py:.1f}" for i, (_, px, py) in enumerate(loss_pts))
+    val_d = " ".join(("M" if i == 0 else "L") + f" {px:.1f} {py:.1f}" for i, (_, px, py, _) in enumerate(val_pts))
+    best_x = gx + gw * (1.0 / 15.0)
+    parts.append(f'<line x1="{best_x:.1f}" y1="{gy}" x2="{best_x:.1f}" y2="{gy + gh}" stroke="#15803d" stroke-width="1.4" stroke-dasharray="4 3"/>')
+    parts.append(f'<path d="{loss_d}" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="5 3"/>')
+    parts.append(f'<path d="{val_d}" fill="none" stroke="#2563eb" stroke-width="2.5"/>')
+    for ep, px, py, vpct in val_pts:
+        fill = "#15803d" if ep == 2 else "#2563eb"
+        r = "4.2" if ep == 2 else "2.8"
+        parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{r}" fill="{fill}"/>')
+    parts.append(f'<rect x="{best_x + 8:.1f}" y="{gy + 4}" width="168" height="20" rx="10" fill="#ecfdf5" stroke="#15803d" stroke-width="0.8"/>')
+    parts.append(f'<text class="ec-val" x="{best_x + 18:.1f}" y="{gy + 17.5}" style="fill:#15803d">{escape(copy["p2_best"])}</text>')
+    parts.append(f'<line x1="{gx + gw - 246}" y1="{y1 + 83}" x2="{gx + gw - 228}" y2="{y1 + 83}" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="4 2"/>')
+    parts.append(f'<text class="ec-muted" x="{gx + gw - 222}" y="{y1 + 86}">{escape(copy["p2_leg1"])}</text>')
+    parts.append(f'<line x1="{gx + gw - 108}" y1="{y1 + 83}" x2="{gx + gw - 90}" y2="{y1 + 83}" stroke="#2563eb" stroke-width="2.5"/>')
+    parts.append(f'<text class="ec-muted" x="{gx + gw - 84}" y="{y1 + 86}">{escape(copy["p2_leg2"])}</text>')
+    parts.append(f'<text class="ec-foot" x="{x2 + 22}" y="{y1 + ch - 18}">{escape(copy["p2_foot"])}</text>')
+
+    # ---- Panel C: Ambiguity Spectrum ----
+    y3 = 398
+    _card(x1, y3, cw, ch, copy["p3_k"], copy["p3_t"], copy["p3_sub"])
+    amb_rows = [(r, True) for r in amb["ambiguous"]] + [(r, False) for r in amb["grounded"]]
+    lx_c = x1 + 168
+    cw_max = 232.0
+    for idx, (r, is_amb) in enumerate(amb_rows):
+        offset = 10 if idx >= len(amb["ambiguous"]) else 0
+        ry = y3 + 96 + idx * 21 + offset
+        if idx == len(amb["ambiguous"]):
+            parts.append(f'<line class="ec-axis" x1="{x1 + 22}" y1="{ry - 6}" x2="{x1 + cw - 22}" y2="{ry - 6}" stroke-dasharray="3 3"/>')
+        lbl = f'{r["term"]} ({r["en"]})' if is_en else r["term"]
+        bw = cw_max * float(r["entropy"])
+        cls = "ec-b-amb" if is_amb else "ec-b-grd"
+        parts.append(f'<text class="ec-lbl" x="{x1 + 22}" y="{ry + 10}">{escape(lbl)}</text>')
+        parts.append(f'<rect class="{cls}" x="{lx_c}" y="{ry + 1}" width="{bw:.1f}" height="12" rx="3"/>')
+        spec_unit = " items" if is_en else "종"
+        parts.append(f'<text class="ec-val" x="{lx_c + bw + 7:.1f}" y="{ry + 10}">H {r["entropy"]:.3f} · {r["specimens"]}{spec_unit}</text>')
+    parts.append(f'<rect class="ec-b-amb" x="{lx_c}" y="{y3 + 74}" width="10" height="8" rx="2"/>')
+    parts.append(f'<text class="ec-muted" x="{lx_c + 15}" y="{y3 + 82}">{escape(copy["p3_leg1"])}</text>')
+    parts.append(f'<rect class="ec-b-grd" x="{lx_c + 114}" y="{y3 + 74}" width="10" height="8" rx="2"/>')
+    parts.append(f'<text class="ec-muted" x="{lx_c + 129}" y="{y3 + 82}">{escape(copy["p3_leg2"])}</text>')
+    parts.append(f'<text class="ec-foot" x="{x1 + 22}" y="{y3 + ch - 18}">{escape(copy["p3_foot"])}</text>')
+
+    # ---- Panel D: QBC Committee Simulation ----
+    _card(x2, y3, cw, ch, copy["p4_k"], copy["p4_t"], copy["p4_sub"], warn=True)
+    sx, sy, sw, sh = x2 + 54, y3 + 98, 434.0, 198.0
+    for tv in (0.75, 0.80, 0.85, 0.90, 0.95, 1.00):
+        py = sy + sh * (1.0 - (tv - 0.72) / 0.29)
+        parts.append(f'<line class="ec-grid" x1="{sx}" y1="{py:.1f}" x2="{sx + sw}" y2="{py:.1f}"/>')
+        parts.append(f'<text class="ec-muted" x="{sx - 8}" y="{py + 3:.1f}" text-anchor="end">{tv:.2f}</text>')
+    parts.append(f'<line class="ec-axis" x1="{sx}" y1="{sy + sh}" x2="{sx + sw}" y2="{sy + sh}"/>')
+    for ci, cnum in enumerate(sim["clicks"]):
+        px = sx + sw * (ci / 4.0)
+        parts.append(f'<text class="ec-muted" x="{px:.1f}" y="{sy + sh + 15}" text-anchor="middle">Click {cnum}</text>')
+
+    series_d = [
+        (sim["single_facet"]["values"], "#b45309", "2.0", "5 3", copy["p4_c3"], 18),
+        (sim["random_pair"]["values"], "#64748b", "2.0", "", copy["p4_c2"], -4),
+        (sim["hypothesis_committee"]["values"], "#2563eb", "2.8", "", copy["p4_c1"], -8),
+    ]
+    for vals, color, sw_px, dash, leg_lbl, y_adj in series_d:
+        pts = [(sx + sw * (i / 4.0), sy + sh * (1.0 - (v - 0.72) / 0.29), v) for i, v in enumerate(vals)]
+        d_str = " ".join(("M" if i == 0 else "L") + f" {px:.1f} {py:.1f}" for i, (px, py, _) in enumerate(pts))
+        dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
+        parts.append(f'<path d="{d_str}" fill="none" stroke="{color}" stroke-width="{sw_px}"{dash_attr}/>')
+        for px, py, _ in pts:
+            parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="3.4" fill="{color}"/>')
+        last_x, last_y, last_v = pts[-1]
+        parts.append(f'<text class="ec-val" x="{last_x - 42:.1f}" y="{last_y + y_adj:.1f}" style="fill:{color}">{last_v:.4f}</text>')
+
+    lx_d = x2 + 22
+    for color, dash, leg_lbl in (
+        ("#2563eb", "", copy["p4_c1"]),
+        ("#64748b", "", copy["p4_c2"]),
+        ("#b45309", "4 2", copy["p4_c3"]),
+    ):
+        dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
+        parts.append(f'<line x1="{lx_d}" y1="{y3 + 80}" x2="{lx_d + 14}" y2="{y3 + 80}" stroke="{color}" stroke-width="2.4"{dash_attr}/>')
+        parts.append(f'<text class="ec-muted" x="{lx_d + 19}" y="{y3 + 83}">{escape(leg_lbl)}</text>')
+        lx_d += 24 + _text_width(leg_lbl, 9.5) + 12
+
+    parts.append(f'<text class="ec-foot" x="{x2 + 22}" y="{y3 + ch - 18}">{escape(copy["p4_foot"])}</text>')
+    parts.append("</svg>")
+    return "\n".join(parts)
+
+
 def render_architecture_svg(*, lang: str = "ko") -> str:
     """Render a layered vector system architecture diagram for README and visual report."""
     _validate_lang(lang)
@@ -769,6 +1294,230 @@ def render_architecture_svg(*, lang: str = "ko") -> str:
     return "\n".join(parts)
 
 
+def render_experiments_charts_svg(
+    stats: Mapping[str, Any] = DEFAULT_REPORT_STATS, *, lang: str = "ko"
+) -> str:
+    """Render a 4-panel chart suite for Stage 1-3 ML/NLP & simulation experiments."""
+    _validate_lang(lang)
+    width = 1120
+    height = 780
+    sans, mono = _FONT_SANS, _FONT_MONO
+    mrl = stats.get("mrl_adapter", DEFAULT_REPORT_STATS["mrl_adapter"])
+    amb = stats.get("ambiguity_audit", DEFAULT_REPORT_STATS["ambiguity_audit"])
+    sim = stats.get("committee_sim", DEFAULT_REPORT_STATS["committee_sim"])
+
+    is_en = lang == "en"
+    aria = (
+        "Multimodal CMF Finetuning, Ambiguity Audit, and Hypothesis Committee Visual Charts"
+        if is_en
+        else "Multimodal CMF 파인튜닝 · 어휘 모호성 감사 · 가설 위원회 실험 시각화"
+    )
+    copy = {
+        "p1_k": "01 · MATRYOSHKA ADAPTER",
+        "p1_t": "Held-Out Participant Retrieval (23 Users · 828 Queries)" if is_en else "미지 참가자 홀드아웃 검색 (23명 · 828질의)",
+        "p1_sub": "Trained on 66 users (2,376 pairs) · Val 23 · Tested on unseen 23 users" if is_en else "66명(2,376쌍) 학습 · 23명 검증 · 테스트 23명 set_macro 결과",
+        "p1_leg1": "Top@5",
+        "p1_leg2": "Top@10",
+        "p1_foot": "Adapted 128d (8x smaller) beats frozen 1024d; BM25+Adapted RRF hits Top@10 85.65% (+4.87pp)" if is_en else "8배 압축한 128차원(67.1%)도 동결 1024d(63.1%) 추월 · BM25 결합 Top-10 85.65%",
+        "p2_k": "02 · TRAINING DYNAMICS",
+        "p2_t": "InfoNCE Loss vs. Held-Out Validation Top@5" if is_en else "대조 학습 손실(Loss) vs. 검증(Val) Top@5 변화",
+        "p2_sub": "Small-N overfitting risk controlled via strict val early stopping at Epoch 2" if is_en else "소규모 데이터 과적합 방지를 위해 검증 최고점(Epoch 2) 가중치 선택",
+        "p2_leg1": "Train Loss (Left)",
+        "p2_leg2": "Val Top@5 (Right)",
+        "p2_best": "Best Val Epoch 2: 61.92%" if is_en else "최적 Epoch 2 · 검증 61.92%",
+        "p2_foot": "Train loss drops 4.06 -> 0.80, while Epoch 2 generalizes best on unseen users." if is_en else "Epoch 8 이후 학습 손실은 줄지만 검증 정확도는 하락 → 조기 종료 효과 실증",
+        "p3_k": "03 · LEXICAL AMBIGUITY AUDIT",
+        "p3_t": "Normalized Specimen Entropy Across 4,032 Responses" if is_en else "4,032건 응답 어휘 모호성 감사 (표준화 엔트로피 H)",
+        "p3_sub": "Abstract sensory words scatter widely; concrete referents stay tightly grounded" if is_en else "추상 감성어는 시편 전반에 분산(오해 위험↑) · 물리 지시어는 소수 시편 집중",
+        "p3_leg1": "Most Ambiguous" if is_en else "모호·분산 상위",
+        "p3_leg2": "Most Grounded" if is_en else "물리 접지 상위",
+        "p3_foot": "Motivates Track B Lexicon-Referent Bridge linking vague terms to anchors." if is_en else "Track B '어휘-지시대상 브리지'가 추상어를 우드·헤어라인 등 구체 시편과 연결하는 근거",
+        "p4_k": "04 · OFFLINE SIMULATION (NOT HUMAN PILOT)",
+        "p4_t": "QBC Hypothesis Committee Active Alignment (Clicks 1–5)" if is_en else "QBC 가설 위원회 능동 질문 일치율 (클릭 1–5)",
+        "p4_sub": "182 physical clusters (127 train / 55 test) · 5 latent CMF personas" if is_en else "182 실물 클러스터(127/55) · 5개 가상 CMF 페르소나 구조속성 효용 기준",
+        "p4_c1": "QBC Committee (0.8944)" if is_en else "가설 위원회 QBC (평균 .8944)",
+        "p4_c2": "Random Pair (0.8284)" if is_en else "무작위 대비 (평균 .8284)",
+        "p4_c3": "Single-Facet (0.7835)" if is_en else "단일 속성 휴리스틱 (평균 .7835)",
+        "p4_foot": "Offline facet-utility simulation; human user pilot required before final claim." if is_en else "오프라인 시뮬레이션 수치로, 실제 디자이너 대상 인간 파일럿 검증이 후속 과제임",
+    }
+
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" role="img" aria-label="{escape(aria)}">',
+        f"<title>{escape(aria)}</title>",
+        "<style>",
+        "  .ec-bg { fill: #fafafa; }",
+        "  .ec-card { fill: #ffffff; stroke: #e5e7eb; stroke-width: 1; }",
+        "  .ec-grid { stroke: #f1f5f9; stroke-width: 1; }",
+        "  .ec-axis { stroke: #cbd5e1; stroke-width: 1; }",
+        f"  .ec-k {{ font: 700 9.5px {mono}; letter-spacing: 0.08em; fill: #2563eb; }}",
+        f"  .ec-k-warn {{ fill: #b45309; }}",
+        f"  .ec-h {{ font: 700 14px {sans}; fill: #0a0b0d; letter-spacing: -0.02em; }}",
+        f"  .ec-sub {{ font: 500 10.5px {sans}; fill: #525866; }}",
+        f"  .ec-lbl {{ font: 600 10.5px {sans}; fill: #1f242d; }}",
+        f"  .ec-val {{ font: 700 10px {mono}; fill: #0a0b0d; }}",
+        f"  .ec-muted {{ font: 500 9.5px {mono}; fill: #64748b; }}",
+        f"  .ec-foot {{ font: 500 10px {sans}; fill: #525866; }}",
+        "  .ec-b-top10 { fill: #dbeafe; }",
+        "  .ec-b-top5 { fill: #2563eb; }",
+        "  .ec-b-base10 { fill: #e2e8f0; }",
+        "  .ec-b-base5 { fill: #64748b; }",
+        "  .ec-b-win5 { fill: #0a0b0d; }",
+        "  .ec-b-amb { fill: #dc2626; }",
+        "  .ec-b-grd { fill: #15803d; }",
+        "</style>",
+        f'<rect class="ec-bg" x="0" y="0" width="{width}" height="{height}" rx="14"/>',
+    ]
+
+    def _card(x: float, y: float, w: float, h: float, k: str, title: str, sub: str, warn: bool = False) -> None:
+        parts.append(f'<rect class="ec-card" x="{x}" y="{y}" width="{w}" height="{h}" rx="12"/>')
+        k_cls = "ec-k ec-k-warn" if warn else "ec-k"
+        parts.append(f'<text class="{k_cls}" x="{x + 22}" y="{y + 26}">{escape(k)}</text>')
+        parts.append(f'<text class="ec-h" x="{x + 22}" y="{y + 46}">{escape(title)}</text>')
+        parts.append(f'<text class="ec-sub" x="{x + 22}" y="{y + 63}">{escape(sub)}</text>')
+
+    # ---- Panel A: Matryoshka Adapter Bars ----
+    x1, y1, cw, ch = 24, 22, 526, 356
+    _card(x1, y1, cw, ch, copy["p1_k"], copy["p1_t"], copy["p1_sub"])
+    rows_a = [
+        ("BM25 Raw", mrl["set_macro"]["bm25_raw"], False, False),
+        ("Frozen BGE-M3 (1024d)", mrl["set_macro"]["frozen_bge_m3"], False, False),
+        ("Adapted MRL 128d (8x)", mrl["set_macro"]["adapted_128d"], True, False),
+        ("Adapted MRL 512d", mrl["set_macro"]["adapted_512d"], True, False),
+        ("Adapted MRL 1024d", mrl["set_macro"]["adapted_1024d"], True, False),
+        ("BM25 + Adapted RRF", mrl["set_macro"]["bm25_plus_adapted_rrf"], True, True),
+    ]
+    lx_bar = x1 + 168
+    bw_max = 248.0
+    for idx, (label, row, is_adapted, is_winner) in enumerate(rows_a):
+        ry = y1 + 102 + idx * 36
+        parts.append(f'<text class="ec-lbl" x="{x1 + 22}" y="{ry + 12}">{escape(label)}</text>')
+        w10 = bw_max * (row["top10"] / 100.0)
+        w5 = bw_max * (row["top5"] / 100.0)
+        c10 = "ec-b-top10" if is_adapted else "ec-b-base10"
+        c5 = "ec-b-win5" if is_winner else ("ec-b-top5" if is_adapted else "ec-b-base5")
+        parts.append(f'<rect class="{c10}" x="{lx_bar}" y="{ry}" width="{w10:.1f}" height="15" rx="4"/>')
+        parts.append(f'<rect class="{c5}" x="{lx_bar}" y="{ry + 2}" width="{w5:.1f}" height="11" rx="3"/>')
+        parts.append(
+            f'<text class="ec-val" x="{lx_bar + w10 + 8:.1f}" y="{ry + 12}">'
+            f'{row["top5"]:.1f}% / {row["top10"]:.1f}%</text>'
+        )
+    parts.append(f'<rect class="ec-b-top5" x="{lx_bar}" y="{y1 + 78}" width="12" height="8" rx="2"/>')
+    parts.append(f'<text class="ec-muted" x="{lx_bar + 17}" y="{y1 + 86}">{escape(copy["p1_leg1"])}</text>')
+    parts.append(f'<rect class="ec-b-top10" x="{lx_bar + 74}" y="{y1 + 78}" width="12" height="8" rx="2"/>')
+    parts.append(f'<text class="ec-muted" x="{lx_bar + 91}" y="{y1 + 86}">{escape(copy["p1_leg2"])}</text>')
+    parts.append(f'<text class="ec-foot" x="{x1 + 22}" y="{y1 + ch - 18}">{escape(copy["p1_foot"])}</text>')
+
+    # ---- Panel B: Learning Curve ----
+    x2 = 570
+    _card(x2, y1, cw, ch, copy["p2_k"], copy["p2_t"], copy["p2_sub"])
+    gx, gy, gw, gh = x2 + 54, y1 + 98, 420.0, 200.0
+    for pct in (52, 56, 60, 64):
+        py = gy + gh * (1.0 - (pct - 52.0) / 13.0)
+        parts.append(f'<line class="ec-grid" x1="{gx}" y1="{py:.1f}" x2="{gx + gw}" y2="{py:.1f}"/>')
+        parts.append(f'<text class="ec-muted" x="{gx + gw + 6}" y="{py + 3:.1f}">{pct}%</text>')
+    for lv in (1, 2, 3, 4):
+        py = gy + gh * (1.0 - lv / 4.5)
+        parts.append(f'<text class="ec-muted" x="{gx - 8}" y="{py + 3:.1f}" text-anchor="end">{lv}.0</text>')
+    parts.append(f'<line class="ec-axis" x1="{gx}" y1="{gy + gh}" x2="{gx + gw}" y2="{gy + gh}"/>')
+
+    hist = mrl["history"]
+    loss_pts = []
+    val_pts = []
+    for h_row in hist:
+        ep = h_row["epoch"]
+        px = gx + gw * ((ep - 1) / 15.0)
+        ly = gy + gh * (1.0 - h_row["loss"] / 4.5)
+        vy = gy + gh * (1.0 - (h_row["val_top5"] - 52.0) / 13.0)
+        loss_pts.append((ep, px, ly))
+        val_pts.append((ep, px, vy, h_row["val_top5"]))
+        if ep in (1, 2, 4, 8, 12, 16):
+            parts.append(f'<text class="ec-muted" x="{px:.1f}" y="{gy + gh + 14}" text-anchor="middle">E{ep}</text>')
+
+    loss_d = " ".join(("M" if i == 0 else "L") + f" {px:.1f} {py:.1f}" for i, (_, px, py) in enumerate(loss_pts))
+    val_d = " ".join(("M" if i == 0 else "L") + f" {px:.1f} {py:.1f}" for i, (_, px, py, _) in enumerate(val_pts))
+    best_x = gx + gw * (1.0 / 15.0)
+    parts.append(f'<line x1="{best_x:.1f}" y1="{gy}" x2="{best_x:.1f}" y2="{gy + gh}" stroke="#15803d" stroke-width="1.4" stroke-dasharray="4 3"/>')
+    parts.append(f'<path d="{loss_d}" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="5 3"/>')
+    parts.append(f'<path d="{val_d}" fill="none" stroke="#2563eb" stroke-width="2.5"/>')
+    for ep, px, py, vpct in val_pts:
+        fill = "#15803d" if ep == 2 else "#2563eb"
+        r = "4.2" if ep == 2 else "2.8"
+        parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{r}" fill="{fill}"/>')
+    parts.append(f'<rect x="{best_x + 8:.1f}" y="{gy + 4}" width="168" height="20" rx="10" fill="#ecfdf5" stroke="#15803d" stroke-width="0.8"/>')
+    parts.append(f'<text class="ec-val" x="{best_x + 18:.1f}" y="{gy + 17.5}" style="fill:#15803d">{escape(copy["p2_best"])}</text>')
+    parts.append(f'<line x1="{gx + gw - 246}" y1="{y1 + 83}" x2="{gx + gw - 228}" y2="{y1 + 83}" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="4 2"/>')
+    parts.append(f'<text class="ec-muted" x="{gx + gw - 222}" y="{y1 + 86}">{escape(copy["p2_leg1"])}</text>')
+    parts.append(f'<line x1="{gx + gw - 108}" y1="{y1 + 83}" x2="{gx + gw - 90}" y2="{y1 + 83}" stroke="#2563eb" stroke-width="2.5"/>')
+    parts.append(f'<text class="ec-muted" x="{gx + gw - 84}" y="{y1 + 86}">{escape(copy["p2_leg2"])}</text>')
+    parts.append(f'<text class="ec-foot" x="{x2 + 22}" y="{y1 + ch - 18}">{escape(copy["p2_foot"])}</text>')
+
+    # ---- Panel C: Ambiguity Spectrum ----
+    y3 = 398
+    _card(x1, y3, cw, ch, copy["p3_k"], copy["p3_t"], copy["p3_sub"])
+    amb_rows = [(r, True) for r in amb["ambiguous"]] + [(r, False) for r in amb["grounded"]]
+    lx_c = x1 + 168
+    cw_max = 232.0
+    for idx, (r, is_amb) in enumerate(amb_rows):
+        offset = 10 if idx >= len(amb["ambiguous"]) else 0
+        ry = y3 + 96 + idx * 21 + offset
+        if idx == len(amb["ambiguous"]):
+            parts.append(f'<line class="ec-axis" x1="{x1 + 22}" y1="{ry - 6}" x2="{x1 + cw - 22}" y2="{ry - 6}" stroke-dasharray="3 3"/>')
+        lbl = f'{r["term"]} ({r["en"]})' if is_en else r["term"]
+        bw = cw_max * float(r["entropy"])
+        cls = "ec-b-amb" if is_amb else "ec-b-grd"
+        parts.append(f'<text class="ec-lbl" x="{x1 + 22}" y="{ry + 10}">{escape(lbl)}</text>')
+        parts.append(f'<rect class="{cls}" x="{lx_c}" y="{ry + 1}" width="{bw:.1f}" height="12" rx="3"/>')
+        spec_unit = " items" if is_en else "종"
+        parts.append(f'<text class="ec-val" x="{lx_c + bw + 7:.1f}" y="{ry + 10}">H {r["entropy"]:.3f} · {r["specimens"]}{spec_unit}</text>')
+    parts.append(f'<rect class="ec-b-amb" x="{lx_c}" y="{y3 + 74}" width="10" height="8" rx="2"/>')
+    parts.append(f'<text class="ec-muted" x="{lx_c + 15}" y="{y3 + 82}">{escape(copy["p3_leg1"])}</text>')
+    parts.append(f'<rect class="ec-b-grd" x="{lx_c + 114}" y="{y3 + 74}" width="10" height="8" rx="2"/>')
+    parts.append(f'<text class="ec-muted" x="{lx_c + 129}" y="{y3 + 82}">{escape(copy["p3_leg2"])}</text>')
+    parts.append(f'<text class="ec-foot" x="{x1 + 22}" y="{y3 + ch - 18}">{escape(copy["p3_foot"])}</text>')
+
+    # ---- Panel D: QBC Committee Simulation ----
+    _card(x2, y3, cw, ch, copy["p4_k"], copy["p4_t"], copy["p4_sub"], warn=True)
+    sx, sy, sw, sh = x2 + 54, y3 + 98, 434.0, 198.0
+    for tv in (0.75, 0.80, 0.85, 0.90, 0.95, 1.00):
+        py = sy + sh * (1.0 - (tv - 0.72) / 0.29)
+        parts.append(f'<line class="ec-grid" x1="{sx}" y1="{py:.1f}" x2="{sx + sw}" y2="{py:.1f}"/>')
+        parts.append(f'<text class="ec-muted" x="{sx - 8}" y="{py + 3:.1f}" text-anchor="end">{tv:.2f}</text>')
+    parts.append(f'<line class="ec-axis" x1="{sx}" y1="{sy + sh}" x2="{sx + sw}" y2="{sy + sh}"/>')
+    for ci, cnum in enumerate(sim["clicks"]):
+        px = sx + sw * (ci / 4.0)
+        parts.append(f'<text class="ec-muted" x="{px:.1f}" y="{sy + sh + 15}" text-anchor="middle">Click {cnum}</text>')
+
+    series_d = [
+        (sim["single_facet"]["values"], "#b45309", "2.0", "5 3", copy["p4_c3"], 18),
+        (sim["random_pair"]["values"], "#64748b", "2.0", "", copy["p4_c2"], -4),
+        (sim["hypothesis_committee"]["values"], "#2563eb", "2.8", "", copy["p4_c1"], -8),
+    ]
+    for vals, color, sw_px, dash, leg_lbl, y_adj in series_d:
+        pts = [(sx + sw * (i / 4.0), sy + sh * (1.0 - (v - 0.72) / 0.29), v) for i, v in enumerate(vals)]
+        d_str = " ".join(("M" if i == 0 else "L") + f" {px:.1f} {py:.1f}" for i, (px, py, _) in enumerate(pts))
+        dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
+        parts.append(f'<path d="{d_str}" fill="none" stroke="{color}" stroke-width="{sw_px}"{dash_attr}/>')
+        for px, py, _ in pts:
+            parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="3.4" fill="{color}"/>')
+        last_x, last_y, last_v = pts[-1]
+        parts.append(f'<text class="ec-val" x="{last_x - 42:.1f}" y="{last_y + y_adj:.1f}" style="fill:{color}">{last_v:.4f}</text>')
+
+    lx_d = x2 + 22
+    for color, dash, leg_lbl in (
+        ("#2563eb", "", copy["p4_c1"]),
+        ("#64748b", "", copy["p4_c2"]),
+        ("#b45309", "4 2", copy["p4_c3"]),
+    ):
+        dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
+        parts.append(f'<line x1="{lx_d}" y1="{y3 + 80}" x2="{lx_d + 14}" y2="{y3 + 80}" stroke="{color}" stroke-width="2.4"{dash_attr}/>')
+        parts.append(f'<text class="ec-muted" x="{lx_d + 19}" y="{y3 + 83}">{escape(leg_lbl)}</text>')
+        lx_d += 24 + _text_width(leg_lbl, 9.5) + 12
+
+    parts.append(f'<text class="ec-foot" x="{x2 + 22}" y="{y3 + ch - 18}">{escape(copy["p4_foot"])}</text>')
+    parts.append("</svg>")
+    return "\n".join(parts)
+
+
 def write_visual_html_report(
     path: Path, stats: Mapping[str, Any] = DEFAULT_REPORT_STATS
 ) -> Path:
@@ -784,6 +1533,7 @@ def write_visual_html_report(
 
     pipeline_svg = render_pipeline_flow_svg(lang="ko")
     charts_svg = render_benchmark_charts_svg(stats, lang="ko")
+    exp_charts_svg = render_experiments_charts_svg(stats, lang="ko")
     arch_svg = render_architecture_svg(lang="ko")
     prior = stats["prior_confirmed"]
     m0 = stats["m0_bm25"]
@@ -904,6 +1654,8 @@ def write_visual_html_report(
   <section class="panel">
     <div class="panel-head"><span class="num">02</span><div><h2>정량 베이스라인 · Dense RRF LOPO 실측 · 2025 카탈로그 검수</h2><p class="caption">선행 확정 신호 · 112명 4,032질의 set_macro LOPO · 2025 신규 190종 감사</p></div></div>
     <figure class="svg-wrap">{charts_svg}</figure>
+    <div style="margin-top:1.4rem"></div>
+    <figure class="svg-wrap">{exp_charts_svg}</figure>
     <div class="table-wrap">
     <table>
       <thead>
@@ -1015,6 +1767,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 (svg_dir / "benchmark-charts.svg").write_text(
                     render_benchmark_charts_svg(stats, lang="ko"), encoding="utf-8"
                 )
+                (svg_dir / "experiments-charts.svg").write_text(
+                    render_experiments_charts_svg(stats, lang="ko"), encoding="utf-8"
+                )
                 (svg_dir / "architecture-overview.svg").write_text(
                     render_architecture_svg(lang="ko"), encoding="utf-8"
                 )
@@ -1024,6 +1779,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
                 (svg_dir / "benchmark-charts-en.svg").write_text(
                     render_benchmark_charts_svg(stats, lang="en"), encoding="utf-8"
+                )
+                (svg_dir / "experiments-charts-en.svg").write_text(
+                    render_experiments_charts_svg(stats, lang="en"), encoding="utf-8"
                 )
                 (svg_dir / "architecture-overview-en.svg").write_text(
                     render_architecture_svg(lang="en"), encoding="utf-8"

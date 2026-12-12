@@ -88,6 +88,11 @@
 - **물리 클러스터 중복 제거:** 정규화 코드 + 사진 SHA-256 Union-Find로 카테고리 간 중복 **`8쌍`**을 **`182개 실물 클러스터`**로 통합해 검색·대비쌍·고정 분할(`116/38/36`)에 일관 적용합니다.
 
 ### 4. NLP 어휘 모호성 감사 · 홀드아웃 Matryoshka 어댑터 · QBC 시뮬레이션
+
+<p align="center">
+  <img src="docs/assets/experiments-charts.svg" alt="Matryoshka 어댑터 홀드아웃 검색, 학습 곡선, 어휘 모호성 감사 및 QBC 시뮬레이션" width="100%" />
+</p>
+
 - **4,032응답 어휘 모호성 감사 (`cmf.nlp_alignment` · `342`어휘 · `BAAI/bge-m3`):** 추상 감성어일수록 여러 시편에 흩어집니다(**`질감`** `167`종 · `H_norm = .9606`, **`촉감`** `135` · `.9155`) 반면, 물리 지시어는 좁은 시편에 접지됩니다(**`오렌지`** `7` · `.3482`, **`우드`** `11` · `.4277`, **`헤어라인`** `11` · `.4254`). 이는 Track B **어휘-지시대상 브리지**의 실증 근거입니다.
 - **참가자 홀드아웃 Matryoshka InfoNCE 어댑터 (`cmf.adapters.finetune`, Apple MPS):** 순수 PyTorch `ContrastiveProjectionAdapter`를 `66`명(`2,376`쌍) 학습 → `23`명 검증(`best_val_top5 = 0.6192`) → **미지 테스트 `23`명(`828`질의, `set_macro`)**으로 평가했습니다. *방법론 구분:* `adapt-cached`는 Set 1–3 **미지 참가자 일반화**를 검증하며, `google/embeddinggemma-2`용 클러스터 분리 LoRA(`110/36/36` 물리 클러스터, `116` 트리플렛)는 2스텝 그래디언트 드라이런(`grad_verified = true`, 학습 파라미터 `2,048`) 검증을 마쳤으며 `HF_TOKEN` 설정 후 본 학습을 실행합니다.
 

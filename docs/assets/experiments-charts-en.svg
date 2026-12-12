@@ -1,0 +1,197 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 780" width="1120" height="780" role="img" aria-label="Multimodal CMF Finetuning, Ambiguity Audit, and Hypothesis Committee Visual Charts">
+<title>Multimodal CMF Finetuning, Ambiguity Audit, and Hypothesis Committee Visual Charts</title>
+<style>
+  .ec-bg { fill: #fafafa; }
+  .ec-card { fill: #ffffff; stroke: #e5e7eb; stroke-width: 1; }
+  .ec-grid { stroke: #f1f5f9; stroke-width: 1; }
+  .ec-axis { stroke: #cbd5e1; stroke-width: 1; }
+  .ec-k { font: 700 9.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; letter-spacing: 0.08em; fill: #2563eb; }
+  .ec-k-warn { fill: #b45309; }
+  .ec-h { font: 700 14px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #0a0b0d; letter-spacing: -0.02em; }
+  .ec-sub { font: 500 10.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #525866; }
+  .ec-lbl { font: 600 10.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #1f242d; }
+  .ec-val { font: 700 10px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #0a0b0d; }
+  .ec-muted { font: 500 9.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #64748b; }
+  .ec-foot { font: 500 10px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #525866; }
+  .ec-b-top10 { fill: #dbeafe; }
+  .ec-b-top5 { fill: #2563eb; }
+  .ec-b-base10 { fill: #e2e8f0; }
+  .ec-b-base5 { fill: #64748b; }
+  .ec-b-win5 { fill: #0a0b0d; }
+  .ec-b-amb { fill: #dc2626; }
+  .ec-b-grd { fill: #15803d; }
+</style>
+<rect class="ec-bg" x="0" y="0" width="1120" height="780" rx="14"/>
+<rect class="ec-card" x="24" y="22" width="526" height="356" rx="12"/>
+<text class="ec-k" x="46" y="48">01 · MATRYOSHKA ADAPTER</text>
+<text class="ec-h" x="46" y="68">Held-Out Participant Retrieval (23 Users · 828 Queries)</text>
+<text class="ec-sub" x="46" y="85">Trained on 66 users (2,376 pairs) · Val 23 · Tested on unseen 23 users</text>
+<text class="ec-lbl" x="46" y="136">BM25 Raw</text>
+<rect class="ec-b-base10" x="192" y="124" width="178.9" height="15" rx="4"/>
+<rect class="ec-b-base5" x="192" y="126" width="138.1" height="11" rx="3"/>
+<text class="ec-val" x="378.9" y="136">55.7% / 72.2%</text>
+<text class="ec-lbl" x="46" y="172">Frozen BGE-M3 (1024d)</text>
+<rect class="ec-b-base10" x="192" y="160" width="200.3" height="15" rx="4"/>
+<rect class="ec-b-base5" x="192" y="162" width="156.4" height="11" rx="3"/>
+<text class="ec-val" x="400.3" y="172">63.1% / 80.8%</text>
+<text class="ec-lbl" x="46" y="208">Adapted MRL 128d (8x)</text>
+<rect class="ec-b-top10" x="192" y="196" width="205.5" height="15" rx="4"/>
+<rect class="ec-b-top5" x="192" y="198" width="166.5" height="11" rx="3"/>
+<text class="ec-val" x="405.5" y="208">67.1% / 82.9%</text>
+<text class="ec-lbl" x="46" y="244">Adapted MRL 512d</text>
+<rect class="ec-b-top10" x="192" y="232" width="205.7" height="15" rx="4"/>
+<rect class="ec-b-top5" x="192" y="234" width="168.2" height="11" rx="3"/>
+<text class="ec-val" x="405.7" y="244">67.8% / 82.9%</text>
+<text class="ec-lbl" x="46" y="280">Adapted MRL 1024d</text>
+<rect class="ec-b-top10" x="192" y="268" width="204.8" height="15" rx="4"/>
+<rect class="ec-b-top5" x="192" y="270" width="168.6" height="11" rx="3"/>
+<text class="ec-val" x="404.8" y="280">68.0% / 82.6%</text>
+<text class="ec-lbl" x="46" y="316">BM25 + Adapted RRF</text>
+<rect class="ec-b-top10" x="192" y="304" width="212.4" height="15" rx="4"/>
+<rect class="ec-b-win5" x="192" y="306" width="166.9" height="11" rx="3"/>
+<text class="ec-val" x="412.4" y="316">67.3% / 85.7%</text>
+<rect class="ec-b-top5" x="192" y="100" width="12" height="8" rx="2"/>
+<text class="ec-muted" x="209" y="108">Top@5</text>
+<rect class="ec-b-top10" x="266" y="100" width="12" height="8" rx="2"/>
+<text class="ec-muted" x="283" y="108">Top@10</text>
+<text class="ec-foot" x="46" y="360">Adapted 128d (8x smaller) beats frozen 1024d; BM25+Adapted RRF hits Top@10 85.65% (+4.87pp)</text>
+<rect class="ec-card" x="570" y="22" width="526" height="356" rx="12"/>
+<text class="ec-k" x="592" y="48">02 · TRAINING DYNAMICS</text>
+<text class="ec-h" x="592" y="68">InfoNCE Loss vs. Held-Out Validation Top@5</text>
+<text class="ec-sub" x="592" y="85">Small-N overfitting risk controlled via strict val early stopping at Epoch 2</text>
+<line class="ec-grid" x1="624" y1="320.0" x2="1044.0" y2="320.0"/>
+<text class="ec-muted" x="1050.0" y="323.0">52%</text>
+<line class="ec-grid" x1="624" y1="258.5" x2="1044.0" y2="258.5"/>
+<text class="ec-muted" x="1050.0" y="261.5">56%</text>
+<line class="ec-grid" x1="624" y1="196.9" x2="1044.0" y2="196.9"/>
+<text class="ec-muted" x="1050.0" y="199.9">60%</text>
+<line class="ec-grid" x1="624" y1="135.4" x2="1044.0" y2="135.4"/>
+<text class="ec-muted" x="1050.0" y="138.4">64%</text>
+<text class="ec-muted" x="616" y="278.6" text-anchor="end">1.0</text>
+<text class="ec-muted" x="616" y="234.1" text-anchor="end">2.0</text>
+<text class="ec-muted" x="616" y="189.7" text-anchor="end">3.0</text>
+<text class="ec-muted" x="616" y="145.2" text-anchor="end">4.0</text>
+<line class="ec-axis" x1="624" y1="320.0" x2="1044.0" y2="320.0"/>
+<text class="ec-muted" x="624.0" y="334.0" text-anchor="middle">E1</text>
+<text class="ec-muted" x="652.0" y="334.0" text-anchor="middle">E2</text>
+<text class="ec-muted" x="708.0" y="334.0" text-anchor="middle">E4</text>
+<text class="ec-muted" x="820.0" y="334.0" text-anchor="middle">E8</text>
+<text class="ec-muted" x="932.0" y="334.0" text-anchor="middle">E12</text>
+<text class="ec-muted" x="1044.0" y="334.0" text-anchor="middle">E16</text>
+<line x1="652.0" y1="120" x2="652.0" y2="320.0" stroke="#15803d" stroke-width="1.4" stroke-dasharray="4 3"/>
+<path d="M 624.0 139.4 L 652.0 177.1 L 680.0 182.2 L 708.0 201.5 L 736.0 217.8 L 764.0 231.0 L 792.0 238.4 L 820.0 246.4 L 848.0 255.3 L 876.0 262.2 L 904.0 266.9 L 932.0 272.6 L 960.0 276.5 L 988.0 278.2 L 1016.0 281.8 L 1044.0 284.4" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="5 3"/>
+<path d="M 624.0 173.8 L 652.0 167.4 L 680.0 190.2 L 708.0 190.5 L 736.0 178.2 L 764.0 179.8 L 792.0 174.8 L 820.0 202.5 L 848.0 216.2 L 876.0 209.4 L 904.0 215.7 L 932.0 232.5 L 960.0 238.3 L 988.0 245.7 L 1016.0 261.4 L 1044.0 287.5" fill="none" stroke="#2563eb" stroke-width="2.5"/>
+<circle cx="624.0" cy="173.8" r="2.8" fill="#2563eb"/>
+<circle cx="652.0" cy="167.4" r="4.2" fill="#15803d"/>
+<circle cx="680.0" cy="190.2" r="2.8" fill="#2563eb"/>
+<circle cx="708.0" cy="190.5" r="2.8" fill="#2563eb"/>
+<circle cx="736.0" cy="178.2" r="2.8" fill="#2563eb"/>
+<circle cx="764.0" cy="179.8" r="2.8" fill="#2563eb"/>
+<circle cx="792.0" cy="174.8" r="2.8" fill="#2563eb"/>
+<circle cx="820.0" cy="202.5" r="2.8" fill="#2563eb"/>
+<circle cx="848.0" cy="216.2" r="2.8" fill="#2563eb"/>
+<circle cx="876.0" cy="209.4" r="2.8" fill="#2563eb"/>
+<circle cx="904.0" cy="215.7" r="2.8" fill="#2563eb"/>
+<circle cx="932.0" cy="232.5" r="2.8" fill="#2563eb"/>
+<circle cx="960.0" cy="238.3" r="2.8" fill="#2563eb"/>
+<circle cx="988.0" cy="245.7" r="2.8" fill="#2563eb"/>
+<circle cx="1016.0" cy="261.4" r="2.8" fill="#2563eb"/>
+<circle cx="1044.0" cy="287.5" r="2.8" fill="#2563eb"/>
+<rect x="660.0" y="124" width="168" height="20" rx="10" fill="#ecfdf5" stroke="#15803d" stroke-width="0.8"/>
+<text class="ec-val" x="670.0" y="137.5" style="fill:#15803d">Best Val Epoch 2: 61.92%</text>
+<line x1="798.0" y1="105" x2="816.0" y2="105" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="4 2"/>
+<text class="ec-muted" x="822.0" y="108">Train Loss (Left)</text>
+<line x1="936.0" y1="105" x2="954.0" y2="105" stroke="#2563eb" stroke-width="2.5"/>
+<text class="ec-muted" x="960.0" y="108">Val Top@5 (Right)</text>
+<text class="ec-foot" x="592" y="360">Train loss drops 4.06 -&gt; 0.80, while Epoch 2 generalizes best on unseen users.</text>
+<rect class="ec-card" x="24" y="398" width="526" height="356" rx="12"/>
+<text class="ec-k" x="46" y="424">03 · LEXICAL AMBIGUITY AUDIT</text>
+<text class="ec-h" x="46" y="444">Normalized Specimen Entropy Across 4,032 Responses</text>
+<text class="ec-sub" x="46" y="461">Abstract sensory words scatter widely; concrete referents stay tightly grounded</text>
+<text class="ec-lbl" x="46" y="504">질감 (texture)</text>
+<rect class="ec-b-amb" x="192" y="495" width="222.9" height="12" rx="3"/>
+<text class="ec-val" x="421.9" y="504">H 0.961 · 167 items</text>
+<text class="ec-lbl" x="46" y="525">촉감 (tactile)</text>
+<rect class="ec-b-amb" x="192" y="516" width="212.4" height="12" rx="3"/>
+<text class="ec-val" x="411.4" y="525">H 0.915 · 135 items</text>
+<text class="ec-lbl" x="46" y="546">부드러운 (soft)</text>
+<rect class="ec-b-amb" x="192" y="537" width="207.2" height="12" rx="3"/>
+<text class="ec-val" x="406.2" y="546">H 0.893 · 123 items</text>
+<text class="ec-lbl" x="46" y="567">고급 (refined)</text>
+<rect class="ec-b-amb" x="192" y="558" width="205.1" height="12" rx="3"/>
+<text class="ec-val" x="404.1" y="567">H 0.884 · 119 items</text>
+<text class="ec-lbl" x="46" y="588">차가운 (cold)</text>
+<rect class="ec-b-amb" x="192" y="579" width="204.0" height="12" rx="3"/>
+<text class="ec-val" x="403.0" y="588">H 0.879 · 118 items</text>
+<line class="ec-axis" x1="46" y1="603" x2="528" y2="603" stroke-dasharray="3 3"/>
+<text class="ec-lbl" x="46" y="619">나뭇결 (woodgrain)</text>
+<rect class="ec-b-grd" x="192" y="610" width="102.2" height="12" rx="3"/>
+<text class="ec-val" x="301.2" y="619">H 0.441 · 11 items</text>
+<text class="ec-lbl" x="46" y="640">우드 (wood)</text>
+<rect class="ec-b-grd" x="192" y="631" width="99.2" height="12" rx="3"/>
+<text class="ec-val" x="298.2" y="640">H 0.428 · 11 items</text>
+<text class="ec-lbl" x="46" y="661">헤어라인 (hairline)</text>
+<rect class="ec-b-grd" x="192" y="652" width="98.7" height="12" rx="3"/>
+<text class="ec-val" x="297.7" y="661">H 0.425 · 11 items</text>
+<text class="ec-lbl" x="46" y="682">물결 (wave)</text>
+<rect class="ec-b-grd" x="192" y="673" width="93.2" height="12" rx="3"/>
+<text class="ec-val" x="292.2" y="682">H 0.402 · 10 items</text>
+<text class="ec-lbl" x="46" y="703">오렌지 (orange)</text>
+<rect class="ec-b-grd" x="192" y="694" width="80.8" height="12" rx="3"/>
+<text class="ec-val" x="279.8" y="703">H 0.348 · 7 items</text>
+<rect class="ec-b-amb" x="192" y="472" width="10" height="8" rx="2"/>
+<text class="ec-muted" x="207" y="480">Most Ambiguous</text>
+<rect class="ec-b-grd" x="306" y="472" width="10" height="8" rx="2"/>
+<text class="ec-muted" x="321" y="480">Most Grounded</text>
+<text class="ec-foot" x="46" y="736">Motivates Track B Lexicon-Referent Bridge linking vague terms to anchors.</text>
+<rect class="ec-card" x="570" y="398" width="526" height="356" rx="12"/>
+<text class="ec-k ec-k-warn" x="592" y="424">04 · OFFLINE SIMULATION (NOT HUMAN PILOT)</text>
+<text class="ec-h" x="592" y="444">QBC Hypothesis Committee Active Alignment (Clicks 1–5)</text>
+<text class="ec-sub" x="592" y="461">182 physical clusters (127 train / 55 test) · 5 latent CMF personas</text>
+<line class="ec-grid" x1="624" y1="673.5" x2="1058.0" y2="673.5"/>
+<text class="ec-muted" x="616" y="676.5" text-anchor="end">0.75</text>
+<line class="ec-grid" x1="624" y1="639.4" x2="1058.0" y2="639.4"/>
+<text class="ec-muted" x="616" y="642.4" text-anchor="end">0.80</text>
+<line class="ec-grid" x1="624" y1="605.2" x2="1058.0" y2="605.2"/>
+<text class="ec-muted" x="616" y="608.2" text-anchor="end">0.85</text>
+<line class="ec-grid" x1="624" y1="571.1" x2="1058.0" y2="571.1"/>
+<text class="ec-muted" x="616" y="574.1" text-anchor="end">0.90</text>
+<line class="ec-grid" x1="624" y1="537.0" x2="1058.0" y2="537.0"/>
+<text class="ec-muted" x="616" y="540.0" text-anchor="end">0.95</text>
+<line class="ec-grid" x1="624" y1="502.8" x2="1058.0" y2="502.8"/>
+<text class="ec-muted" x="616" y="505.8" text-anchor="end">1.00</text>
+<line class="ec-axis" x1="624" y1="694.0" x2="1058.0" y2="694.0"/>
+<text class="ec-muted" x="624.0" y="709.0" text-anchor="middle">Click 1</text>
+<text class="ec-muted" x="732.5" y="709.0" text-anchor="middle">Click 2</text>
+<text class="ec-muted" x="841.0" y="709.0" text-anchor="middle">Click 3</text>
+<text class="ec-muted" x="949.5" y="709.0" text-anchor="middle">Click 4</text>
+<text class="ec-muted" x="1058.0" y="709.0" text-anchor="middle">Click 5</text>
+<path d="M 624.0 683.8 L 732.5 672.9 L 841.0 660.7 L 949.5 625.6 L 1058.0 610.2" fill="none" stroke="#b45309" stroke-width="2.0" stroke-dasharray="5 3"/>
+<circle cx="624.0" cy="683.8" r="3.4" fill="#b45309"/>
+<circle cx="732.5" cy="672.9" r="3.4" fill="#b45309"/>
+<circle cx="841.0" cy="660.7" r="3.4" fill="#b45309"/>
+<circle cx="949.5" cy="625.6" r="3.4" fill="#b45309"/>
+<circle cx="1058.0" cy="610.2" r="3.4" fill="#b45309"/>
+<text class="ec-val" x="1016.0" y="628.2" style="fill:#b45309">0.8427</text>
+<path d="M 624.0 677.6 L 732.5 661.8 L 841.0 609.9 L 949.5 587.3 L 1058.0 563.3" fill="none" stroke="#64748b" stroke-width="2.0"/>
+<circle cx="624.0" cy="677.6" r="3.4" fill="#64748b"/>
+<circle cx="732.5" cy="661.8" r="3.4" fill="#64748b"/>
+<circle cx="841.0" cy="609.9" r="3.4" fill="#64748b"/>
+<circle cx="949.5" cy="587.3" r="3.4" fill="#64748b"/>
+<circle cx="1058.0" cy="563.3" r="3.4" fill="#64748b"/>
+<text class="ec-val" x="1016.0" y="559.3" style="fill:#64748b">0.9115</text>
+<path d="M 624.0 685.2 L 732.5 630.9 L 841.0 541.9 L 949.5 513.5 L 1058.0 503.0" fill="none" stroke="#2563eb" stroke-width="2.8"/>
+<circle cx="624.0" cy="685.2" r="3.4" fill="#2563eb"/>
+<circle cx="732.5" cy="630.9" r="3.4" fill="#2563eb"/>
+<circle cx="841.0" cy="541.9" r="3.4" fill="#2563eb"/>
+<circle cx="949.5" cy="513.5" r="3.4" fill="#2563eb"/>
+<circle cx="1058.0" cy="503.0" r="3.4" fill="#2563eb"/>
+<text class="ec-val" x="1016.0" y="495.0" style="fill:#2563eb">0.9998</text>
+<line x1="592" y1="478" x2="606" y2="478" stroke="#2563eb" stroke-width="2.4"/>
+<text class="ec-muted" x="611" y="481">QBC Committee (0.8944)</text>
+<line x1="747.7" y1="478" x2="761.7" y2="478" stroke="#64748b" stroke-width="2.4"/>
+<text class="ec-muted" x="766.7" y="481">Random Pair (0.8284)</text>
+<line x1="892.0000000000001" y1="478" x2="906.0000000000001" y2="478" stroke="#b45309" stroke-width="2.4" stroke-dasharray="4 2"/>
+<text class="ec-muted" x="911.0000000000001" y="481">Single-Facet (0.7835)</text>
+<text class="ec-foot" x="592" y="736">Offline facet-utility simulation; human user pilot required before final claim.</text>
+</svg>
