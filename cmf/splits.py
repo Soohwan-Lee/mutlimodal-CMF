@@ -10,6 +10,7 @@ from random import Random
 import subprocess
 import unicodedata
 
+from cmf.evidence import discover_default_workbook
 from cmf.ingest import _catalog_rows, load_catalog, load_response_sets, load_responses
 from cmf.workbook import load_images
 
@@ -285,14 +286,6 @@ def build_catalog_splits(
     }
 
 
-def _discover_workbook(catalog_dir: Path) -> Path | None:
-    books = sorted(catalog_dir.glob("*.xlsx"))
-    if not books:
-        return None
-    primary = [path for path in books if "(1)" not in path.stem]
-    return primary[0] if primary else books[0]
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -323,7 +316,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             workbook = (
                 None
                 if args.no_workbook
-                else (args.workbook.expanduser() if args.workbook else _discover_workbook(catalog_dir))
+                else (args.workbook.expanduser() if args.workbook else discover_default_workbook(catalog_dir))
             )
             result = build_catalog_splits(catalog_dir, workbook_path=workbook, seed=args.seed)
             files: dict[str, Path] = {"catalog_dir": catalog_dir}

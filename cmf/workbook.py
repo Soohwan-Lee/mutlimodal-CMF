@@ -7,7 +7,7 @@ import posixpath
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -200,43 +200,92 @@ def _image_mime(data: bytes) -> str | None:
     return None
 
 
+@dataclass(frozen=True)
+class VerifiedImageRef:
+    specimen_id: str
+    target: str
+    mime: str
+    sha256: str
+    size_bytes: int
+    workbook_name: str
+
+
+def _iter_verified_images(
+    archive: ZipFile, catalog: Mapping[str, str], specimen_ids: Iterable[str]
+) -> Iterator[tuple[str, str, str, bytes]]:
+    sheets = _read_sheets(archive)
+    sequences = {category: _catalog_rows(sheet) for category, sheet in sheets.items()}
+    for key in specimen_ids:
+        category, _, sequence = key.rpartition(":")
+        if key not in catalog or category not in sheets:
+            continue
+        if not sequence.isascii() or not sequence.isdecimal():
+            continue
+        sheet = sheets[category]
+        rows = sequences[category].get(int(sequence), [])
+        if len(rows) != 1:
+            continue
+        row = rows[0]
+        cell = sheet.cells.get(f"E{row}")
+        if cell is None or not isinstance(cell[1], str):
+            continue
+        if _normalized_text(cell[1]) != _normalized_text(catalog[key]):
+            continue
+        targets = [
+            target
+            for (anchor_row, column, target), count in sheet.anchors.items()
+            if anchor_row == row and column == 2
+            for _ in range(count)
+        ]
+        if len(targets) != 1:
+            continue
+        data = archive.read(targets[0])
+        mime = _image_mime(data)
+        if mime is not None:
+            yield key, targets[0], mime, data
+
+
 def load_images(
     path: Path, catalog: Mapping[str, str], specimen_ids: Iterable[str]
 ) -> dict[str, tuple[str, bytes]]:
     """Read selected PNG/JPEG bytes when row, affective text, and image anchor agree."""
-    images = {}
     with ZipFile(path) as archive:
-        sheets = _read_sheets(archive)
-        sequences = {category: _catalog_rows(sheet) for category, sheet in sheets.items()}
-        for key in specimen_ids:
-            category, _, sequence = key.rpartition(":")
-            if key not in catalog or category not in sheets:
-                continue
-            if not sequence.isascii() or not sequence.isdecimal():
-                continue
-            sheet = sheets[category]
-            rows = sequences[category].get(int(sequence), [])
-            if len(rows) != 1:
-                continue
-            row = rows[0]
-            cell = sheet.cells.get(f"E{row}")
-            if cell is None or not isinstance(cell[1], str):
-                continue
-            if _normalized_text(cell[1]) != _normalized_text(catalog[key]):
-                continue
-            targets = [
-                target
-                for (anchor_row, column, target), count in sheet.anchors.items()
-                if anchor_row == row and column == 2
-                for _ in range(count)
-            ]
-            if len(targets) != 1:
-                continue
-            data = archive.read(targets[0])
-            mime = _image_mime(data)
-            if mime is not None:
-                images[key] = (mime, data)
-    return images
+        return {
+            key: (mime, data)
+            for key, _, mime, data in _iter_verified_images(archive, catalog, specimen_ids)
+        }
+
+
+def index_verified_images(
+    path: Path,
+    catalog: Mapping[str, str],
+    specimen_ids: Iterable[str] | None = None,
+) -> dict[str, VerifiedImageRef]:
+    """Index verified PNG/JPEG references and SHA-256 digests without retaining bytes."""
+    selected = catalog.keys() if specimen_ids is None else specimen_ids
+    refs: dict[str, VerifiedImageRef] = {}
+    with ZipFile(path) as archive:
+        for key, target, mime, data in _iter_verified_images(archive, catalog, selected):
+            refs[key] = VerifiedImageRef(
+                specimen_id=key,
+                target=target,
+                mime=mime,
+                sha256=hashlib.sha256(data).hexdigest(),
+                size_bytes=len(data),
+                workbook_name=path.name,
+            )
+    return refs
+
+
+def read_image_bytes(path: Path, target: str) -> bytes:
+    """Read one verified embedded media asset on demand from an XLSX archive."""
+    if not target.startswith("xl/media/"):
+        raise ValueError("Unsupported workbook media target.")
+    with ZipFile(path) as archive:
+        data = archive.read(target)
+    if _image_mime(data) is None:
+        raise ValueError("Unsupported image format in workbook media.")
+    return data
 
 
 def audit_workbooks(reference: Path, candidate: Path) -> dict:
