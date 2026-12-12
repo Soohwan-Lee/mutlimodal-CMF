@@ -25,6 +25,8 @@
     initCondition: null,
     initMode: null,
     initTrack: null,
+    initView: null,
+    initStep: 0,
     initSession: null,
   };
 
@@ -379,16 +381,9 @@
     setKids(
       $("#telemetry"),
       item(String(meta.catalog_specimens), `시편${clusterSuffix}`),
-      item(String(meta.verified_photos), "검증 사진"),
-      item(String(meta.verified_input_joins), "INPUT 검증"),
-      item(String(modes.length), "검색 모드", modes.map(modeLabel).join(" · ")),
-      meta.semantic_encoder_model
-        ? item("ON", "임베딩 진단", String(meta.semantic_encoder_model))
-        : null,
-      meta.visual_search_ready
-        ? item("ON", "참고사진 RAG", "64-d CMF 시각 인덱스")
-        : null,
-      item(String(meta.dataset_hash || "").slice(0, 8), "hash", `dataset ${meta.dataset_hash} · engine ${meta.engine_version}`)
+      item(String(meta.verified_photos), "사진"),
+      meta.visual_search_ready ? item("ON", "시각 RAG", "64-d CMF 시각 인덱스") : null,
+      meta.semantic_encoder_model ? item("ON", "BGE-M3", String(meta.semantic_encoder_model)) : null
     );
 
     const modeSel = $("#ind-mode");
@@ -456,6 +451,9 @@
     pairs: [],
     committee: null,
     metrics: null,
+    view: "explore",
+    drawerOpen: false,
+    settingsOpen: false,
     tray: "all",
     stale: false,
     draft: emptyDraft(),
@@ -512,6 +510,32 @@
     $$('input[name="grp-condition"]').forEach((r) => (r.disabled = grpLocked));
   }
 
+  function setIndView(view) {
+    const v = ["explore", "compare", "verify"].includes(view) ? view : "explore";
+    A.view = v;
+    $$("#ind-subnav [data-action='ind-view']").forEach((btn) =>
+      btn.setAttribute("aria-selected", String(btn.dataset.view === v))
+    );
+    $("#ind-view-explore").hidden = v !== "explore";
+    $("#ind-view-compare").hidden = v !== "compare";
+    $("#ind-view-verify").hidden = v !== "verify";
+  }
+
+  function toggleDrawer(force) {
+    const next = force === undefined ? !A.drawerOpen : Boolean(force);
+    A.drawerOpen = next;
+    $("#collection-drawer").hidden = !next;
+    $("#drawer-backdrop").hidden = !next;
+    $("#collection-toggle-btn").setAttribute("aria-expanded", String(next));
+  }
+
+  function toggleSettings(force) {
+    const next = force === undefined ? !A.settingsOpen : Boolean(force);
+    A.settingsOpen = next;
+    $("#ind-settings-panel").hidden = !next;
+    $("#ind-settings-toggle").setAttribute("aria-expanded", String(next));
+  }
+
   function syncIndControls(session) {
     $("#ind-raw-brief").value = session ? session.raw_brief || "" : "";
     const cond = (session && session.condition) || AUTH.initCondition || "diagnostic_pair";
@@ -535,6 +559,7 @@
       pairs: [],
       committee: null,
       metrics: null,
+      view: "explore",
       stale: false,
       draft: emptyDraft(),
       freeSel: [],
@@ -635,6 +660,7 @@
       });
       A.freeSel = [];
       A.pairCursor = 0;
+      A.view = "explore";
       applyIndView(view);
     } catch (err) {
       toast(`검색 오류: ${err.message}`, "error");
@@ -702,13 +728,55 @@
 
   function renderIndHeader() {
     const s = A.session;
+    const search = A.search;
     const depth = (s && s.undo_depth) || 0;
     $("#ind-undo-btn").disabled = !depth;
     setKids($("#ind-undo-label"), `되돌리기 (${depth})`);
-    const baseTag = s ? `SESSION ${s.session_id}` : "세션 없음 · 첫 검색 때 생성";
+    const baseTag = s ? `SESSION ${s.session_id}` : "세션 없음 · 첫 검색 때 자동 시작";
     setKids($("#ind-session-tag"), isIndLocked() ? `${baseTag} · 실험 조건 잠금` : baseTag);
     const sel = $("#ind-session-select");
     if (s && sel.value !== s.session_id && $$("option", sel).some((o) => o.value === s.session_id)) sel.value = s.session_id;
+
+    const isZero = !s && !search;
+    const hero = $("#ind-hero");
+    if (hero) hero.classList.toggle("is-zero", isZero);
+    const starters = $("#ind-starters");
+    if (starters) starters.hidden = !isZero;
+
+    const subnav = $("#ind-subnav");
+    if (subnav) subnav.hidden = isZero;
+    setKids($("#ind-nav-count-explore"), String(search && search.candidates ? search.candidates.length : 0));
+    const pairCount = indCondition() === "free_compare" ? (A.freeSel.length === 2 ? 1 : 0) : A.pairs.length;
+    setKids($("#ind-nav-count-compare"), String(pairCount));
+    setKids($("#ind-nav-count-verify"), String(s && s.transfer_trials ? s.transfer_trials.length : 0));
+
+    // Active context strip below command capsule
+    const cfg = indCfg();
+    const activeBox = $("#ind-active-pills");
+    if (activeBox) {
+      const modeVal = ($("#ind-mode") || {}).value || "raw";
+      const condVal = indCondition();
+      const pills = [];
+      if (!isZero || condVal !== "diagnostic_pair" || modeVal !== "raw") {
+        pills.push(badge(IND_COND[condVal] || condVal, condVal === "hypothesis_committee" ? "slate" : "", true));
+        pills.push(badge(modeLabel(modeVal), "", true));
+      }
+      for (const t of cfg.keep_terms || []) pills.push(h("span.chip.chip--keep", `+ ${t}`, h("button.chip__x", { type: "button", data: { action: "term-remove", kind: "keep", term: t } }, "✕")));
+      for (const t of cfg.avoid_terms || []) pills.push(h("span.chip.chip--avoid", `− ${t}`, h("button.chip__x", { type: "button", data: { action: "term-remove", kind: "avoid", term: t } }, "✕")));
+      for (const [k, v] of Object.entries(cfg.keep_facets || {})) pills.push(h("span.chip.chip--keep", `${k}=${v}`, h("button.chip__x", { type: "button", data: { action: "facet-remove", kind: "keep", facet: k } }, "✕")));
+      for (const [k, v] of Object.entries(cfg.avoid_facets || {})) pills.push(h("span.chip.chip--avoid", `제외 ${k}=${v}`, h("button.chip__x", { type: "button", data: { action: "facet-remove", kind: "avoid", facet: k } }, "✕")));
+      if (s) pills.push(h("button.btn.btn--sm.btn--quiet", { type: "button", data: { action: "ind-new" } }, "새 탐색"));
+      activeBox.hidden = !pills.length;
+      setKids(activeBox, pills);
+    }
+
+    const totalCol = s ? (s.pinned_ids || []).length + (s.rejected_ids || []).length + (s.physical_check_queue || []).length : 0;
+    const colBtn = $("#collection-toggle-btn");
+    const colCnt = $("#collection-count");
+    if (colCnt) colCnt.textContent = String(totalCol);
+    if (colBtn) colBtn.classList.toggle("has-items", totalCol > 0);
+
+    setIndView(A.view);
     syncLockControls();
     updateSearchLabel();
   }
@@ -745,8 +813,8 @@
     return h(
       `div.signal${tone ? `.signal--${tone}` : ""}`,
       h("span.signal__icon", icon(iconName)),
-      h("div", h("div.signal__title", title), body),
-      aside || h("span")
+      h("div.signal__body", h("div.signal__title", title), body),
+      aside || null
     );
   }
 
@@ -1132,45 +1200,49 @@
     const selIdx = A.freeSel.indexOf(sid);
     const missing = card.missing_fields || [];
     const free = indCondition() === "free_compare";
+    const rightTag = selIdx >= 0
+      ? `비교 ${selIdx === 0 ? "A" : "B"}`
+      : pinned
+      ? "핀됨"
+      : rejected
+      ? "반례"
+      : queued
+      ? "실물대기"
+      : null;
 
     const cls = ["article.spec", pinned && "is-pinned", rejected && "is-rejected", selIdx >= 0 && "is-selected"].filter(Boolean).join(".");
     return h(
       cls,
       { data: { sid } },
-      pinned ? h("span.spec__state", badge("긍정 핀", "sage")) : rejected ? h("span.spec__state", badge("제외 반례", "clay")) : null,
-      frame(card, { tag: `#${candidate.rank}${trayTag ? ` · ${trayTag}` : ""}`, tagRight: selIdx >= 0 ? `비교 ${selIdx === 0 ? "A" : "B"}` : null }),
+      h(
+        "button.spec__inspect",
+        { type: "button", data: { action: "inspect", sid, ctx: "ind" }, title: `${sid} 상세 보기` },
+        frame(card, { tag: `#${candidate.rank}${trayTag ? ` · ${trayTag}` : ""}`, tagRight: rightTag })
+      ),
       h(
         "div.spec__body",
-        h("div.spec__head", h("span.spec__id", sid), h("span.spec__code", { title: "score / base" }, `${Number(candidate.score).toFixed(3)}`)),
-        h("div.spec__name", card.name || ""),
+        h("div.spec__head", h("span.spec__id", sid), h("span.spec__score", { title: "추천 점수" }, `${Number(candidate.score).toFixed(3)}`)),
+        h("div.spec__name", { role: "button", tabindex: "0", data: { action: "inspect", sid, ctx: "ind" } }, card.name || sid),
         h(
           "div.spec__badges",
-          joinBadge(card),
+          card.input_join_status !== "verified_code_match" ? joinBadge(card) : null,
           constraintBadge(candidate.constraint_check),
-          (candidate.matched_terms || []).length ? badge(`일치 ${candidate.matched_terms.slice(0, 3).join(", ")}`, "slate", true) : null
+          (candidate.matched_terms || []).length ? badge(`일치 ${candidate.matched_terms.slice(0, 2).join(", ")}`, "slate", true) : null
         ),
         h("p.spec__text", { title: card.affective_text || "" }, card.affective_text || ""),
-        missing.length ? h("p.spec__missing", `결측 · ${missing.join(", ")}`) : null,
-        facetPills(card.observed_facets, 4),
+        missing.length ? h("p.spec__missing", `결측 · ${missing.slice(0, 3).join(", ")}`) : null,
+        facetPills(card.observed_facets, 3),
         h(
           "div.spec__actions",
-          h("input.input.input--sm", {
-            type: "text",
-            value: A.cardReasons[sid] || "",
-            placeholder: "이유 메모 (선택)",
-            "aria-label": `${sid} 판단 이유`,
-            data: { role: "card-reason", sid },
-          }),
           h(
             "div.spec__btns",
-            h(`button.btn.btn--sm.btn--sage${pinned ? ".is-on" : ""}`, { type: "button", data: { action: "ind-act", act: pinned ? "unpin" : "pin", sid }, title: pinned ? "핀 해제" : "긍정 사례로 핀" }, icon("pin"), pinned ? "해제" : "핀"),
+            h(`button.btn.btn--sm.btn--sage${pinned ? ".is-on" : ""}`, { type: "button", data: { action: "ind-act", act: pinned ? "unpin" : "pin", sid }, title: pinned ? "핀 해제" : "긍정 사례로 수집" }, icon("pin"), pinned ? "해제" : "핀"),
             h(`button.btn.btn--sm.btn--clay${rejected ? ".is-on" : ""}`, { type: "button", data: { action: "ind-act", act: rejected ? "unreject" : "reject", sid }, title: rejected ? "반례 해제" : "제외 반례로 표시" }, icon("reject"), rejected ? "해제" : "반례"),
-            h(`button.btn.btn--sm.btn--ochre${queued ? ".is-on" : ""}`, { type: "button", disabled: queued, data: { action: "ind-act", act: "physical_check", sid }, title: "실물 확인 대기열에 추가" }, icon("scan"), queued ? "대기" : "실물"),
-            h("button.btn.btn--sm", { type: "button", data: { action: "inspect", sid, ctx: "ind" }, title: "근거 상세" }, icon("doc"), "근거"),
-            free
-              ? h(`button.btn.btn--sm.btn--slate.btn--wide${selIdx >= 0 ? ".is-on" : ""}`, { type: "button", data: { action: "free-select", sid } }, selIdx >= 0 ? `비교 선택됨 · ${selIdx === 0 ? "A" : "B"}` : "비교 선택")
-              : null
-          )
+            h(`button.btn.btn--sm.btn--ochre${queued ? ".is-on" : ""}`, { type: "button", disabled: queued, data: { action: "ind-act", act: "physical_check", sid }, title: "실물 확인 대기열에 추가" }, icon("scan"), queued ? "대기" : "실물")
+          ),
+          free
+            ? h(`button.btn.btn--sm.btn--slate${selIdx >= 0 ? ".is-on" : ""}`, { type: "button", data: { action: "free-select", sid } }, selIdx >= 0 ? `비교 ${selIdx === 0 ? "A" : "B"}` : "비교 선택")
+            : h("button.btn.btn--sm.btn--quiet", { type: "button", data: { action: "inspect", sid, ctx: "ind" } }, "상세")
         )
       )
     );
@@ -1178,6 +1250,7 @@
 
   function renderTray() {
     const search = A.search;
+    const shell = $("#ind-gallery-shell");
     const tray = $("#ind-tray");
     const meta = $("#ind-tray-meta");
     const counts = {
@@ -1192,23 +1265,33 @@
     });
 
     if (!search) {
+      if (shell) shell.hidden = true;
       meta.hidden = true;
       setKids($("#ind-rag"));
-      setKids(tray, emptyState("검색 결과가 여기에 표시됩니다. 각 카드는 원문 출처, INPUT 코드 검증 여부, 결측 속성을 함께 보여줍니다."));
+      setKids(tray);
       return;
     }
+    if (shell) shell.hidden = false;
     const rag = search.rag_grounding;
     setKids(
       $("#ind-rag"),
       rag
         ? h(
-            "div.nlp-box.nlp-box--slate",
-            { style: { "margin-bottom": "14px" } },
-            h("div.row.row--between", h("span.eyebrow", "근거 인용 멀티모달 RAG 요약"), search.visual_hits ? badge(`참고사진 시각 융합 ${search.visual_hits.length}건`, "sage", true) : null),
-            h("p.nlp-box__line", rag.evidence_summary),
-            (rag.visual_match_notes || []).map((line) => h("p.hint", line)),
-            (rag.missing_modality_warnings || []).length
-              ? h("p.hint", { style: { color: "var(--ochre)" } }, `주의: ${rag.missing_modality_warnings.slice(0, 2).join(" · ")}`)
+            "div.rag-card",
+            h(
+              "div.rag-card__head",
+              h("span.rag-card__title", icon("spark"), "AI 근거 인용 요약 · Multimodal RAG"),
+              search.visual_hits && search.visual_hits.length ? badge(`참고사진 시각 매칭 ${search.visual_hits.length}건`, "sage", true) : null
+            ),
+            h("p.rag-card__summary", rag.evidence_summary),
+            (rag.visual_match_notes || []).length || (rag.missing_modality_warnings || []).length
+              ? h(
+                  "div.rag-card__notes",
+                  (rag.visual_match_notes || []).map((line) => h("div", line)),
+                  (rag.missing_modality_warnings || []).length
+                    ? h("div", { style: { color: "var(--ochre)" } }, `주의: ${rag.missing_modality_warnings.slice(0, 2).join(" · ")}`)
+                    : null
+                )
               : null
           )
         : null
@@ -1216,11 +1299,10 @@
     meta.hidden = false;
     setKids(
       meta,
-      h("span", "실행 질의 ", h("b", search.executed_query || "—")),
+      h("span", "질의 ", h("b", search.executed_query || "—")),
       h("span", "인덱스 ", h("b", modeLabel(search.mode))),
-      h("span", "핀·반례 반영 ", h("b", search.use_feedback_rerank ? "켜짐" : "꺼짐")),
-      search.latency_ms !== undefined ? h("span", "지연 ", h("b.mono", `${search.latency_ms} ms`)) : null,
-      A.stale ? h("span", badge("순서 고정됨", "ochre")) : null
+      search.latency_ms !== undefined ? h("span", h("b.mono", `${search.latency_ms} ms`)) : null,
+      A.stale ? h("button.btn.btn--sm.btn--ochre", { type: "button", data: { action: "ind-search" } }, icon("refresh"), "핀 반영 재정렬") : null
     );
 
     if (!counts.all) {
@@ -2793,7 +2875,24 @@
   const ACTIONS = {
     // Global
     track: (el) => setTrack(el.dataset.track),
+    "toggle-drawer": () => toggleDrawer(),
+    "close-drawer": () => toggleDrawer(false),
+    "toggle-settings": () => toggleSettings(),
+    "ind-view": (el) => setIndView(el.dataset.view),
+    "open-guide": () => $("#guide-modal").showModal(),
     "open-annot": () => $("#annot-modal").showModal(),
+    "starter-brief": (el) => {
+      const text = el.dataset.brief || "";
+      if (!text) return;
+      $("#ind-raw-brief").value = text;
+      return runIndSearch();
+    },
+    "grp-starter": (el) => {
+      $("#grp-project-brief").value = el.dataset.brief || "";
+      $("#grp-constraints").value = el.dataset.constraints || "";
+      $("#grp-project-brief").focus();
+      toast("예시 팀 브리프를 채웠습니다. ‘팀 세션 시작하기’를 누르세요.", "ok");
+    },
     "close-dialog": (el) => {
       const dlg = el.closest("dialog");
       if (dlg) dlg.close();
@@ -2849,7 +2948,10 @@
       A.freeSel = A.freeSel.includes(sid) ? A.freeSel.filter((x) => x !== sid) : [...A.freeSel.slice(-1), sid];
       renderPairStage();
       renderTray();
-      if (A.freeSel.length === 2) $("#ind-pair-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+      if (A.freeSel.length === 2) {
+        setIndView("compare");
+        toast("두 시편을 비교 스튜디오에 배치했습니다.", "ok");
+      }
     },
     "pair-nav": (el) => {
       const n = A.pairs.length;
@@ -3290,6 +3392,19 @@
   }
 
   function onKeydown(ev) {
+    if (ev.key === "Escape") {
+      if (A.drawerOpen) toggleDrawer(false);
+      else if (A.settingsOpen) toggleSettings(false);
+      return;
+    }
+    const tag = (ev.target && ev.target.tagName) || "";
+    const inField = ["INPUT", "TEXTAREA", "SELECT"].includes(tag);
+    if (!inField && ev.key === "/" && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+      ev.preventDefault();
+      setTrack("ind");
+      $("#ind-raw-brief").focus();
+      return;
+    }
     const pinFrame = ev.target.closest && ev.target.closest("[data-pin-side]");
     if (pinFrame && (ev.key === "Enter" || ev.key === " ")) {
       ev.preventDefault();
@@ -3326,12 +3441,14 @@
     A.refPhotoUrl = null;
     A.refPhotoB64 = null;
     const img = $("#ind-ref-img");
+    const preview = $("#ind-ref-preview");
     if (file) {
       A.refPhotoUrl = URL.createObjectURL(file);
       img.onload = () => encodeResizedRefPhoto(img);
       img.src = A.refPhotoUrl;
       img.hidden = false;
-      $("#ind-ref-empty").hidden = true;
+      if (preview) preview.hidden = false;
+      setKids($("#ind-ref-empty"), "사진 변경");
       $("#ind-ref-clear").hidden = false;
     } else {
       clearRefPhoto();
@@ -3343,10 +3460,12 @@
     A.refPhotoUrl = null;
     A.refPhotoB64 = null;
     const img = $("#ind-ref-img");
+    const preview = $("#ind-ref-preview");
     img.onload = null;
     img.removeAttribute("src");
     img.hidden = true;
-    $("#ind-ref-empty").hidden = false;
+    if (preview) preview.hidden = true;
+    setKids($("#ind-ref-empty"), "참고 사진");
     $("#ind-ref-clear").hidden = true;
     $("#ind-ref-photo").value = "";
   }
@@ -3376,12 +3495,15 @@
     if (["list", "free_compare", "diagnostic_pair", "hypothesis_committee"].includes(qCond || "")) AUTH.initCondition = qCond;
     AUTH.initMode = (params.get("mode") || "").trim() || null;
     AUTH.initTrack = (params.get("track") || "").trim() || null;
+    AUTH.initView = (params.get("view") || "").trim() || null;
+    AUTH.initStep = Number(params.get("step") || 0) || 0;
     AUTH.initSession = (params.get("session") || "").trim() || null;
 
     setTrack(AUTH.initTrack || localStorage.getItem(LS_TRACK) || "ind");
     if (AUTH.initCondition) {
       $$('input[name="ind-condition"]').forEach((r) => (r.checked = r.value === AUTH.initCondition));
     }
+    if (AUTH.initView) A.view = AUTH.initView;
     renderInd();
     renderGrp();
 
@@ -3396,6 +3518,10 @@
     if (AUTH.initTrack === "grp" && AUTH.initSession) {
       try {
         await loadGrp(AUTH.initSession, { quiet: true });
+        if (AUTH.initStep >= 1 && AUTH.initStep <= 5 && stepAvailable(AUTH.initStep)) {
+          B.step = AUTH.initStep;
+          renderGrp();
+        }
         return;
       } catch (err) {
         toast(`팀 링크 열기 실패: ${err.message}`, "error");
@@ -3404,6 +3530,7 @@
     if (AUTH.initTrack === "ind" && AUTH.initSession) {
       try {
         await loadIndSession(AUTH.initSession, { quiet: true });
+        if (AUTH.initView) setIndView(AUTH.initView);
       } catch (err) {
         toast(`세션 링크 열기 실패: ${err.message}`, "error");
       }
