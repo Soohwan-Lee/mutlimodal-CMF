@@ -89,61 +89,70 @@
 <text class="cb-num" x="400" y="42">02</text>
 <text class="cb-kicker" x="422" y="42">M0 → DENSE RRF · LOPO</text>
 <text class="cb-title" x="400" y="63">Within-Set LOPO (112명 · 4,032질의)</text>
-<text class="cb-sub" x="400" y="81">BGE-M3 + BM25 RRF 결합 시 Top-5 +10.48%p 상승</text>
+<text class="cb-sub" x="400" y="81">동결 EG2 768d Top-5 +15.64%p 상승 (BGE RRF 63.60%)</text>
 <line class="cb-rule" x1="400" y1="95" x2="700" y2="95"/>
 <rect class="cb-sage" x="400.0" y="107.0" width="9" height="9" rx="2"/>
 <text class="cb-legend" x="414.0" y="115.0">Top-5 (주 지표)</text>
 <rect class="cb-shuffle" x="506.0" y="107.0" width="9" height="9" rx="2"/>
 <text class="cb-legend" x="520.0" y="115.0">Top-1</text>
-<text class="cb-label" x="400" y="139">자동 확장 BM25</text>
-<line class="cb-grid" x1="470.7" y1="143" x2="470.7" y2="163"/>
-<line class="cb-grid" x1="541.3" y1="143" x2="541.3" y2="163"/>
-<line class="cb-grid" x1="612.0" y1="143" x2="612.0" y2="163"/>
-<rect class="cb-track" x="400" y="144" width="212" height="11" rx="2"/>
-<rect class="cb-clay" x="400" y="144" width="146.7" height="11" rx="2"/>
-<text class="cb-val" x="624" y="153">51.91%</text>
-<rect class="cb-shuffle" x="400" y="157" width="65.9" height="5" rx="1.5"/>
-<text class="cb-val-mute" x="624" y="163">23.3%</text>
-<text class="cb-label" x="400" y="179">원문 BM25 (M0 기준)</text>
-<line class="cb-grid" x1="470.7" y1="183" x2="470.7" y2="203"/>
-<line class="cb-grid" x1="541.3" y1="183" x2="541.3" y2="203"/>
-<line class="cb-grid" x1="612.0" y1="183" x2="612.0" y2="203"/>
-<rect class="cb-track" x="400" y="184" width="212" height="11" rx="2"/>
-<rect class="cb-stone" x="400" y="184" width="150.2" height="11" rx="2"/>
-<text class="cb-val" x="624" y="193">53.12%</text>
-<rect class="cb-shuffle" x="400" y="197" width="67.6" height="5" rx="1.5"/>
-<text class="cb-val-mute" x="624" y="203">23.9%</text>
-<text class="cb-label" x="400" y="219">BGE-M3 Dense (1024d)</text>
-<line class="cb-grid" x1="470.7" y1="223" x2="470.7" y2="243"/>
-<line class="cb-grid" x1="541.3" y1="223" x2="541.3" y2="243"/>
-<line class="cb-grid" x1="612.0" y1="223" x2="612.0" y2="243"/>
-<rect class="cb-track" x="400" y="224" width="212" height="11" rx="2"/>
-<rect class="cb-ochre" x="400" y="224" width="172.9" height="11" rx="2"/>
-<text class="cb-val" x="624" y="233">61.17%</text>
-<rect class="cb-shuffle" x="400" y="237" width="78.1" height="5" rx="1.5"/>
-<text class="cb-val-mute" x="624" y="243">27.6%</text>
-<text class="cb-label" x="400" y="259">KoSimCSE + BM25 RRF</text>
-<line class="cb-grid" x1="470.7" y1="263" x2="470.7" y2="283"/>
-<line class="cb-grid" x1="541.3" y1="263" x2="541.3" y2="283"/>
-<line class="cb-grid" x1="612.0" y1="263" x2="612.0" y2="283"/>
-<rect class="cb-track" x="400" y="264" width="212" height="11" rx="2"/>
-<rect class="cb-slate" x="400" y="264" width="174.3" height="11" rx="2"/>
-<text class="cb-val" x="624" y="273">61.66%</text>
-<rect class="cb-shuffle" x="400" y="277" width="78.2" height="5" rx="1.5"/>
-<text class="cb-val-mute" x="624" y="283">27.7%</text>
-<text class="cb-label-b" x="400" y="299">BGE-M3 + BM25 RRF</text>
-<line class="cb-grid" x1="470.7" y1="303" x2="470.7" y2="323"/>
-<line class="cb-grid" x1="541.3" y1="303" x2="541.3" y2="323"/>
-<line class="cb-grid" x1="612.0" y1="303" x2="612.0" y2="323"/>
-<rect class="cb-track" x="400" y="304" width="212" height="11" rx="2"/>
-<rect class="cb-sage" x="400" y="304" width="179.8" height="11" rx="2"/>
-<text class="cb-val-sage" x="624" y="313">63.60%</text>
-<rect class="cb-shuffle" x="400" y="317" width="83.8" height="5" rx="1.5"/>
-<text class="cb-val-mute" x="624" y="323">29.7%</text>
-<text class="cb-axis" x="400.0" y="340" text-anchor="middle">0</text>
-<text class="cb-axis" x="470.7" y="340" text-anchor="middle">25</text>
-<text class="cb-axis" x="541.3" y="340" text-anchor="middle">50</text>
-<text class="cb-axis" x="612.0" y="340" text-anchor="middle">75%</text>
+<text class="cb-label" x="400" y="134">자동 확장 BM25</text>
+<line class="cb-grid" x1="466.2" y1="138" x2="466.2" y2="155"/>
+<line class="cb-grid" x1="532.5" y1="138" x2="532.5" y2="155"/>
+<line class="cb-grid" x1="598.8" y1="138" x2="598.8" y2="155"/>
+<rect class="cb-track" x="400" y="138" width="212" height="10" rx="2"/>
+<rect class="cb-clay" x="400" y="138" width="137.6" height="10" rx="2"/>
+<text class="cb-val" x="624" y="146">51.91%</text>
+<rect class="cb-shuffle" x="400" y="150" width="61.8" height="4" rx="1.5"/>
+<text class="cb-val-mute" x="624" y="155">23.3%</text>
+<text class="cb-label" x="400" y="168">원문 BM25 (M0 기준)</text>
+<line class="cb-grid" x1="466.2" y1="172" x2="466.2" y2="189"/>
+<line class="cb-grid" x1="532.5" y1="172" x2="532.5" y2="189"/>
+<line class="cb-grid" x1="598.8" y1="172" x2="598.8" y2="189"/>
+<rect class="cb-track" x="400" y="172" width="212" height="10" rx="2"/>
+<rect class="cb-stone" x="400" y="172" width="140.8" height="10" rx="2"/>
+<text class="cb-val" x="624" y="180">53.12%</text>
+<rect class="cb-shuffle" x="400" y="184" width="63.3" height="4" rx="1.5"/>
+<text class="cb-val-mute" x="624" y="189">23.9%</text>
+<text class="cb-label" x="400" y="202">BGE-M3 Dense (1024d)</text>
+<line class="cb-grid" x1="466.2" y1="206" x2="466.2" y2="223"/>
+<line class="cb-grid" x1="532.5" y1="206" x2="532.5" y2="223"/>
+<line class="cb-grid" x1="598.8" y1="206" x2="598.8" y2="223"/>
+<rect class="cb-track" x="400" y="206" width="212" height="10" rx="2"/>
+<rect class="cb-ochre" x="400" y="206" width="162.1" height="10" rx="2"/>
+<text class="cb-val" x="624" y="214">61.17%</text>
+<rect class="cb-shuffle" x="400" y="218" width="73.2" height="4" rx="1.5"/>
+<text class="cb-val-mute" x="624" y="223">27.6%</text>
+<text class="cb-label" x="400" y="236">KoSimCSE + BM25 RRF</text>
+<line class="cb-grid" x1="466.2" y1="240" x2="466.2" y2="257"/>
+<line class="cb-grid" x1="532.5" y1="240" x2="532.5" y2="257"/>
+<line class="cb-grid" x1="598.8" y1="240" x2="598.8" y2="257"/>
+<rect class="cb-track" x="400" y="240" width="212" height="10" rx="2"/>
+<rect class="cb-slate" x="400" y="240" width="163.4" height="10" rx="2"/>
+<text class="cb-val" x="624" y="248">61.66%</text>
+<rect class="cb-shuffle" x="400" y="252" width="73.3" height="4" rx="1.5"/>
+<text class="cb-val-mute" x="624" y="257">27.7%</text>
+<text class="cb-label" x="400" y="270">BGE-M3 + BM25 RRF</text>
+<line class="cb-grid" x1="466.2" y1="274" x2="466.2" y2="291"/>
+<line class="cb-grid" x1="532.5" y1="274" x2="532.5" y2="291"/>
+<line class="cb-grid" x1="598.8" y1="274" x2="598.8" y2="291"/>
+<rect class="cb-track" x="400" y="274" width="212" height="10" rx="2"/>
+<rect class="cb-slate" x="400" y="274" width="168.5" height="10" rx="2"/>
+<text class="cb-val" x="624" y="282">63.60%</text>
+<rect class="cb-shuffle" x="400" y="286" width="78.6" height="4" rx="1.5"/>
+<text class="cb-val-mute" x="624" y="291">29.7%</text>
+<text class="cb-label-b" x="400" y="304">EmbeddingGemma 2 (768d)</text>
+<line class="cb-grid" x1="466.2" y1="308" x2="466.2" y2="325"/>
+<line class="cb-grid" x1="532.5" y1="308" x2="532.5" y2="325"/>
+<line class="cb-grid" x1="598.8" y1="308" x2="598.8" y2="325"/>
+<rect class="cb-track" x="400" y="308" width="212" height="10" rx="2"/>
+<rect class="cb-sage" x="400" y="308" width="182.2" height="10" rx="2"/>
+<text class="cb-val-sage" x="624" y="316">68.76%</text>
+<rect class="cb-shuffle" x="400" y="320" width="90.0" height="4" rx="1.5"/>
+<text class="cb-val-mute" x="624" y="325">34.0%</text>
+<text class="cb-axis" x="400.0" y="342" text-anchor="middle">0</text>
+<text class="cb-axis" x="466.2" y="342" text-anchor="middle">25</text>
+<text class="cb-axis" x="532.5" y="342" text-anchor="middle">50</text>
+<text class="cb-axis" x="598.8" y="342" text-anchor="middle">75%</text>
 <rect class="cb-note" x="400" y="356" width="300" height="56" rx="6"/>
 <rect class="cb-note-bar" x="410" y="366" width="2" height="36" rx="1"/>
 <text class="cb-foot" x="420" y="379">자동확장 이탈(221건): 비교 43% · 소재 36% · 부정 13%</text>

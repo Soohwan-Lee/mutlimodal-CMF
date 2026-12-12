@@ -48,7 +48,7 @@
 <text class="pf-k-sage" x="776" y="63">STEP 03 · HYBRID RANKING</text>
 <text class="pf-h" x="776" y="84">BM25 + Verified Facets + Dense RRF</text>
 <text class="pf-b" x="776" y="104">172/190 code-verified facets · missing ≠ mismatch</text>
-<text class="pf-m" x="776" y="121">Optional local BGE-M3 / Ollama RRF (+10.5pp LOPO Top-5)</text>
+<text class="pf-m" x="776" y="121">Optional local BGE-M3 / EG2 RRF (+10.5–15.6pp LOPO Top-5)</text>
 <path class="pf-arrow" d="M 360 89 L 389 89"/>
 <path class="pf-arrow" d="M 728 89 L 757 89"/>
 <path stroke="#1b4965" stroke-width="1.4" fill="none" d="M 928 136 L 928 150 L 560 150"/>
