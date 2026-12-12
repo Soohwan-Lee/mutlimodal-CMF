@@ -5,7 +5,9 @@ import hashlib
 import json
 import posixpath
 import re
+import unicodedata
 from collections import Counter
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -15,13 +17,15 @@ from zipfile import BadZipFile, ZipFile
 
 REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 SPECIMEN_ROW = re.compile(r"A([1-9][0-9]*)\Z")
+Cell = tuple[str, str | Decimal | None, str | None]
+Anchor = tuple[int | None, int | None, str]
 
 
 @dataclass
 class _Sheet:
-    cells: dict[str, tuple[str, str | Decimal | None, str | None]]
+    cells: dict[str, Cell]
     specimen_rows: set[int]
-    anchors: Counter[tuple[int | None, int | None, str]]
+    anchors: Counter[Anchor]
 
 
 def _xml(archive: ZipFile, part: str) -> ET.Element:
@@ -50,13 +54,11 @@ def _rich_text(element: ET.Element) -> str:
     return direct + runs
 
 
-def _cells(
-    sheet: ET.Element, strings: list[str]
-) -> dict[str, tuple[str, str | Decimal | None, str | None]]:
+def _cells(sheet: ET.Element, strings: list[str]) -> dict[str, Cell]:
     cells = {}
     for cell in sheet.findall("./{*}sheetData/{*}row/{*}c"):
         kind = cell.get("t", "n")
-        value = cell.findtext("{*}v")
+        value: str | Decimal | None = cell.findtext("{*}v")
         formula = cell.findtext("{*}f")
         if kind == "inlineStr":
             inline = cell.find("{*}is")
@@ -86,11 +88,9 @@ def _is_sequence(value: str | Decimal | None) -> bool:
     return isinstance(value, str) and value.strip().isascii() and value.strip().isdecimal()
 
 
-def _anchors(
-    archive: ZipFile, part: str, media: dict[str, str]
-) -> Counter[tuple[int | None, int | None, str]]:
+def _anchors(archive: ZipFile, part: str) -> Counter[Anchor]:
     relations = _relations(archive, part)
-    anchors = Counter()
+    anchors: Counter[Anchor] = Counter()
     for anchor in _xml(archive, part):
         row_text = anchor.findtext("{*}from/{*}row")
         column_text = anchor.findtext("{*}from/{*}col")
@@ -100,10 +100,46 @@ def _anchors(
             embed = blip.get(f"{{{REL_NS}}}embed")
             if embed is not None:
                 relation_type, target = relations[embed]
-                if relation_type != "image" or target not in media:
+                if relation_type != "image" or not target.startswith("xl/media/"):
                     raise ValueError("Unsupported embedded drawing image relationship")
-                anchors[row, column, media[target]] += 1
+                anchors[row, column, target] += 1
     return anchors
+
+
+def _read_sheets(archive: ZipFile) -> dict[str, _Sheet]:
+    book = "xl/workbook.xml"
+    relations = _relations(archive, book)
+    strings = []
+    for kind, part in relations.values():
+        if kind == "sharedStrings":
+            strings = [_rich_text(item) for item in _xml(archive, part).findall("{*}si")]
+
+    sheets = {}
+    for definition in _xml(archive, book).findall("./{*}sheets/{*}sheet"):
+        name = definition.attrib["name"]
+        relation_id = definition.attrib[f"{{{REL_NS}}}id"]
+        kind, part = relations[relation_id]
+        if kind != "worksheet":
+            continue
+        if name in sheets:
+            raise ValueError("Duplicate worksheet name")
+        sheet = _xml(archive, part)
+        cells = _cells(sheet, strings)
+        rows = {
+            int(match.group(1))
+            for coordinate, (_, value, _) in cells.items()
+            if (match := SPECIMEN_ROW.fullmatch(coordinate)) and _is_sequence(value)
+        }
+        anchors: Counter[Anchor] = Counter()
+        drawing_relations = _relations(archive, part)
+        for drawing in sheet.findall("{*}drawing"):
+            drawing_id = drawing.attrib[f"{{{REL_NS}}}id"]
+            drawing_kind, drawing_part = drawing_relations[drawing_id]
+            if drawing_kind != "drawing":
+                raise ValueError("Invalid worksheet drawing relationship")
+            anchors.update(_anchors(archive, drawing_part))
+        sheets[name] = _Sheet(cells, rows, anchors)
+    return sheets
 
 
 def _read_workbook(path: Path) -> tuple[dict[str, _Sheet], Counter[str]]:
@@ -117,45 +153,19 @@ def _read_workbook(path: Path) -> tuple[dict[str, _Sheet], Counter[str]]:
                         digest.update(chunk)
                     media[part] = digest.hexdigest()
 
-        book = "xl/workbook.xml"
-        relations = _relations(archive, book)
-        strings = []
-        for kind, part in relations.values():
-            if kind == "sharedStrings":
-                strings = [_rich_text(item) for item in _xml(archive, part).findall("{*}si")]
-
-        sheets = {}
-        for definition in _xml(archive, book).findall("./{*}sheets/{*}sheet"):
-            name = definition.attrib["name"]
-            relation_id = definition.attrib[f"{{{REL_NS}}}id"]
-            kind, part = relations[relation_id]
-            if kind != "worksheet":
-                continue
-            if name in sheets:
-                raise ValueError("Duplicate worksheet name")
-            sheet = _xml(archive, part)
-            cells = _cells(sheet, strings)
-            rows = {
-                int(match.group(1))
-                for coordinate, (_, value, _) in cells.items()
-                if (match := SPECIMEN_ROW.fullmatch(coordinate)) and _is_sequence(value)
-            }
-            anchors = Counter()
-            drawing_relations = _relations(archive, part)
-            for drawing in sheet.findall("{*}drawing"):
-                drawing_id = drawing.attrib[f"{{{REL_NS}}}id"]
-                drawing_kind, drawing_part = drawing_relations[drawing_id]
-                if drawing_kind != "drawing":
-                    raise ValueError("Invalid worksheet drawing relationship")
-                anchors.update(_anchors(archive, drawing_part, media))
-            sheets[name] = _Sheet(cells, rows, anchors)
+        sheets = _read_sheets(archive)
+        for sheet in sheets.values():
+            hashed_anchors: Counter[Anchor] = Counter()
+            for (row, column, target), count in sheet.anchors.items():
+                hashed_anchors[row, column, media[target]] += count
+            sheet.anchors = hashed_anchors
     return sheets, Counter(media.values())
 
 
 def _sheet_summary(sheet: _Sheet) -> dict[str, int]:
-    image_rows = Counter()
+    image_rows: Counter[int] = Counter()
     for (row, column, _), count in sheet.anchors.items():
-        if row in sheet.specimen_rows and column == 2:
+        if row is not None and row in sheet.specimen_rows and column == 2:
             image_rows[row] += count
     return {
         "nonempty_cells": len(sheet.cells),
@@ -169,6 +179,66 @@ def _sheet_summary(sheet: _Sheet) -> dict[str, int]:
     }
 
 
+def _normalized_text(text: str) -> str:
+    return unicodedata.normalize("NFC", text.replace("\r\n", "\n").replace("\r", "\n").strip())
+
+
+def _catalog_rows(sheet: _Sheet) -> dict[int, list[int]]:
+    sequences: dict[int, list[int]] = {}
+    for row in sheet.specimen_rows:
+        _, value, _ = sheet.cells[f"A{row}"]
+        if value is not None:
+            sequences.setdefault(int(value), []).append(row)
+    return sequences
+
+
+def _image_mime(data: bytes) -> str | None:
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    return None
+
+
+def load_images(
+    path: Path, catalog: Mapping[str, str], specimen_ids: Iterable[str]
+) -> dict[str, tuple[str, bytes]]:
+    """Read selected PNG/JPEG bytes when row, affective text, and image anchor agree."""
+    images = {}
+    with ZipFile(path) as archive:
+        sheets = _read_sheets(archive)
+        sequences = {category: _catalog_rows(sheet) for category, sheet in sheets.items()}
+        for key in specimen_ids:
+            category, _, sequence = key.rpartition(":")
+            if key not in catalog or category not in sheets:
+                continue
+            if not sequence.isascii() or not sequence.isdecimal():
+                continue
+            sheet = sheets[category]
+            rows = sequences[category].get(int(sequence), [])
+            if len(rows) != 1:
+                continue
+            row = rows[0]
+            cell = sheet.cells.get(f"E{row}")
+            if cell is None or not isinstance(cell[1], str):
+                continue
+            if _normalized_text(cell[1]) != _normalized_text(catalog[key]):
+                continue
+            targets = [
+                target
+                for (anchor_row, column, target), count in sheet.anchors.items()
+                if anchor_row == row and column == 2
+                for _ in range(count)
+            ]
+            if len(targets) != 1:
+                continue
+            data = archive.read(targets[0])
+            mime = _image_mime(data)
+            if mime is not None:
+                images[key] = (mime, data)
+    return images
+
+
 def audit_workbooks(reference: Path, candidate: Path) -> dict:
     """Report counts; decoded text, image bytes, and media hashes stay in memory."""
     first, first_media = _read_workbook(reference)
@@ -178,8 +248,8 @@ def audit_workbooks(reference: Path, candidate: Path) -> dict:
         left = first.get(name, _Sheet({}, set(), Counter()))
         right = second.get(name, _Sheet({}, set(), Counter()))
         coordinates = left.cells.keys() | right.cells.keys()
-        left_positions = Counter()
-        right_positions = Counter()
+        left_positions: Counter[tuple[int | None, int | None]] = Counter()
+        right_positions: Counter[tuple[int | None, int | None]] = Counter()
         for (row, column, _), count in left.anchors.items():
             left_positions[row, column] += count
         for (row, column, _), count in right.anchors.items():

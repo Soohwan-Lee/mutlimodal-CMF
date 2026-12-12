@@ -165,7 +165,7 @@ def load_responses(path: Path) -> list[tuple[str, str, str]]:
 
 def load_response_sets(path: Path) -> dict[str, str]:
     """Read each specimen's assigned set, checking assignments across responses."""
-    sets = {}
+    sets: dict[str, str] = {}
     for line, row in _response_rows(path, (*RESPONSE_FIELDS, "set")):
         specimen, assigned_set = row["specimen_id"], row["set"]
         if sets.setdefault(specimen, assigned_set) != assigned_set:

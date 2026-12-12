@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from zipfile import ZipFile
 
-from cmf.workbook import REL_NS, audit_workbooks
+from cmf.workbook import REL_NS, audit_workbooks, load_images
 
 
 MAIN_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -22,9 +22,9 @@ def relationships(*records):
 
 def write_fixture(path, *, inline, image, media_name, image_rows, last_number="2"):
     text_cell = (
-        '<c r="C2" t="inlineStr"><is><t>예시</t></is></c>'
+        '<c r="E2" t="inlineStr"><is><t>예시</t></is></c>'
         if inline
-        else '<c r="C2" t="s"><v>0</v></c>'
+        else '<c r="E2" t="s"><v>0</v></c>'
     )
     anchors = "".join(
         f"""<oneCellAnchor><from><row>{row - 1}</row><col>1</col></from>
@@ -116,3 +116,20 @@ class WorkbookAuditTests(unittest.TestCase):
         self.assertEqual(sheet["candidate"]["embedded_image_anchors"], 3)
         self.assertEqual(sheet["candidate"]["numbered_rows_without_image_in_column_b"], 1)
         self.assertEqual(sheet["candidate"]["numbered_rows_with_multiple_images_in_column_b"], 1)
+
+    def test_only_requested_rows_with_matching_text_and_a_single_image_load(self):
+        image = b"\x89PNG\r\n\x1a\nexample"
+        catalog = {"가전:001": "예시\n", "가전:002": "다른 예시"}
+        write_fixture(
+            self.candidate, inline=True, image=image, media_name="b.png", image_rows=(2, 3)
+        )
+        self.assertEqual(
+            load_images(self.candidate, catalog, ["가전:001", "가전:002", "뷰티:001"]),
+            {"가전:001": ("image/png", image)},
+        )
+        self.assertEqual(load_images(self.candidate, {"가전:001": "다른 문장"}, ["가전:001"]), {})
+        self.assertEqual(load_images(self.reference, catalog, ["가전:001"]), {})
+        write_fixture(
+            self.candidate, inline=True, image=image, media_name="b.png", image_rows=(2, 2)
+        )
+        self.assertEqual(load_images(self.candidate, catalog, ["가전:001"]), {})
