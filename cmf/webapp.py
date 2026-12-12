@@ -1,6 +1,7 @@
 """Local stdlib HTTP server for CMF Intent Studio (Track A) and Shared Criteria Studio (Track B)."""
 
 import argparse
+import base64
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
@@ -18,13 +19,17 @@ from urllib.parse import parse_qs, unquote, urlparse
 import webbrowser
 
 from cmf.adapters.multimodal import (
+    CMFVisualFeatureBackend,
+    CachedEmbeddingIndex,
+    DEFAULT_EMBEDDING_CACHE_DIR,
     OllamaEmbeddingBackend,
     TransformersEmbeddingBackend,
     register_cached_ranker_details,
 )
 from cmf.committee import build_committee_summary
 from cmf.evidence import EvidenceCard, discover_default_workbook, load_evidence_cards
-from cmf.retrieval import CMFSearchEngine, select_diagnostic_pairs
+from cmf.rag import build_multimodal_rag_grounding
+from cmf.retrieval import CMFSearchEngine, reciprocal_rank_fusion, select_diagnostic_pairs
 from cmf.sessions import (
     DEFAULT_SESSIONS_DIR,
     SessionStore,
@@ -95,6 +100,8 @@ class StudioContext:
     text_encoder: Callable[[Sequence[str]], Sequence[Sequence[float]]] | None = None
     semantic_encoder_model: str = ""
     physical_clusters: int = 0
+    visual_index: CachedEmbeddingIndex | None = None
+    visual_backend: CMFVisualFeatureBackend | None = None
 
     def ind_view(
         self,
@@ -254,6 +261,7 @@ def build_context(
     workbook_path: Path | None = None,
     sessions_dir: Path | None = None,
     embedding_caches: tuple[str, ...] = (),
+    visual_cache: Path | None = None,
     ollama_model: str | None = None,
     transformers_model: str | None = None,
     device: str = "auto",
@@ -275,6 +283,23 @@ def build_context(
         if primary_cache_encoder is None and callable(getattr(enc, "encode_texts", None)):
             primary_cache_encoder = enc
             primary_cache_model = idx.model_id
+
+    visual_index: CachedEmbeddingIndex | None = None
+    visual_backend: CMFVisualFeatureBackend | None = None
+    candidate_vis = visual_cache or (DEFAULT_EMBEDDING_CACHE_DIR / "catalog-visual-cmf-image.json")
+    try:
+        import importlib.util
+
+        if (
+            candidate_vis.expanduser().is_file()
+            and importlib.util.find_spec("PIL") is not None
+            and importlib.util.find_spec("numpy") is not None
+        ):
+            visual_index = CachedEmbeddingIndex.load(candidate_vis)
+            visual_backend = CMFVisualFeatureBackend()
+    except (OSError, ValueError, RuntimeError):
+        visual_index = None
+        visual_backend = None
 
     semantic_backend: Any = None
     semantic_model = ""
@@ -312,6 +337,8 @@ def build_context(
         text_encoder=_build_safe_text_encoder(semantic_backend),
         semantic_encoder_model=semantic_model,
         physical_clusters=physical_clusters,
+        visual_index=visual_index,
+        visual_backend=visual_backend,
     )
 
 
@@ -541,6 +568,9 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                 "engine_version": self.context.engine_version,
                 "study_lock": self.context.study_lock,
                 "semantic_encoder_model": self.context.semantic_encoder_model,
+                "visual_search_ready": bool(
+                    self.context.visual_index is not None and self.context.visual_backend is not None
+                ),
                 "retrieval_modes": list(self.context.engine.available_modes()),
                 "ind_conditions": [
                     "list",
@@ -609,8 +639,31 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
             extra_headers={"ETag": etag, "Cache-Control": "private, max-age=3600"},
         )
 
+    @staticmethod
+    def _decode_reference_image(raw_b64: object) -> bytes | None:
+        if not raw_b64 or not isinstance(raw_b64, str):
+            return None
+        cleaned = raw_b64.strip()
+        if not cleaned:
+            return None
+        if cleaned.startswith("data:"):
+            _, _, cleaned = cleaned.partition(",")
+        if len(cleaned) > 750_000:
+            raise ValueError("Reference image exceeds maximum size (~550 KB).")
+        try:
+            decoded = base64.b64decode(cleaned, validate=True)
+        except Exception as exc:
+            raise ValueError("Invalid base64 reference_image_b64 payload.") from exc
+        if len(decoded) > 550_000:
+            raise ValueError("Decoded reference image exceeds 550 KB.")
+        return decoded
+
     def _run_ind_search(
-        self, session: dict[str, Any], top: int = 12
+        self,
+        session: dict[str, Any],
+        top: int = 12,
+        *,
+        reference_image_bytes: bytes | None = None,
     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         t0 = time.perf_counter()
         resp = self.context.engine.search(
@@ -626,13 +679,83 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
             use_feedback_rerank=bool(session.get("use_feedback_rerank", True)),
             ignored_negations=session.get("ignored_negations", ()),
         )
-        candidate_ids = [item.specimen_id for item in resp.candidates]
+        payload = resp.to_dict()
+
+        visual_summary: dict[str, Any] | None = None
+        visual_hits: list[tuple[str, float]] = []
+        if reference_image_bytes is not None and self.context.visual_backend is not None:
+            visual_summary = self.context.visual_backend.describe_image_bytes(reference_image_bytes)
+            if self.context.visual_index is not None:
+                q_vis = self.context.visual_backend.encode_image_bytes(reference_image_bytes)
+                raw_vis = self.context.visual_index.rank_vector(q_vis)
+                # Keep one hit per physical cluster while preserving top visual matches
+                seen_c: set[str] = set()
+                for sid, sim in raw_vis:
+                    card = self.context.cards.get(sid)
+                    cid = (card.physical_cluster_id or sid) if card else sid
+                    if cid in seen_c:
+                        continue
+                    seen_c.add(cid)
+                    visual_hits.append((sid, sim))
+                    if len(visual_hits) >= 25:
+                        break
+
+                # Fuse current text candidates with visual similarity while never promoting violated reps
+                text_list = [
+                    (str(c["specimen_id"]), float(c["score"]))
+                    for c in payload["candidates"]
+                ]
+                if text_list and visual_hits:
+                    fused_scores = dict(
+                        reciprocal_rank_fusion({"text": text_list, "visual": visual_hits}, k=60)
+                    )
+                    by_sid = {str(c["specimen_id"]): c for c in payload["candidates"]}
+                    # Re-rank clean (non-violated) candidates by fused score; keep violated demoted
+                    clean_cands = [
+                        c for c in payload["candidates"]
+                        if (c.get("constraint_check") or {}).get("status") != "violated"
+                    ]
+                    viol_cands = [
+                        c for c in payload["candidates"]
+                        if (c.get("constraint_check") or {}).get("status") == "violated"
+                    ]
+                    clean_cands.sort(
+                        key=lambda c: (
+                            -fused_scores.get(str(c["specimen_id"]), 0.0),
+                            int(c["rank"]),
+                        )
+                    )
+                    ordered = clean_cands + viol_cands
+                    for idx, cand in enumerate(ordered, 1):
+                        cand["rank"] = idx
+                        cand["multimodal_rrf_score"] = round(
+                            fused_scores.get(str(cand["specimen_id"]), 0.0), 6
+                        )
+                    payload["candidates"] = ordered
+                    payload["representatives"] = [
+                        c for c in clean_cands if c.get("specimen_id") in by_sid
+                    ][:5]
+
+        candidate_ids = [str(item["specimen_id"]) for item in payload["candidates"]]
         session["last_search_candidate_ids"] = candidate_ids
         seen_pairs = [(j["first_id"], j["second_id"]) for j in session.get("pair_judgments", ())]
         pairs = select_diagnostic_pairs(
             self.context.cards, candidate_ids, seen_pairs=seen_pairs, max_pairs=3
         )
-        payload = resp.to_dict()
+        if visual_summary is not None:
+            payload["visual_query_summary"] = visual_summary
+        if visual_hits:
+            payload["visual_hits"] = [
+                {"specimen_id": sid, "visual_similarity": round(score, 4)}
+                for sid, score in visual_hits[:5]
+            ]
+        payload["rag_grounding"] = build_multimodal_rag_grounding(
+            str(session.get("raw_brief", "")),
+            payload,
+            visual_summary=visual_summary,
+            visual_hits=visual_hits,
+            cards=self.context.cards,
+        )
         payload["latency_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
         return payload, [p.to_dict() for p in pairs]
 
@@ -746,7 +869,10 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                 if "use_feedback_rerank" in body:
                     session["use_feedback_rerank"] = bool(body["use_feedback_rerank"])
                 top = max(1, min(30, int(body.get("top", 12))))
-                search_dict, pairs = self._run_ind_search(session, top=top)
+                ref_bytes = self._decode_reference_image(body.get("reference_image_b64"))
+                search_dict, pairs = self._run_ind_search(
+                    session, top=top, reference_image_bytes=ref_bytes
+                )
                 self.context.store.save_state("ind", session)
                 self.context.store.append_event(
                     session_id=sid,
@@ -1270,6 +1396,7 @@ def create_server(
     use_workbook: bool = True,
     sessions_dir: Path | None = None,
     embedding_caches: tuple[str, ...] = (),
+    visual_cache: Path | None = None,
     ollama_model: str | None = None,
     transformers_model: str | None = None,
     device: str = "auto",
@@ -1287,6 +1414,7 @@ def create_server(
         workbook_path=resolved_wb,
         sessions_dir=sessions_dir,
         embedding_caches=embedding_caches,
+        visual_cache=visual_cache,
         ollama_model=ollama_model,
         transformers_model=transformers_model,
         device=device,
@@ -1309,6 +1437,11 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         default=[],
         help="Optional outside-repo cache spec (<name>=<path> or <path>) to expose in studio modes",
+    )
+    parser.add_argument(
+        "--visual-cache",
+        type=Path,
+        help="Optional outside-repo CMF visual feature cache JSON for reference-photo RAG",
     )
     parser.add_argument("--ollama-model", help="Optional Ollama model override for cached dense modes")
     parser.add_argument(
@@ -1341,6 +1474,7 @@ def main(argv: list[str] | None = None) -> int:
             use_workbook=not args.no_workbook,
             sessions_dir=args.sessions_dir,
             embedding_caches=tuple(args.embedding_cache),
+            visual_cache=args.visual_cache,
             ollama_model=args.ollama_model,
             transformers_model=args.transformers_model,
             device=args.device,

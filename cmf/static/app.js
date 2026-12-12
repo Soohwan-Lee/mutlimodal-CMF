@@ -385,6 +385,9 @@
       meta.semantic_encoder_model
         ? item("ON", "임베딩 진단", String(meta.semantic_encoder_model))
         : null,
+      meta.visual_search_ready
+        ? item("ON", "참고사진 RAG", "64-d CMF 시각 인덱스")
+        : null,
       item(String(meta.dataset_hash || "").slice(0, 8), "hash", `dataset ${meta.dataset_hash} · engine ${meta.engine_version}`)
     );
 
@@ -465,6 +468,7 @@
     transferRole: {},
     transferReason: {},
     refPhotoUrl: null,
+    refPhotoB64: null,
   };
 
   const indCondition = () => ($('input[name="ind-condition"]:checked') || {}).value || "diagnostic_pair";
@@ -588,6 +592,7 @@
           condition: indCondition(),
           retrieval_mode: $("#ind-mode").value,
           use_feedback_rerank: $("#ind-rerank").checked,
+          ...(A.refPhotoB64 ? { reference_image_b64: A.refPhotoB64 } : {}),
         },
       });
       applyIndView(synced);
@@ -625,6 +630,7 @@
           retrieval_mode: $("#ind-mode").value,
           use_feedback_rerank: $("#ind-rerank").checked,
           top: 12,
+          ...(A.refPhotoB64 ? { reference_image_b64: A.refPhotoB64 } : {}),
         },
       });
       A.freeSel = [];
@@ -1187,9 +1193,26 @@
 
     if (!search) {
       meta.hidden = true;
+      setKids($("#ind-rag"));
       setKids(tray, emptyState("검색 결과가 여기에 표시됩니다. 각 카드는 원문 출처, INPUT 코드 검증 여부, 결측 속성을 함께 보여줍니다."));
       return;
     }
+    const rag = search.rag_grounding;
+    setKids(
+      $("#ind-rag"),
+      rag
+        ? h(
+            "div.nlp-box.nlp-box--slate",
+            { style: { "margin-bottom": "14px" } },
+            h("div.row.row--between", h("span.eyebrow", "근거 인용 멀티모달 RAG 요약"), search.visual_hits ? badge(`참고사진 시각 융합 ${search.visual_hits.length}건`, "sage", true) : null),
+            h("p.nlp-box__line", rag.evidence_summary),
+            (rag.visual_match_notes || []).map((line) => h("p.hint", line)),
+            (rag.missing_modality_warnings || []).length
+              ? h("p.hint", { style: { color: "var(--ochre)" } }, `주의: ${rag.missing_modality_warnings.slice(0, 2).join(" · ")}`)
+              : null
+          )
+        : null
+    );
     meta.hidden = false;
     setKids(
       meta,
@@ -3279,13 +3302,33 @@
     }
   }
 
-  // ---- Local reference photo (never leaves the browser) -----------------------
+  // ---- Local reference photo (in-memory only; optional resized feature query) --
+  function encodeResizedRefPhoto(imgEl) {
+    try {
+      const w = imgEl.naturalWidth || imgEl.width || 0;
+      const hPx = imgEl.naturalHeight || imgEl.height || 0;
+      if (!w || !hPx) return;
+      const scale = Math.min(1, 256 / Math.max(w, hPx));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(16, Math.round(w * scale));
+      canvas.height = Math.max(16, Math.round(hPx * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.drawImage(imgEl, 0, 0, canvas.width, canvas.height);
+      A.refPhotoB64 = canvas.toDataURL("image/jpeg", 0.85);
+    } catch (_) {
+      A.refPhotoB64 = null;
+    }
+  }
+
   function showRefPhoto(file) {
     if (A.refPhotoUrl) URL.revokeObjectURL(A.refPhotoUrl);
     A.refPhotoUrl = null;
+    A.refPhotoB64 = null;
     const img = $("#ind-ref-img");
     if (file) {
       A.refPhotoUrl = URL.createObjectURL(file);
+      img.onload = () => encodeResizedRefPhoto(img);
       img.src = A.refPhotoUrl;
       img.hidden = false;
       $("#ind-ref-empty").hidden = true;
@@ -3298,7 +3341,9 @@
   function clearRefPhoto() {
     if (A.refPhotoUrl) URL.revokeObjectURL(A.refPhotoUrl);
     A.refPhotoUrl = null;
+    A.refPhotoB64 = null;
     const img = $("#ind-ref-img");
+    img.onload = null;
     img.removeAttribute("src");
     img.hidden = true;
     $("#ind-ref-empty").hidden = false;
@@ -3328,7 +3373,7 @@
     AUTH.isParticipantLink = Boolean(AUTH.token);
     AUTH.urlStudyLock = ["1", "true", "yes"].includes(String(params.get("study_lock") || "").toLowerCase());
     const qCond = params.get("condition");
-    if (["list", "free_compare", "diagnostic_pair"].includes(qCond || "")) AUTH.initCondition = qCond;
+    if (["list", "free_compare", "diagnostic_pair", "hypothesis_committee"].includes(qCond || "")) AUTH.initCondition = qCond;
     AUTH.initMode = (params.get("mode") || "").trim() || null;
     AUTH.initTrack = (params.get("track") || "").trim() || null;
     AUTH.initSession = (params.get("session") || "").trim() || null;

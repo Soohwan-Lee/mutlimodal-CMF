@@ -223,7 +223,14 @@ def build_embedding_ranker(
         if not clean:
             return ()
         query_vec = query_encoder.encode_query(clean)
-        return index.rank_vector(query_vec, matryoshka_dim=matryoshka_dim)
+        eff_dim = matryoshka_dim
+        if (
+            eff_dim is None
+            and index.backend == "multimodal_fusion"
+            and 0 < len(query_vec) < index.dim
+        ):
+            eff_dim = len(query_vec)
+        return index.rank_vector(query_vec, matryoshka_dim=eff_dim)
 
     return _rank
 
@@ -287,6 +294,153 @@ class OllamaEmbeddingBackend:
         if not vectors:
             raise RuntimeError("Empty embedding response from Ollama.")
         return vectors[0]
+
+
+class CMFVisualFeatureBackend:
+    """Lazy-imported (PIL + numpy) 64-d CMF physical-visual descriptor & encoder."""
+
+    VECTOR_DIM = 64
+
+    def __init__(self, *, resize_px: int = 128) -> None:
+        self.resize_px = max(32, int(resize_px))
+
+    def _extract_features(self, image_bytes: bytes) -> tuple[list[float], dict[str, Any]]:
+        try:
+            from PIL import Image  # type: ignore[import-not-found]
+            import numpy as np  # type: ignore[import-not-found]
+        except ImportError as exc:
+            raise RuntimeError(
+                "CMFVisualFeatureBackend requires optional dependencies (Pillow, numpy). "
+                "Core CMF search runs without them."
+            ) from exc
+
+        if not image_bytes:
+            raise ValueError("Image bytes cannot be empty.")
+
+        with Image.open(io.BytesIO(image_bytes)) as img:
+            rgb_img = img.convert("RGB")
+            w, h = rgb_img.size
+            # Center-crop to 80% of min side to reduce outer studio borders/frames
+            side = max(16, int(min(w, h) * 0.8))
+            left = max(0, (w - side) // 2)
+            top = max(0, (h - side) // 2)
+            cropped = rgb_img.crop((left, top, left + side, top + side))
+            resized = cropped.resize((self.resize_px, self.resize_px))
+            hsv_img = resized.convert("HSV")
+
+        rgb = np.asarray(resized, dtype=np.float32) / 255.0
+        hsv = np.asarray(hsv_img, dtype=np.float32) / 255.0
+        r, g, b = rgb[:, :, 0], rgb[:, :, 1], rgb[:, :, 2]
+        hue, sat, val = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+        lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+        # 1) Luminance & Saturation histograms (8 + 8 = 16 dims)
+        lum_hist, _ = np.histogram(lum, bins=8, range=(0.0, 1.0))
+        sat_hist, _ = np.histogram(sat, bins=8, range=(0.0, 1.0))
+        lum_hist = lum_hist.astype(np.float32) / max(1.0, float(lum_hist.sum()))
+        sat_hist = sat_hist.astype(np.float32) / max(1.0, float(sat_hist.sum()))
+
+        # 2) Chroma-weighted Hue circular histogram (12 dims)
+        hue_hist, _ = np.histogram(hue, bins=12, range=(0.0, 1.0), weights=sat + 1e-4)
+        hue_hist = hue_hist.astype(np.float32) / max(1e-6, float(hue_hist.sum()))
+
+        # 3) Opponent color & warmth stats (6 dims)
+        warmth = float(np.mean(r - b))
+        green_mag = float(np.mean(g - 0.5 * (r + b)))
+        neutral_ratio = float(np.mean(sat < 0.15))
+        rgb_stats = np.array(
+            [
+                float(np.mean(r)),
+                float(np.mean(g)),
+                float(np.mean(b)),
+                warmth,
+                green_mag,
+                neutral_ratio,
+            ],
+            dtype=np.float32,
+        )
+
+        # 4) Specular gloss proxy distribution (6 dims)
+        spec_85 = float(np.mean((lum > 0.85) & (sat < 0.25)))
+        spec_92 = float(np.mean((lum > 0.92) & (sat < 0.20)))
+        p90, p98 = np.percentile(lum, [90, 98]).astype(np.float32).tolist()
+        p25, p75 = np.percentile(lum, [25, 75]).astype(np.float32).tolist()
+        gloss_feats = np.array(
+            [spec_85, spec_92, float(p90), float(p98), float(np.std(lum)), float(p75 - p25)],
+            dtype=np.float32,
+        )
+
+        # 5) Micro-texture roughness & directional anisotropy (6 + 6 + 4 = 16 dims)
+        gx = np.abs(np.diff(lum, axis=1, prepend=lum[:, :1]))
+        gy = np.abs(np.diff(lum, axis=0, prepend=lum[:1, :]))
+        gx_hist, _ = np.histogram(np.clip(gx * 6.0, 0.0, 1.0), bins=6, range=(0.0, 1.0))
+        gy_hist, _ = np.histogram(np.clip(gy * 6.0, 0.0, 1.0), bins=6, range=(0.0, 1.0))
+        gx_hist = gx_hist.astype(np.float32) / max(1.0, float(gx_hist.sum()))
+        gy_hist = gy_hist.astype(np.float32) / max(1.0, float(gy_hist.sum()))
+
+        lap = (
+            np.roll(lum, 1, axis=0)
+            + np.roll(lum, -1, axis=0)
+            + np.roll(lum, 1, axis=1)
+            + np.roll(lum, -1, axis=1)
+            - 4.0 * lum
+        )
+        rough_mean = float(np.mean(np.abs(lap)))
+        rough_std = float(np.std(lap))
+        gx_mean = float(np.mean(gx))
+        gy_mean = float(np.mean(gy))
+        anisotropy = abs(gx_mean - gy_mean) / max(1e-6, gx_mean + gy_mean)
+        grad_energy = float(np.mean(np.hypot(gx, gy)))
+        tex_stats = np.array([rough_mean * 4.0, rough_std * 4.0, anisotropy, grad_energy * 4.0], dtype=np.float32)
+
+        # 6) Spatial 2x2 uniformity deltas (8 dims)
+        mid = self.resize_px // 2
+        quad_means: list[float] = []
+        g_lum = float(np.mean(lum))
+        g_sat = float(np.mean(sat))
+        for qy in ((0, mid), (mid, self.resize_px)):
+            for qx in ((0, mid), (mid, self.resize_px)):
+                quad_means.append(float(np.mean(lum[qy[0] : qy[1], qx[0] : qx[1]])) - g_lum)
+                quad_means.append(float(np.mean(sat[qy[0] : qy[1], qx[0] : qx[1]])) - g_sat)
+        quad_arr = np.array(quad_means, dtype=np.float32)
+
+        raw_vec = np.concatenate(
+            [lum_hist, sat_hist, hue_hist, rgb_stats, gloss_feats, gx_hist, gy_hist, tex_stats, quad_arr]
+        )
+        vec = l2_normalize([float(x) for x in raw_vec.tolist()])
+
+        brightness_val = round(float(g_lum), 4)
+        saturation_val = round(float(g_sat), 4)
+        warmth_val = round(warmth, 4)
+        gloss_val = round(spec_85 + 0.5 * max(0.0, float(p98) - float(p75)), 4)
+        rough_val = round(grad_energy, 4)
+        aniso_val = round(anisotropy, 4)
+
+        tone_label = "밝은 톤" if brightness_val >= 0.62 else ("어두운 톤" if brightness_val <= 0.36 else "중간 톤")
+        temp_label = "따뜻한 색온도" if warmth_val >= 0.03 else ("차가운 색온도" if warmth_val <= -0.03 else "중립 색온도")
+        gloss_label = "광택·하이라이트 높음" if gloss_val >= 0.18 else ("저반사·무광 경향" if gloss_val <= 0.07 else "은은한 반광")
+        tex_label = "미세 결·질감 뚜렷" if rough_val >= 0.045 else "매끈한 표면"
+        if aniso_val >= 0.16:
+            tex_label += " (방향성/헤어라인 패턴)"
+
+        summary = {
+            "brightness": brightness_val,
+            "saturation": saturation_val,
+            "warmth": warmth_val,
+            "gloss_proxy": gloss_val,
+            "texture_roughness": rough_val,
+            "anisotropy": aniso_val,
+            "summary_ko": f"{tone_label} · {temp_label} · {gloss_label} · {tex_label}",
+        }
+        return vec, summary
+
+    def encode_image_bytes(self, image_bytes: bytes, caption: str = "") -> list[float]:
+        vec, _ = self._extract_features(image_bytes)
+        return vec
+
+    def describe_image_bytes(self, image_bytes: bytes) -> dict[str, Any]:
+        _, summary = self._extract_features(image_bytes)
+        return summary
 
 
 class EmbeddingGemma2Backend:
@@ -676,6 +830,18 @@ def build_index_from_catalog(
         docs = [_specimen_document_text(cards[sid], include_metadata=include_metadata) for sid in sids]
         encoded = tf_backend.encode_texts(docs, is_query=False)
         vectors = dict(zip(sids, encoded))
+    elif backend_name == "visual_cmf":
+        if modality != "image":
+            raise ValueError("CMFVisualFeatureBackend supports --modality image.")
+        if workbook_path is None:
+            raise ValueError("visual_cmf indexing requires a verified workbook (.xlsx).")
+        visual = CMFVisualFeatureBackend()
+        for sid in sorted(cards):
+            card = cards[sid]
+            if card.image_ref is None:
+                continue
+            img_bytes = read_image_bytes(workbook_path, card.image_ref.target)
+            vectors[sid] = visual.encode_image_bytes(img_bytes)
     elif backend_name == "embeddinggemma2":
         gemma = EmbeddingGemma2Backend(model_id=model, load_vision=(modality in ("image", "multimodal")))
         sids = sorted(cards)
@@ -708,6 +874,37 @@ def build_index_from_catalog(
         modality=modality,
         dim=dim,
         vectors=vectors,
+        created_at=_utc_now(),
+        engine_version=git_head_short() or "local",
+    )
+
+
+def fuse_embedding_indices(
+    text_index: CachedEmbeddingIndex,
+    image_index: CachedEmbeddingIndex,
+    *,
+    text_weight: float = 0.7,
+) -> CachedEmbeddingIndex:
+    """Fuse aligned text and visual CachedEmbeddingIndex vectors via weighted L2 concatenation."""
+    tw = max(0.05, min(0.95, float(text_weight)))
+    w_t = math.sqrt(tw)
+    w_v = math.sqrt(1.0 - tw)
+    common_ids = sorted(set(text_index.vectors) & set(image_index.vectors))
+    if not common_ids:
+        raise ValueError("Cannot fuse indices with zero overlapping specimen IDs.")
+    fused: dict[str, list[float]] = {}
+    for sid in common_ids:
+        tv = l2_normalize(text_index.vectors[sid])
+        iv = l2_normalize(image_index.vectors[sid])
+        fused[sid] = l2_normalize([*(x * w_t for x in tv), *(x * w_v for x in iv)])
+    dim = len(next(iter(fused.values())))
+    return CachedEmbeddingIndex(
+        model_id=f"{text_index.model_id}+{image_index.model_id}",
+        backend="multimodal_fusion",
+        modality="multimodal",
+        dim=dim,
+        vectors=fused,
+        dataset_hash=text_index.dataset_hash or image_index.dataset_hash,
         created_at=_utc_now(),
         engine_version=git_head_short() or "local",
     )
@@ -908,6 +1105,13 @@ def _default_query_encoder(
 ) -> QueryEncoder:
     if ollama_model and ollama_model.strip():
         return OllamaEmbeddingBackend(model=ollama_model.strip())
+    if backend == "multimodal_fusion" and "+" in model_id:
+        base_text_model = model_id.split("+", 1)[0].strip()
+        return TransformersEmbeddingBackend(
+            model_id=base_text_model,
+            device=device,
+            local_files_only=local_files_only,
+        )
     if backend == "transformers":
         return TransformersEmbeddingBackend(
             model_id=model_id,
@@ -990,8 +1194,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     check_p.add_argument("--ollama-url", default="http://127.0.0.1:11434")
 
     idx_p = sub.add_parser("index", help="Build and save an outside-repo specimen embedding cache")
-    idx_p.add_argument("--backend", choices=("ollama", "transformers", "embeddinggemma2"), required=True)
-    idx_p.add_argument("--model", required=True, help="Ollama tag or HuggingFace model ID")
+    idx_p.add_argument("--backend", choices=("ollama", "transformers", "visual_cmf", "embeddinggemma2"), required=True)
+    idx_p.add_argument("--model", default="cmf-visual-64d", help="Ollama tag, HF model ID, or visual descriptor tag")
     idx_p.add_argument("--modality", choices=SUPPORTED_MODALITIES, default="text")
     idx_p.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG)
     idx_p.add_argument("--workbook", type=Path)
@@ -1001,6 +1205,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     idx_p.add_argument("--batch-size", type=int, default=32)
     idx_p.add_argument("--device", default="auto", choices=("auto", "cpu", "mps", "cuda"))
     idx_p.add_argument("--out", type=Path, required=True, help="Output cache JSON outside repo")
+
+    fuse_p = sub.add_parser("fuse", help="Fuse outside-repo text and visual CachedEmbeddingIndex files")
+    fuse_p.add_argument("--text-cache", type=Path, required=True)
+    fuse_p.add_argument("--image-cache", type=Path, required=True)
+    fuse_p.add_argument("--text-weight", type=float, default=0.7)
+    fuse_p.add_argument("--out", type=Path, required=True)
 
     lopo_p = sub.add_parser("lopo-eval", help="Evaluate dense vs BM25 within-set LOPO retrieval")
     lopo_p.add_argument("--responses", type=Path, default=DEFAULT_RESPONSES)
@@ -1049,6 +1259,26 @@ def main(argv: Sequence[str] | None = None) -> int:
                         "modality": index.modality,
                         "dim": index.dim,
                         "count": len(index.vectors),
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            )
+            return 0
+        if args.command == "fuse":
+            t_idx = CachedEmbeddingIndex.load(args.text_cache)
+            i_idx = CachedEmbeddingIndex.load(args.image_cache)
+            fused = fuse_embedding_indices(t_idx, i_idx, text_weight=args.text_weight)
+            saved = fused.save(args.out)
+            print(
+                json.dumps(
+                    {
+                        "saved": str(saved),
+                        "model_id": fused.model_id,
+                        "backend": fused.backend,
+                        "modality": fused.modality,
+                        "dim": fused.dim,
+                        "count": len(fused.vectors),
                     },
                     ensure_ascii=False,
                     indent=2,

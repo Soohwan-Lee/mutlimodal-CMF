@@ -153,7 +153,7 @@
                 </div>
 
                 <div class="drawer__wide">
-                  <span class="field__label">참고 사진 · 이 브라우저에서만 미리보기 (업로드·저장 안 함)</span>
+                  <span class="field__label">참고 사진 · 로컬 시각 특징 추출 &amp; 멀티모달 검색 (디스크·외부 저장 안 함)</span>
                   <div class="ref-photo" style="margin-top:8px">
                     <label class="ref-photo__drop" for="ind-ref-photo">
                       <span id="ind-ref-empty">사진 선택</span>
@@ -171,7 +171,7 @@
                       </div>
                       <div class="row">
                         <button type="button" class="btn btn--sm btn--quiet" data-action="ref-clear" id="ind-ref-clear" hidden>사진 지우기</button>
-                        <span class="hint">메모는 화면 보조용이며 서버로 전송되지 않습니다.</span>
+                        <span class="hint">메모는 화면 보조용이며, 참고 사진은 검색 시 시각 유사도 매칭(메모리 전용)에 활용할 수 있습니다.</span>
                       </div>
                     </div>
                   </div>
@@ -211,6 +211,7 @@
               </div>
             </div>
             <div class="tray-meta" id="ind-tray-meta" hidden></div>
+            <div id="ind-rag"></div>
             <div id="ind-tray"></div>
           </section>
 
