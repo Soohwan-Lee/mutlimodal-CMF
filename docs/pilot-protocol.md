@@ -53,18 +53,18 @@ Compare `blind_reveal_diagnostic_rules` (full pipeline) vs. `blind_reveal` vs. `
 ## 4. Facilitator Checklist & Timing
 
 - **Pre-Session (3 min):**
-  - Run `python3 -m cmf.webapp --open` (`http://127.0.0.1:8765/`). Verify catalog telemetry shows `190` specimens, `190` verified photos, `172` INPUT joins.
+  - Run `python3 -m cmf.webapp --open --study-lock` (or pass `?track=ind&condition=diagnostic_pair&study_lock=1` per session block). Verify catalog telemetry shows `190` specimens, `190` verified photos, `172` INPUT joins, and `실험 조건 잠금`.
   - Keep physical/tactile unverified note visible; remind participants to queue uncertain tactile checks (`실물 확인 대기열`).
 - **Track A Core Session (15–18 min / brief):**
   1. Enter raw brief in `원문 브리프`, review auto-split negations (`부정 표현 자동 분리`), optionally attach a local-only reference photo.
-  2. Complete at least **2 contrast pair judgments** with reason + `(x, y)` photo focus pins before reviewing the unlocked AI hypothesis (`승인` / `수정 저장` / `거절`).
+  2. Complete at least **2 contrast pair judgments** with reason + `(x, y)` photo focus pins before reviewing the unlocked AI hypothesis (`승인` / `수정 저장` / `거절`), optionally applying single-facet differences directly to search filters (`이 속성 차이를 검색 필터에 적용`).
   3. Curate `긍정 사례` & `제외 반례`, export `.md` / `.json` brief.
-  4. **Transfer check (5 min):** Generate score-hidden pairs (`새 검증 쌍 생성`), record `self`, `partner`, and optional `self_retest` judgments, and save `세션 회고` (`restored` / `discovered` / `mixed`).
+  4. **Transfer check (5 min):** Generate score-hidden boundary pairs (`새 검증 쌍 생성`), record `self`, `partner`, and optional `self_retest` judgments, and save `세션 회고` (`restored` / `discovered` / `mixed`).
 - **Track B Core Session (25–30 min / team):**
-  1. Setup team brief, constraints, and 2–4 members.
-  2. **Blind Step 2:** Each member privately switches active viewer pill, records interpretation + picks + peer predictions (`confidence` %) without seeing peers.
-  3. **Reveal & Rules (Steps 3–4):** Execute simultaneous reveal (`동시 공개 및 정렬 진단`), review `2×2` mismatch cards & Brier score, promote `AI 초안 → 팀 기준 승인` conditional rules (`v1 → v2`), and explicitly inspect surfaced `규칙 경계 반례 (Rule-Breakers)`.
-  4. **Blind Transfer (Step 5):** Generate unseen holdout specimens, collect independent judgments (`scores/peers` hidden), then trigger `독립 심사 집계 공개` and export Team Decision Record `.md` / `.json`.
+  1. Setup team brief, constraints, and 2–4 members. Optionally bind `--host 0.0.0.0` on a closed lab LAN and share each participant's `?track=grp&session=...&member=...&token=...` link from Step 2 (`멀티 기기 블라인드 참여 링크`), or run single-device with shield screen switching.
+  2. **Blind Step 2:** Each member submits brief interpretation + personal/project picks + reasons + peer predictions (`confidence` %) privately without seeing peers (4s live submission sync on multi-device links).
+  3. **Reveal & Rules (Steps 3–4):** Facilitator triggers simultaneous reveal (`동시 공개 및 정렬 진단`), team reviews `2×2` mismatch cards & Hit/Jaccard/Brier metrics, promotes `AI 초안 → 팀 기준 승인` conditional rules (`v1 → v2`), and explicitly inspects surfaced `규칙 경계 반례 (Rule-Breakers)`.
+  4. **Blind Transfer (Step 5):** Generate unseen holdout specimens (rule-breaker & rule-matched boundary specimens prioritized), collect independent judgments (`scores/peers` hidden), then trigger `독립 심사 집계 공개` (including catalog `auto_constraint_audit`) and export Team Decision Record `.md` / `.json`.
 
 ---
 

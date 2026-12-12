@@ -73,8 +73,10 @@ The core system runs on **Python 3.10+ using the standard library only**—zero 
 python3 -m cmf.webapp --open
 ```
 
-- **Localhost only:** Binds strictly to `http://127.0.0.1:8765/`.
-- **Default private catalog:** Reads `~/Desktop/CMF-private/raw/2025` and streams the 190 verified specimen photos from the local `.xlsx` workbook on demand (pass `--no-workbook` for text/attribute-only mode).
+- **Localhost only & optional study lock:** Binds strictly to `http://127.0.0.1:8765/`. Pass `--study-lock` (or `?study_lock=1`) to prevent mid-pilot switching of experimental condition or retrieval index.
+- **Default private catalog & cluster dedup:** Reads `~/Desktop/CMF-private/raw/2025`, streams 190 verified workbook photos on demand (`--no-workbook` disables images), and deduplicates the 8 duplicate physical clusters (`190 → 182`) in search and contrast pairs.
+- **Hypothesis-to-filter & boundary transfer:** In Track A, a 1-facet contrast judgment can immediately push keep/avoid facets into search filters (`apply_pair_facet`), and blind transfer trials prioritize unseen single-facet boundary pairs.
+- **Multi-device blind Track B collaboration:** Facilitators can copy per-member invite tokens (`?track=grp&session=...&member=...&token=...`) with server-enforced `403` isolation, 4s live polling, stricter Hit/Jaccard/Brier peer metrics, scope-weighted rules, and catalog `auto_constraint_audit`.
 - **In-app annotation:** Use the top-bar **`독립 질의 수집` (Independent Query Collection)** drawer to label photo-derived queries (`relevant_ids`, `avoid_ids`) straight into an outside-repo `independent_queries.jsonl`.
 
 ### 2. CLI Pipeline & Evaluation Reference
@@ -86,7 +88,7 @@ python3 -m cmf.webapp --open
 | **LOPO Eval** | `python3 -m cmf.evaluation lopo --scope within-set` | Leave-one-participant-out eval with equal 5-set `set_macro`, `by_set`, and 5,000-draw bootstrap CIs |
 | **Error Export** | `python3 -m cmf.evaluation errors --scope within-set --top 25 --export-cases "$HOME/Desktop/CMF-private/results/261212/cases.csv"` | Per-specimen error breakdown & blinded manual-coding CSV outside repo |
 | **Catalog Benchmark** | `python3 -m cmf.benchmark --queries "<outside-repo>/independent_queries.jsonl"` | `Recall@20`, `nDCG@5`, `avoid_violation@5`, and `p50/p95` ms latency across `raw`, `expanded`, `rrf_metadata`, and external caches |
-| **Multimodal Adapter** | `python3 -m cmf.adapters.multimodal check`<br>`python3 -m cmf.adapters.multimodal index --backend embeddinggemma2 --model google/embeddinggemma-2 --modality multimodal --out "$HOME/Desktop/CMF-private/cache/embeddings/gemma2.json"` | Inspect Apple Silicon MPS / HF / Ollama readiness and build optional outside-repo dense/multimodal indices |
+| **Multimodal Adapter** | `python3 -m cmf.adapters.multimodal check`<br>`python3 -m cmf.adapters.multimodal index --backend transformers --model BAAI/bge-m3 --local-files-only --out "$HOME/Desktop/CMF-private/cache/embeddings/catalog-bge-m3-text.json"`<br>`python3 -m cmf.adapters.multimodal lopo-eval --backend transformers --model BAAI/bge-m3 --local-files-only --out "$HOME/Desktop/CMF-private/results/261212/lopo-bge-m3.json"` | Inspect Apple Silicon MPS / HF / Ollama readiness, build cached dense indices (Ollama / local Transformers / EmbeddingGemma 2), and run within-set dense vs. BM25 LOPO ablations |
 | **Pilot Analyzer** | `python3 -m cmf.analyze_sessions --csv-out "$HOME/Desktop/CMF-private/results/261212/pilot-summary.csv"` | Aggregate privacy-safe Track A/B condition metrics (`latency_ms`, focus pins, Brier, transfer agreement) for [`docs/pilot-protocol.md`](docs/pilot-protocol.md) |
 | **Visual Report** | `python3 -m cmf.report --svg-dir docs/assets --lang both --html "$HOME/Desktop/CMF-private/results/261212/cmf-visual-report.html"` | Generate bilingual SVGs + CSP-locked offline visual HTML report outside repo |
 | **CLI Demo** | `python3 -m cmf.studio individual`<br>`python3 -m cmf.studio group` | Terminal retrieval/contrast demo & offline HTML comparison sheets ([`STUDIO.md`](STUDIO.md)) |
@@ -111,8 +113,18 @@ We strictly separate **confirmed prior results**, **implemented M0–M2 baseline
    - **190 specimens** (`가전`/Appliance `62` · `뷰티`/Beauty `62` · `생활`/Living `66`), all with affective free-text descriptions (`190/190`) and verified embedded workbook photos (`190/190`).
    - `INPUT.csv` enrichment is strictly gated on NFKC case-folded code equality (**172 verified joins**; 14 code conflicts, 3 missing codes, and 1 unmatched row are isolated with `partial_unknown` provenance tracking).
    - Union-Find grouping on normalized codes and image SHA-256 digests clusters 190 rows into **182 unique physical specimens** (`8` cross-category duplicate pairs) before locked `train 116 / val 38 / test 36` splitting.
-4. **Planned Next Phases (M3–M4):**
-   - Once human-authored independent photo queries (`independent_queries.jsonl`) are collected, register frozen **EmbeddingGemma 2** (text / photo / fused) or **Ollama** dense rankers via `CMFSearchEngine.register_ranker()` to compare head-to-head against `raw` BM25 on `cmf.benchmark`, followed by Track A & Track B human pilot studies.
+4. **Frozen Local Dense + BM25 Hybrid Ablation (`cmf.adapters.multimodal lopo-eval` · Apple M3 Pro MPS, same 112-participant / 4,032-query within-set LOPO):**
+   - Lexical BM25 and dense multilingual/Korean embeddings are complementary under Reciprocal Rank Fusion (`k=60`):
+
+   | Model (`set_macro`) | Dim | Dense Top-1 | Dense Top-5 | Dense MRR | RRF(+BM25) Top-1 | RRF(+BM25) Top-5 | RRF(+BM25) MRR |
+   |---|---:|---:|---:|---:|---:|---:|---:|
+   | `bm25_raw` Baseline | — | 23.90% | 53.12% | .3817 | — | — | — |
+   | `BM-K/KoSimCSE-roberta` | 768 | 22.30% | 54.69% | .3780 | 27.67% | 61.66% | .4317 |
+   | `BAAI/bge-m3` | 1024 | 27.64% | 61.17% | .4326 | **29.66%** | **63.60%** | **.4515** |
+
+   - *(Note: these numbers come from participant-held-out prior-response LOPO; independent human-authored photo queries on the 190-specimen 2025 catalog remain pending collection via `독립 질의 수집`.)*
+5. **Planned Next Phases (M3–M4):**
+   - Once human-authored independent photo queries (`independent_queries.jsonl`) are collected, benchmark frozen **EmbeddingGemma 2** (text / photo / fused) and **Ollama** dense rankers head-to-head against `raw` BM25 and `BM25 + bge-m3` RRF on `cmf.benchmark`, followed by Track A & Track B human pilot studies (`docs/pilot-protocol.md`).
 
 ---
 

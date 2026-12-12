@@ -73,9 +73,10 @@ flowchart LR
 python3 -m cmf.webapp --open
 ```
 
-- 기본 접속 주소: `http://127.0.0.1:8765/` (`--host 127.0.0.1` 고정 바인딩)
-- 기본 카탈로그 경로: `~/Desktop/CMF-private/raw/2025` (워크북 `.xlsx` 내 검증된 시편 사진 190건 자동 연동)
-- 사진 없이 텍스트·속성만 띄우려면 `--no-workbook` 옵션을 추가합니다.
+- **로컬 고정 바인딩 & 실험 조건 잠금:** `--host 127.0.0.1` 고정 바인딩(`http://127.0.0.1:8765/`). 파일럿 중 `--study-lock` 또는 `?study_lock=1`로 조건·검색 인덱스 임의 변경을 차단할 수 있습니다.
+- **카탈로그 사진 연동 & 물리 클러스터 중복 제거:** 기본 카탈로그 `~/Desktop/CMF-private/raw/2025`의 검증 사진 190건을 온디맨드 로딩하며(`--no-workbook`으로 텍스트 전용 실행 가능), 검색·대비쌍에서는 동일 코드/SHA-256 중복 8쌍을 `190 → 182` 클러스터로 중복 제거합니다.
+- **가설 원클릭 필터 반영 & 경계 전이 검증:** Track A 단일 속성 분기 가설 카드에서 유지/회피 속성을 검색 필터에 즉시 반영(`apply_pair_facet`)하며, 추천 숨김 전이 쌍은 미공개 단일속성 경계 쌍을 우선 추출합니다.
+- **멀티 기기 블라인드 Track B & 자동 제약 감사:** 진행자가 구성원별 전용 토큰 링크(`?track=grp&session=...&member=...&token=...`)를 복사해 기기별 격리(`403` 권한 차단, 4초 자동 동기화)를 실행하고, Hit/Jaccard/Brier 상호 예측·`scope` 가중 규칙·`auto_constraint_audit`를 제공합니다.
 - 상단의 **`독립 질의 수집`** 버튼으로 사진을 보고 직접 작성한 질의와 적합/제외 시편을 저장소 밖 `independent_queries.jsonl`에 바로 축적할 수 있습니다.
 
 ### 2. CLI 파이프라인 & 평가 명령
@@ -87,7 +88,7 @@ python3 -m cmf.webapp --open
 | **LOPO 평가** | `python3 -m cmf.evaluation lopo --scope within-set` | 참가자 홀드아웃 + 5세트 동일 가중 평균(`set_macro`, `by_set`) + 5,000회 부트스트랩 |
 | **오류 분석** | `python3 -m cmf.evaluation errors --scope within-set --top 25 --export-cases "$HOME/Desktop/CMF-private/results/261212/cases.csv"` | 시편별 오류 요약 및 저장소 밖 블라인드 코딩 CSV 생성 |
 | **카탈로그 벤치마크** | `python3 -m cmf.benchmark --queries "<경로>/independent_queries.jsonl"` | Recall@20, nDCG@5, `avoid_violation@5`, 지연 `p50/p95` 절제 비교 (`raw` / `expanded` / `rrf_metadata` / 외부 캐시) |
-| **멀티모달 어댑터** | `python3 -m cmf.adapters.multimodal check`<br>`python3 -m cmf.adapters.multimodal index --backend embeddinggemma2 --model google/embeddinggemma-2 --modality multimodal --out "$HOME/Desktop/CMF-private/cache/embeddings/gemma2.json"` | 로컬 Apple Silicon MPS·HF·Ollama 준비 점검 및 저장소 밖 선택적 밀집/멀티모달 인덱스 생성 |
+| **멀티모달 어댑터** | `python3 -m cmf.adapters.multimodal check`<br>`python3 -m cmf.adapters.multimodal index --backend transformers --model BAAI/bge-m3 --local-files-only --out "$HOME/Desktop/CMF-private/cache/embeddings/catalog-bge-m3-text.json"`<br>`python3 -m cmf.adapters.multimodal lopo-eval --backend transformers --model BAAI/bge-m3 --local-files-only --out "$HOME/Desktop/CMF-private/results/261212/lopo-bge-m3.json"` | 로컬 Apple Silicon MPS·HF·Ollama 준비 점검, 저장소 밖 밀집/멀티모달 인덱스 생성 및 Dense vs BM25 LOPO 비교 |
 | **파일럿 집계기** | `python3 -m cmf.analyze_sessions --csv-out "$HOME/Desktop/CMF-private/results/261212/pilot-summary.csv"` | Track A/B 조건별 익명 통계(`latency_ms`, 포커스 핀, Brier, 전이 일치율) 집계 ([`docs/pilot-protocol.md`](docs/pilot-protocol.md)) |
 | **시각화 보고서** | `python3 -m cmf.report --svg-dir docs/assets --lang both --html "$HOME/Desktop/CMF-private/results/261212/cmf-visual-report.html"` | 재현 가능한 국문/영문 SVG 차트 및 저장소 밖 오프라인 HTML 종합 보고서 생성 |
 | **터미널 데모** | `python3 -m cmf.studio individual`<br>`python3 -m cmf.studio group` | CLI 검색·비교 및 오프라인 HTML 비교표 출력 ([STUDIO.md](STUDIO.md)) |
@@ -112,8 +113,18 @@ python3 -m cmf.webapp --open
    - `가전` 62 · `뷰티` 62 · `생활` 66 = **190건** 전원 감성 원문 및 워크북 검증 사진(190건) 확보.
    - `INPUT.csv` 조인은 NFKC·대소문자 코드 일치 **172건만 허용**하고, 코드 상충(14건)·코드 누락(3건)·미연결(1건) 총 **18건은 격리**합니다.
    - 동일 코드·동일 이미지 SHA-256 시편 **8쌍**을 Union-Find로 묶어 분할(`116 train / 38 val / 36 test`)하므로 동일 실물이 훈련·평가에 섞이지 않습니다.
-4. **후속 단계 (M3–M4 제안):**
-   - 독립 인간 질의셋(`independent_queries.jsonl`)이 축적되면 `CMFSearchEngine.register_ranker()` 훅에 동결 **EmbeddingGemma 2**(텍스트·이미지·결합) 및 **Qwen3-VL-Reranker**를 연결해 `cmf.benchmark`로 `raw` BM25 대비 절제 비교를 수행하고, Track A/B 사용자 파일럿을 진행합니다.
+4. **동결 로컬 Dense + BM25 하이브리드 절제 실험 (`cmf.adapters.multimodal lopo-eval` · Apple M3 Pro MPS, 동일 112명·4,032질의 within-set LOPO):**
+   - 문자 n-gram BM25와 한국어·다국어 밀집 임베딩을 RRF(`k=60`)로 결합하면 일관되게 성능이 크게 상승합니다:
+
+   | 모델 (`set_macro`) | 차원 | Dense Top-1 | Dense Top-5 | Dense MRR | RRF(+BM25) Top-1 | RRF(+BM25) Top-5 | RRF(+BM25) MRR |
+   |---|---:|---:|---:|---:|---:|---:|---:|
+   | `bm25_raw` 기준선 | — | 23.90% | 53.12% | .3817 | — | — | — |
+   | `BM-K/KoSimCSE-roberta` | 768 | 22.30% | 54.69% | .3780 | 27.67% | 61.66% | .4317 |
+   | `BAAI/bge-m3` | 1024 | 27.64% | 61.17% | .4326 | **29.66%** | **63.60%** | **.4515** |
+
+   - *(주의: 위 수치는 선행 4,032응답 코퍼스의 참가자 홀드아웃 within-set LOPO 결과이며, 2025 카탈로그 사진을 보고 작성한 **독립 인간 질의셋** 벤치마크는 상단 `독립 질의 수집` 축적 후 별도 측정합니다.)*
+5. **후속 단계 (M3–M4 제안):**
+   - 독립 인간 질의셋(`independent_queries.jsonl`)이 축적되면 `cmf.benchmark`로 동결 **EmbeddingGemma 2**(텍스트·이미지·결합)·Ollama·`BM25 + BGE-M3` RRF를 비교하고, Track A/B 사용자 파일럿(`docs/pilot-protocol.md`)을 진행합니다.
 
 ---
 
