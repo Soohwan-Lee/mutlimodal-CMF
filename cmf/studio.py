@@ -1,10 +1,15 @@
 """로컬 CMF 카탈로그에서 감성어를 검색하고 후보를 비교합니다."""
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 import csv
+from decimal import InvalidOperation
 from pathlib import Path
+from xml.etree.ElementTree import ParseError
+from zipfile import BadZipFile
 
+from cmf import workbook
+from cmf.gallery import Card, Section, write_gallery
 from cmf.generation import RetrievalIndex, contrast_facets, group_shortlist
 from cmf.ingest import load_catalog
 
@@ -47,7 +52,27 @@ def _choose(label: str, available: int, required: int | None = None) -> list[int
             print(error)
 
 
-def _search(index: RetrievalIndex, args: argparse.Namespace) -> None:
+def _save_gallery(
+    args: argparse.Namespace,
+    catalog: Mapping[str, str],
+    title: str,
+    details: list[tuple[str, str]],
+    sections: Sequence[Section],
+) -> None:
+    if args.html is None:
+        return
+    specimen_ids = {card.specimen_id for section in sections for card in section.cards}
+    images = {}
+    if args.workbook is not None:
+        images = workbook.load_images(args.workbook.expanduser(), catalog, specimen_ids)
+        details.append(("워크북과 감성어가 일치한 이미지", f"{len(images)} / {len(specimen_ids)}"))
+    path = write_gallery(args.html, title, details, sections, images)
+    print(f"비교표 저장  {path}")
+
+
+def _search(
+    index: RetrievalIndex, catalog: Mapping[str, str], args: argparse.Namespace
+) -> None:
     interactive = args.interactive or args.query is None
     query = (args.query if args.query is not None else _prompt("감성어를 입력하세요. ")).strip()
     if not query:
@@ -79,6 +104,10 @@ def _search(index: RetrievalIndex, args: argparse.Namespace) -> None:
     for number, (specimen_id, score) in enumerate(ranked, 1):
         print(f"  {number}. {specimen_id}  {score:.4f}")
 
+    details = [("검색어", query), ("적용한 제안어", ", ".join(accepted) or "없음")]
+    for term in expansion.terms:
+        status = "적용" if term in accepted else "미적용"
+        details.append((f"제안어 {term}", f"{status} · 출처 {', '.join(expansion.term_evidence[term])}"))
     pair = args.compare
     if pair is None and interactive and len(ranked) >= 2:
         indices = _choose(
@@ -100,8 +129,19 @@ def _search(index: RetrievalIndex, args: argparse.Namespace) -> None:
         )
         for facet, (first, second) in differences.items():
             print(f"  {facet}  {first} / {second}")
+            details.append((facet, f"{first} / {second}"))
         if not differences:
             print(f"  같은 카테고리  {facets[first_id]['카테고리']}")
+        ranked = [(specimen_id, displayed[specimen_id]) for specimen_id in pair]
+
+    cards = [
+        Card(specimen_id, f"검색 점수 {score:.4f}", (f"카테고리 {specimen_id.partition(':')[0]}",))
+        for specimen_id, score in ranked
+    ]
+    _save_gallery(
+        args, catalog, "CMF 개인 시편 비교", details,
+        [Section("선택한 시편" if pair else "검색 후보", cards)],
+    )
 
 
 def _members(entries: Sequence[str]) -> dict[str, str]:
@@ -119,7 +159,9 @@ def _members(entries: Sequence[str]) -> dict[str, str]:
     return members
 
 
-def _group(index: RetrievalIndex, args: argparse.Namespace) -> None:
+def _group(
+    index: RetrievalIndex, catalog: Mapping[str, str], args: argparse.Namespace
+) -> None:
     entries = list(args.member)
     if args.interactive or not entries:
         while True:
@@ -138,17 +180,29 @@ def _group(index: RetrievalIndex, args: argparse.Namespace) -> None:
         if not rankings[member]:
             print("  일치하는 후보가 없습니다.")
 
+    sections = []
     print("구성원별 최고 검색 점수를 1로 맞춰 비교합니다.")
     for label, preserve_options in (("평균 점수", False), ("낮은 구성원 점수 우선", True)):
         print(label)
         shortlist = group_shortlist(rankings, args.top, minority_aware=preserve_options)
         if not shortlist:
             print("  후보가 없습니다.")
+        cards = []
         for pick in shortlist:
             scores = ", ".join(f"{member} {score:.2f}" for member, score in pick.member_scores.items())
             print(f"  {pick.specimen_id}  평균 {pick.mean_score:.2f}  [{scores}]")
+            highlight = ""
             if pick.representative_for:
-                print(f"    목록 내 최고 점수  {', '.join(pick.representative_for)}")
+                highlight = f"목록 내 최고 점수  {', '.join(pick.representative_for)}"
+                print(f"    {highlight}")
+            cards.append(Card(pick.specimen_id, f"평균 {pick.mean_score:.2f}", (scores,), highlight))
+        best = {
+            member: max((pick.member_scores[member] for pick in shortlist), default=0.0)
+            for member in members
+        }
+        coverage = ", ".join(f"{member} {score:.2f}" for member, score in best.items())
+        sections.append(Section(label, cards, f"목록 내 구성원별 최고 점수  {coverage}"))
+    _save_gallery(args, catalog, "CMF 그룹 시편 비교", list(members.items()), sections)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -164,15 +218,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     for command in (individual, group):
         command.add_argument("--top", type=_positive, default=5)
         command.add_argument("--interactive", action="store_true")
+        command.add_argument("--html", type=Path, help="저장소 밖에 만들 오프라인 HTML 파일")
+        command.add_argument("--workbook", type=Path, help="시편 이미지 확인에 사용할 로컬 XLSX")
     args = parser.parse_args(argv)
+    if args.workbook is not None and args.html is None:
+        parser.error("--workbook을 지정하려면 --html도 지정하세요.")
 
     try:
         catalog = load_catalog(args.catalog.expanduser())
         index = RetrievalIndex(catalog)
         if args.command == "individual":
-            _search(index, args)
+            _search(index, catalog, args)
         else:
-            _group(index, args)
+            _group(index, catalog, args)
+    except (BadZipFile, ParseError, KeyError, InvalidOperation) as error:
+        parser.exit(1, f"워크북을 읽을 수 없습니다. ({type(error).__name__})\n")
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f"{error}\n")
     return 0
