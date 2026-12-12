@@ -7,7 +7,7 @@ import json
 from math import isclose, log2
 from pathlib import Path
 from random import Random
-from statistics import mean
+from statistics import mean, quantiles
 
 from cmf.generation import RetrievalIndex, group_shortlist
 from cmf.ingest import load_catalog, load_response_sets, load_responses
@@ -21,6 +21,7 @@ DEFAULT_RESPONSES = Path.home() / "Desktop/github/smartCMF-quantitative/data/res
 DEFAULT_CATALOG = Path.home() / "Desktop/CMF-private/raw/2025"
 TOP_K = (1, 5, 10)
 METHODS = ("raw", "expanded")
+BOOTSTRAP_RESAMPLES = 5_000
 
 
 def rank_metrics(ranking: Ranking, target: str) -> Metrics:
@@ -45,6 +46,26 @@ def rank_metrics(ranking: Ranking, target: str) -> Metrics:
 
 def _average(metrics: Sequence[Metrics]) -> Metrics:
     return {key: mean(row[key] for row in metrics) for key in metrics[0]}
+
+
+def _paired_bootstrap(
+    baseline: Sequence[Metrics], comparison: Sequence[Metrics], metric: str
+) -> Metrics:
+    differences = [
+        right[metric] - left[metric] for left, right in zip(baseline, comparison, strict=True)
+    ]
+    unit_count = len(differences)
+    rng = Random(42)
+    replicates = [
+        sum(rng.choices(differences, k=unit_count)) / unit_count
+        for _ in range(BOOTSTRAP_RESAMPLES)
+    ]
+    percentiles = quantiles(replicates, n=200, method="inclusive")
+    return {
+        "difference": mean(differences),
+        "lower_95": percentiles[4],
+        "upper_95": percentiles[194],
+    }
 
 
 def _partition(responses: Iterable[Response]) -> dict[str, list[tuple[str, str]]]:
@@ -116,6 +137,12 @@ def evaluate_lopo(
         "candidate_counts": sorted(candidate_counts),
         "missing_training_targets": missing_targets,
         "participant_macro": {method: _average(scores) for method, scores in fold_scores.items()},
+        "paired_participant_bootstrap": {
+            "resamples": BOOTSTRAP_RESAMPLES,
+            "top5_expanded_minus_raw": _paired_bootstrap(
+                fold_scores["raw"], fold_scores["expanded"], "top5"
+            ),
+        },
     }
 
 
@@ -163,6 +190,7 @@ def evaluate_groups(
             candidate_counts.add(len(documents))
             index = RetrievalIndex(documents)
             ranking_cache = {}
+            team_scores = defaultdict(lambda: defaultdict(list))
             for trial in range(trials_per_team):
                 first, second, third = rng.sample(eligible, 3)
                 shuffled_team = team[trial % 3:] + team[:trial % 3]
@@ -189,7 +217,10 @@ def evaluate_groups(
                         if scenario == "minority_target":
                             metrics["majority_target_recall"] = float(covered[0])
                             metrics["minority_target_recall"] = float(covered[-1])
-                        scores[scenario][method].append(metrics)
+                        team_scores[scenario][method].append(metrics)
+            for scenario, methods in team_scores.items():
+                for method, rows in methods.items():
+                    scores[scenario][method].append(_average(rows))
             teams += 1
             if teams == max_teams:
                 break
@@ -198,6 +229,7 @@ def evaluate_groups(
 
     if teams == 0:
         raise ValueError("No eligible three-person teams with at least three shared training targets.")
+    split_target = scores["minority_target"]
     return {
         "scope": "global" if specimen_sets is None else "within-set",
         "teams": teams,
@@ -207,6 +239,15 @@ def evaluate_groups(
         "team_macro": {
             scenario: {method: _average(rows) for method, rows in methods.items()}
             for scenario, methods in scores.items()
+        },
+        "paired_team_bootstrap": {
+            "resamples": BOOTSTRAP_RESAMPLES,
+            "two_to_one_minority_aware_minus_mean": {
+                metric: _paired_bootstrap(
+                    split_target["mean"], split_target["minority_aware"], metric
+                )
+                for metric in ("minority_target_recall", "majority_target_recall")
+            },
         },
     }
 

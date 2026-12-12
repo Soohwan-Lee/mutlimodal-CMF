@@ -2,11 +2,17 @@ from math import log2
 import unittest
 from unittest.mock import patch
 
-from cmf.evaluation import evaluate_groups, evaluate_lopo, rank_metrics
+from cmf.evaluation import _paired_bootstrap, evaluate_groups, evaluate_lopo, rank_metrics
 from cmf.generation import RetrievalIndex
 
 
 class EvaluationTests(unittest.TestCase):
+    def test_bootstrap_preserves_paired_differences(self):
+        baseline = [{"hit": 0.0}, {"hit": 0.5}]
+        comparison = [{"hit": 0.25}, {"hit": 0.75}]
+        interval = _paired_bootstrap(baseline, comparison, "hit")
+        self.assertEqual(interval, {"difference": 0.25, "lower_95": 0.25, "upper_95": 0.25})
+
     def test_tied_scores_receive_expected_metrics(self):
         ranking = [("first", 1.0), ("target", 0.5), ("tie", 0.5), ("last", 0.0)]
         scores = rank_metrics(ranking, "target")
