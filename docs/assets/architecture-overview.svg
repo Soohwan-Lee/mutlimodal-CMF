@@ -1,69 +1,176 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 360" width="780" height="251" role="img" aria-label="Multimodal CMF 시스템 아키텍처">
+<title>Multimodal CMF 시스템 아키텍처</title>
 <style>
-  .bg { fill: #f5f3ee; }
-  .box { fill: #ffffff; stroke: #bdb5a5; stroke-width: 1.4; }
-  .box-accent { fill: #e6eff5; stroke: #1f4d6b; stroke-width: 1.5; }
-  .box-sage { fill: #e6f2ec; stroke: #245c43; stroke-width: 1.5; }
-  .box-amber { fill: #fbf2de; stroke: #82520f; stroke-width: 1.5; }
-  .h { font: 700 13px system-ui, -apple-system, sans-serif; fill: #1a1d21; }
-  .b { font: 500 11px system-ui, -apple-system, sans-serif; fill: #3b424d; }
-  .k { font: 700 10px ui-monospace, SFMono-Regular, monospace; fill: #59606b; letter-spacing: 0.05em; }
-  .arrow { stroke: #1f4d6b; stroke-width: 1.8; fill: none; marker-end: url(#arr); }
-  .dashed { stroke: #82520f; stroke-width: 1.4; stroke-dasharray: 4 3; fill: none; marker-end: url(#arr); }
+  .ca-bg { fill: #f6f4ef; }
+  .ca-shadow { fill: #15171a; fill-opacity: 0.035; }
+  .ca-card { fill: #ffffff; }
+  .ca-outline { fill: none; stroke: #e2ddd3; stroke-width: 1; }
+  .ca-back { fill: #efece4; stroke: #e2ddd3; stroke-width: 1; }
+  .ca-rule { stroke: #e2ddd3; stroke-width: 1; }
+  .ca-col-num { font: 700 9.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #1b4965; letter-spacing: 0.06em; }
+  .ca-col { font: 600 9px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #5e646e; letter-spacing: 0.14em; }
+  .ca-k { font: 700 9px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; letter-spacing: 0.12em; }
+  .ca-h { font: 700 13px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.01em; }
+  .ca-b { font: 500 10.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
+  .ca-pill { fill: #efece4; stroke: #e2ddd3; stroke-width: 1; }
+  .ca-pill-t { font: 700 8.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #5e646e; letter-spacing: 0.08em; }
+  .ca-legend { font: 500 9.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; }
+  .ca-flow { stroke: #1b4965; stroke-width: 1.4; fill: none; marker-end: url(#ca-arr); }
+  .ca-hook { stroke: #8f5d14; stroke-width: 1.3; stroke-dasharray: 4 3; fill: none; marker-end: url(#ca-arr-hook); }
+  .ca-flow-key { stroke: #1b4965; stroke-width: 1.4; }
+  .ca-hook-key { stroke: #8f5d14; stroke-width: 1.3; stroke-dasharray: 4 3; }
+  .ca-dot-flow { fill: #1b4965; }
+  .ca-dot-hook { fill: #8f5d14; }
+  .ca-accent-neutral { fill: #5e646e; }
+  .ca-band-neutral { fill: #efece4; }
+  .ca-accent-slate { fill: #1b4965; }
+  .ca-band-slate { fill: #e7eef3; }
+  .ca-accent-ochre { fill: #8f5d14; }
+  .ca-band-ochre { fill: #f6eddc; }
+  .ca-accent-sage { fill: #235c44; }
+  .ca-band-sage { fill: #e5efe8; }
 </style>
-<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#1f4d6b"/></marker></defs>
-<rect class="bg" x="0" y="0" width="1120" height="360" rx="12"/>
-<rect class="box" x="24" y="34" width="225" height="128" rx="9"/>
-<text class="k" x="38" y="56">DATA ASSET A (PRIVATE)</text>
-<text class="h" x="38" y="76">2025 카탈로그 · 워크북</text>
-<text class="b" x="38" y="98">• 190종 감성원문 + 190 검증사진</text>
-<text class="b" x="38" y="117">• INPUT 코드검증 172 / 격리 18</text>
-<text class="b" x="38" y="136">• cmf.evidence · cmf.workbook</text>
-<rect class="box" x="24" y="194" width="225" height="130" rx="9"/>
-<text class="k" x="38" y="216">DATA ASSET B (SEPARATE)</text>
-<text class="h" x="38" y="236">선행 응답 코퍼스</text>
-<text class="b" x="38" y="258">• 180종(A–E) × 112명 = 4,032건</text>
-<text class="b" x="38" y="277">• 세트 동일가중 set_macro</text>
-<text class="b" x="38" y="296">• cmf.splits · cmf.evaluation</text>
-<rect class="box-accent" x="295" y="34" width="250" height="148" rx="9"/>
-<text class="k" x="309" y="56">SEARCH &amp; DIAGNOSTIC CORE</text>
-<text class="h" x="309" y="76">부정어 분리 · RRF · 대비쌍</text>
-<text class="b" x="309" y="98">• 한국어 부정어 자동 분리/감점</text>
-<text class="b" x="309" y="117">• RRF(원문 BM25 + 검증속성)</text>
-<text class="b" x="309" y="136">• 구조속성 1개 집중 대비쌍 선택</text>
-<text class="b" x="309" y="155">• cmf.retrieval · register_ranker</text>
-<rect class="box-amber" x="295" y="204" width="250" height="120" rx="9"/>
-<text class="k" x="309" y="226">BENCHMARK &amp; M3 HOOKS</text>
-<text class="h" x="309" y="246">독립 질의 평가 · 멀티모달</text>
-<text class="b" x="309" y="268">• cmf.benchmark (Recall@20, nDCG@5)</text>
-<text class="b" x="309" y="287">• avoid_violation@5 · 지연 p50/p95</text>
-<text class="b" x="309" y="306">• EmbeddingGemma 2 / Qwen3-VL 대비</text>
-<rect class="box" x="590" y="34" width="225" height="290" rx="9"/>
-<text class="k" x="604" y="56">STATE &amp; M2 TELEMETRY</text>
-<text class="h" x="604" y="76">세션 · 프라이버시 · 로그</text>
-<text class="b" x="604" y="98">• cmf.sessions (저장소 밖 0o600)</text>
-<text class="b" x="604" y="117">• *.state.json + *.events.jsonl</text>
-<text class="b" x="604" y="136">• 인과/노출순서/승인상태 기록</text>
-<text class="b" x="604" y="155">• 개인 Undo 스택 &amp; 전이 검증</text>
-<text class="b" x="604" y="174">• 팀 동시공개 전 응답 격리</text>
-<text class="b" x="604" y="193">• 상호예측 Brier · 규칙버전 v+1</text>
-<text class="b" x="604" y="212">• 독립 질의 independent_queries</text>
-<rect class="box-sage" x="860" y="34" width="236" height="136" rx="9"/>
-<text class="k" x="874" y="56">TRACK A · WEB STUDIO</text>
-<text class="h" x="874" y="76">Ind · 개인 의도 스튜디오</text>
-<text class="b" x="874" y="98">• 가설 공개 잠금 (첫 선택 후 공개)</text>
-<text class="b" x="874" y="117">• 사진 포커스 핀 (x,y) · 근거 모달</text>
-<text class="b" x="874" y="136">• 카드 순서 고정 · 브리프 .md/.json</text>
-<rect class="box-sage" x="860" y="188" width="236" height="136" rx="9"/>
-<text class="k" x="874" y="210">TRACK B · WEB STUDIO</text>
-<text class="h" x="874" y="230">Grp · 팀 공동 기준 스튜디오</text>
-<text class="b" x="874" y="252">• 비공개 제출 → 동시 공개</text>
-<text class="b" x="874" y="271">• 2×2 불일치 진단 · AI 초안→승인</text>
-<text class="b" x="874" y="290">• 규칙 경계 반례 · 블라인드 독립심사</text>
-<line class="arrow" x1="249" y1="98" x2="293" y2="98"/>
-<line class="arrow" x1="249" y1="260" x2="293" y2="260"/>
-<line class="arrow" x1="545" y1="108" x2="588" y2="108"/>
-<line class="dashed" x1="545" y1="264" x2="588" y2="264"/>
-<line class="arrow" x1="815" y1="102" x2="858" y2="102"/>
-<line class="arrow" x1="815" y1="256" x2="858" y2="256"/>
+<defs>
+<marker id="ca-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 1 1.5 L 9 5 L 1 8.5" fill="none" stroke="#1b4965" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ca-arr-hook" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 1 1.5 L 9 5 L 1 8.5" fill="none" stroke="#8f5d14" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>
+</defs>
+<rect class="ca-bg" x="0" y="0" width="1120" height="360" rx="12"/>
+<text class="ca-col-num" x="24" y="22">01</text>
+<text class="ca-col" x="44" y="22">DATA ASSETS</text>
+<text class="ca-col-num" x="295" y="22">02</text>
+<text class="ca-col" x="315" y="22">RETRIEVAL &amp; EVALUATION</text>
+<text class="ca-col-num" x="590" y="22">03</text>
+<text class="ca-col" x="610" y="22">STATE &amp; TELEMETRY</text>
+<text class="ca-col-num" x="860" y="22">04</text>
+<text class="ca-col" x="880" y="22">STUDIOS</text>
+<rect class="ca-shadow" x="24" y="36" width="225" height="128" rx="9"/>
+<rect class="ca-card" x="24" y="34" width="225" height="128" rx="9"/>
+<path class="ca-band-neutral" d="M 24 82 V 43 Q 24 34 33 34 H 240 Q 249 34 249 43 V 82 Z"/>
+<line class="ca-rule" x1="24" y1="82" x2="249" y2="82"/>
+<rect class="ca-outline" x="24" y="34" width="225" height="128" rx="9"/>
+<rect class="ca-accent-neutral" x="38" y="49" width="10" height="3" rx="1"/>
+<text class="ca-k ca-accent-neutral" x="54" y="54">DATA ASSET A (PRIVATE)</text>
+<text class="ca-h" x="38" y="73">2025 카탈로그 · 워크북</text>
+<circle class="ca-accent-neutral" cx="41" cy="98.5" r="1.8"/>
+<text class="ca-b" x="49" y="102">190종 감성원문 + 190 검증사진</text>
+<circle class="ca-accent-neutral" cx="41" cy="116.5" r="1.8"/>
+<text class="ca-b" x="49" y="120">INPUT 코드검증 172 / 격리 18</text>
+<circle class="ca-accent-neutral" cx="41" cy="134.5" r="1.8"/>
+<text class="ca-b" x="49" y="138">cmf.evidence · cmf.workbook</text>
+<rect class="ca-shadow" x="24" y="196" width="225" height="130" rx="9"/>
+<rect class="ca-card" x="24" y="194" width="225" height="130" rx="9"/>
+<path class="ca-band-neutral" d="M 24 242 V 203 Q 24 194 33 194 H 240 Q 249 194 249 203 V 242 Z"/>
+<line class="ca-rule" x1="24" y1="242" x2="249" y2="242"/>
+<rect class="ca-outline" x="24" y="194" width="225" height="130" rx="9"/>
+<rect class="ca-accent-neutral" x="38" y="209" width="10" height="3" rx="1"/>
+<text class="ca-k ca-accent-neutral" x="54" y="214">DATA ASSET B (SEPARATE)</text>
+<text class="ca-h" x="38" y="233">선행 응답 코퍼스</text>
+<circle class="ca-accent-neutral" cx="41" cy="258.5" r="1.8"/>
+<text class="ca-b" x="49" y="262">180종(A–E) × 112명 = 4,032건</text>
+<circle class="ca-accent-neutral" cx="41" cy="276.5" r="1.8"/>
+<text class="ca-b" x="49" y="280">세트 동일가중 set_macro</text>
+<circle class="ca-accent-neutral" cx="41" cy="294.5" r="1.8"/>
+<text class="ca-b" x="49" y="298">cmf.splits · cmf.evaluation</text>
+<rect class="ca-shadow" x="295" y="36" width="250" height="148" rx="9"/>
+<rect class="ca-card" x="295" y="34" width="250" height="148" rx="9"/>
+<path class="ca-band-slate" d="M 295 82 V 43 Q 295 34 304 34 H 536 Q 545 34 545 43 V 82 Z"/>
+<line class="ca-rule" x1="295" y1="82" x2="545" y2="82"/>
+<rect class="ca-outline" x="295" y="34" width="250" height="148" rx="9"/>
+<rect class="ca-accent-slate" x="309" y="49" width="10" height="3" rx="1"/>
+<text class="ca-k ca-accent-slate" x="325" y="54">SEARCH &amp; DIAGNOSTIC CORE</text>
+<text class="ca-h" x="309" y="73">부정어 분리 · RRF · 대비쌍</text>
+<circle class="ca-accent-slate" cx="312" cy="98.5" r="1.8"/>
+<text class="ca-b" x="320" y="102">한국어 부정어 자동 분리/감점</text>
+<circle class="ca-accent-slate" cx="312" cy="116.5" r="1.8"/>
+<text class="ca-b" x="320" y="120">RRF(원문 BM25 + 검증속성)</text>
+<circle class="ca-accent-slate" cx="312" cy="134.5" r="1.8"/>
+<text class="ca-b" x="320" y="138">구조속성 1개 집중 대비쌍 선택</text>
+<circle class="ca-accent-slate" cx="312" cy="152.5" r="1.8"/>
+<text class="ca-b" x="320" y="156">cmf.retrieval · register_ranker</text>
+<rect class="ca-shadow" x="295" y="206" width="250" height="120" rx="9"/>
+<rect class="ca-card" x="295" y="204" width="250" height="120" rx="9"/>
+<path class="ca-band-ochre" d="M 295 252 V 213 Q 295 204 304 204 H 536 Q 545 204 545 213 V 252 Z"/>
+<line class="ca-rule" x1="295" y1="252" x2="545" y2="252"/>
+<rect class="ca-outline" x="295" y="204" width="250" height="120" rx="9"/>
+<rect class="ca-accent-ochre" x="309" y="219" width="10" height="3" rx="1"/>
+<text class="ca-k ca-accent-ochre" x="325" y="224">BENCHMARK &amp; M3 HOOKS</text>
+<text class="ca-h" x="309" y="243">독립 질의 평가 · 멀티모달</text>
+<circle class="ca-accent-ochre" cx="312" cy="268.5" r="1.8"/>
+<text class="ca-b" x="320" y="272">cmf.benchmark (Recall@20, nDCG@5)</text>
+<circle class="ca-accent-ochre" cx="312" cy="286.5" r="1.8"/>
+<text class="ca-b" x="320" y="290">avoid_violation@5 · 지연 p50/p95</text>
+<circle class="ca-accent-ochre" cx="312" cy="304.5" r="1.8"/>
+<text class="ca-b" x="320" y="308">EmbeddingGemma 2 / Ollama 대비</text>
+<rect class="ca-shadow" x="590" y="36" width="225" height="290" rx="9"/>
+<rect class="ca-card" x="590" y="34" width="225" height="290" rx="9"/>
+<path class="ca-band-neutral" d="M 590 82 V 43 Q 590 34 599 34 H 806 Q 815 34 815 43 V 82 Z"/>
+<line class="ca-rule" x1="590" y1="82" x2="815" y2="82"/>
+<rect class="ca-outline" x="590" y="34" width="225" height="290" rx="9"/>
+<rect class="ca-accent-neutral" x="604" y="49" width="10" height="3" rx="1"/>
+<text class="ca-k ca-accent-neutral" x="620" y="54">STATE &amp; M2 TELEMETRY</text>
+<text class="ca-h" x="604" y="73">세션 · 프라이버시 · 로그</text>
+<circle class="ca-accent-neutral" cx="607" cy="98.5" r="1.8"/>
+<text class="ca-b" x="615" y="102">cmf.sessions (저장소 밖 0o600)</text>
+<circle class="ca-accent-neutral" cx="607" cy="116.5" r="1.8"/>
+<text class="ca-b" x="615" y="120">*.state.json + *.events.jsonl</text>
+<circle class="ca-accent-neutral" cx="607" cy="134.5" r="1.8"/>
+<text class="ca-b" x="615" y="138">인과/노출순서/승인상태 기록</text>
+<circle class="ca-accent-neutral" cx="607" cy="152.5" r="1.8"/>
+<text class="ca-b" x="615" y="156">개인 Undo 스택 &amp; 전이 검증</text>
+<circle class="ca-accent-neutral" cx="607" cy="170.5" r="1.8"/>
+<text class="ca-b" x="615" y="174">팀 동시공개 전 응답 격리</text>
+<circle class="ca-accent-neutral" cx="607" cy="188.5" r="1.8"/>
+<text class="ca-b" x="615" y="192">상호예측 Brier · 규칙버전 v+1</text>
+<circle class="ca-accent-neutral" cx="607" cy="206.5" r="1.8"/>
+<text class="ca-b" x="615" y="210">독립 질의 independent_queries</text>
+<rect class="ca-back" x="866" y="40" width="236" height="136" rx="9"/>
+<rect class="ca-shadow" x="860" y="36" width="236" height="136" rx="9"/>
+<rect class="ca-card" x="860" y="34" width="236" height="136" rx="9"/>
+<path class="ca-band-sage" d="M 860 82 V 43 Q 860 34 869 34 H 1087 Q 1096 34 1096 43 V 82 Z"/>
+<line class="ca-rule" x1="860" y1="82" x2="1096" y2="82"/>
+<rect class="ca-outline" x="860" y="34" width="236" height="136" rx="9"/>
+<rect class="ca-accent-sage" x="874" y="49" width="10" height="3" rx="1"/>
+<text class="ca-k ca-accent-sage" x="890" y="54">TRACK A · WEB STUDIO</text>
+<text class="ca-h" x="874" y="73">Ind · 개인 의도 스튜디오</text>
+<circle class="ca-accent-sage" cx="877" cy="98.5" r="1.8"/>
+<text class="ca-b" x="885" y="102">가설 공개 잠금 (첫 선택 후 공개)</text>
+<circle class="ca-accent-sage" cx="877" cy="116.5" r="1.8"/>
+<text class="ca-b" x="885" y="120">사진 포커스 핀 (x,y) · 근거 모달</text>
+<circle class="ca-accent-sage" cx="877" cy="134.5" r="1.8"/>
+<text class="ca-b" x="885" y="138">카드 순서 고정 · 브리프 .md/.json</text>
+<rect class="ca-back" x="866" y="194" width="236" height="136" rx="9"/>
+<rect class="ca-shadow" x="860" y="190" width="236" height="136" rx="9"/>
+<rect class="ca-card" x="860" y="188" width="236" height="136" rx="9"/>
+<path class="ca-band-sage" d="M 860 236 V 197 Q 860 188 869 188 H 1087 Q 1096 188 1096 197 V 236 Z"/>
+<line class="ca-rule" x1="860" y1="236" x2="1096" y2="236"/>
+<rect class="ca-outline" x="860" y="188" width="236" height="136" rx="9"/>
+<rect class="ca-accent-sage" x="874" y="203" width="10" height="3" rx="1"/>
+<text class="ca-k ca-accent-sage" x="890" y="208">TRACK B · WEB STUDIO</text>
+<text class="ca-h" x="874" y="227">Grp · 팀 공동 기준 스튜디오</text>
+<circle class="ca-accent-sage" cx="877" cy="252.5" r="1.8"/>
+<text class="ca-b" x="885" y="256">비공개 제출 → 동시 공개</text>
+<circle class="ca-accent-sage" cx="877" cy="270.5" r="1.8"/>
+<text class="ca-b" x="885" y="274">2×2 불일치 진단 · AI 초안→승인</text>
+<circle class="ca-accent-sage" cx="877" cy="288.5" r="1.8"/>
+<text class="ca-b" x="885" y="292">규칙 경계 반례 · 블라인드 독립심사</text>
+<rect class="ca-pill" x="604" y="290" width="140" height="20" rx="10"/>
+<text class="ca-pill-t" x="674.0" y="303" text-anchor="middle">0o600 · OUTSIDE REPO</text>
+<circle class="ca-dot-flow" cx="249" cy="98" r="2.4"/>
+<path class="ca-flow" d="M 249 98 L 292 98"/>
+<circle class="ca-dot-flow" cx="249" cy="259" r="2.4"/>
+<path class="ca-flow" d="M 249 259 L 292 259"/>
+<circle class="ca-dot-flow" cx="545" cy="108" r="2.4"/>
+<path class="ca-flow" d="M 545 108 L 587 108"/>
+<circle class="ca-dot-hook" cx="545" cy="264" r="2.4"/>
+<path class="ca-hook" d="M 545 264 L 587 264"/>
+<circle class="ca-dot-flow" cx="815" cy="102" r="2.4"/>
+<path class="ca-flow" d="M 815 102 L 857 102"/>
+<circle class="ca-dot-flow" cx="815" cy="256" r="2.4"/>
+<path class="ca-flow" d="M 815 256 L 857 256"/>
+<circle class="ca-dot-hook" cx="420" cy="184" r="2.4"/>
+<path class="ca-hook" d="M 420 184 L 420 201"/>
+<line class="ca-flow-key" x1="24.0" y1="342.5" x2="46.0" y2="342.5"/>
+<text class="ca-legend" x="54.0" y="346">데이터 · 이벤트 흐름</text>
+<line class="ca-hook-key" x1="172.2" y1="342.5" x2="194.2" y2="342.5"/>
+<text class="ca-legend" x="202.2" y="346">M3 평가 훅 · 랭커 등록 (register_ranker)</text>
 </svg>

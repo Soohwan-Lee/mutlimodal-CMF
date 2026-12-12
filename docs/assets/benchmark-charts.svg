@@ -1,101 +1,192 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 430" width="780" height="305" role="img" aria-label="CMF 정량 평가 및 데이터 검수 차트">
+<title>CMF 정량 평가 및 데이터 검수 차트</title>
 <style>
-  .bg { fill: #f5f3ee; }
-  .card { fill: #ffffff; stroke: #dcd6ca; stroke-width: 1.2; }
-  .title { font: 700 14px system-ui, -apple-system, sans-serif; fill: #1a1d21; }
-  .sub { font: 500 11px system-ui, -apple-system, sans-serif; fill: #59606b; }
-  .label { font: 600 11.5px system-ui, -apple-system, sans-serif; fill: #1a1d21; }
-  .val { font: 700 11px ui-monospace, SFMono-Regular, monospace; fill: #1a1d21; }
-  .grid { stroke: #efece4; stroke-width: 1; }
-  .slate { fill: #1f4d6b; }
-  .sage { fill: #245c43; }
-  .terra { fill: #943b27; }
-  .amber { fill: #c48420; }
-  .muted { fill: #c8c1b4; }
+  .cb-bg { fill: #f6f4ef; }
+  .cb-shadow { fill: #15171a; fill-opacity: 0.035; }
+  .cb-card { fill: #ffffff; stroke: #e2ddd3; stroke-width: 1; }
+  .cb-rule { stroke: #e2ddd3; stroke-width: 1; }
+  .cb-num { font: 700 10px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #1b4965; letter-spacing: 0.04em; }
+  .cb-kicker { font: 600 9px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #5e646e; letter-spacing: 0.14em; }
+  .cb-title { font: 700 13.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.01em; }
+  .cb-sub { font: 500 10.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; }
+  .cb-label { font: 600 11px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
+  .cb-legend { font: 500 10.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; }
+  .cb-val { font: 700 11px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #15171a; font-variant-numeric: tabular-nums; }
+  .cb-val-mute { font: 600 9.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #868b93; font-variant-numeric: tabular-nums; }
+  .cb-axis { font: 500 9px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #868b93; font-variant-numeric: tabular-nums; }
+  .cb-tag { font: 700 8.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: #ffffff; stroke-width: 3px; stroke-linejoin: round; }
+  .cb-seg { font: 700 9px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #ffffff; }
+  .cb-grid { stroke: #d8d2c6; stroke-width: 1; stroke-dasharray: 2 3; }
+  .cb-axisline { stroke: #cdc6b8; stroke-width: 1; }
+  .cb-track { fill: #efece4; }
+  .cb-note { fill: #efece4; }
+  .cb-note-bar { fill: #868b93; }
+  .cb-foot { font: 500 10px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
+  .cb-slate { fill: #1b4965; }
+  .cb-sage { fill: #235c44; }
+  .cb-clay { fill: #a63d24; }
+  .cb-ochre { fill: #8f5d14; }
+  .cb-shuffle { fill: #c9c2b5; }
 </style>
-<rect class="bg" x="0" y="0" width="1100" height="430" rx="12"/>
-<rect class="card" x="20" y="18" width="340" height="394" rx="10"/>
-<text class="title" x="38" y="44">1. 확정 선행 신호 (36개 세트 평균)</text>
-<text class="sub" x="38" y="62">openai-3-large vs 라벨 무작위화 대조</text>
-<text class="label" x="38" y="95">판별 AUC</text>
-<rect x="38" y="105" width="210" height="18" rx="4" fill="#efece4"/>
-<rect class="sage" x="38" y="105" width="203.7" height="18" rx="4"/>
-<text class="val" x="256" y="118">97.0%</text>
-<rect class="muted" x="38" y="127" width="104.8" height="12" rx="3"/>
-<text class="sub" x="150.8" y="137">셔플 49.9%</text>
-<text class="label" x="38" y="173">Top-5 적중</text>
-<rect x="38" y="183" width="210" height="18" rx="4" fill="#efece4"/>
-<rect class="sage" x="38" y="183" width="201.6" height="18" rx="4"/>
-<text class="val" x="256" y="196">96.0%</text>
-<rect class="muted" x="38" y="205" width="29.0" height="12" rx="3"/>
-<text class="sub" x="75.0" y="215">셔플 13.8%</text>
-<text class="label" x="38" y="251">Top-1 적중</text>
-<rect x="38" y="261" width="210" height="18" rx="4" fill="#efece4"/>
-<rect class="slate" x="38" y="261" width="144.1" height="18" rx="4"/>
-<text class="val" x="256" y="274">68.6%</text>
-<rect class="muted" x="38" y="283" width="5.9" height="12" rx="3"/>
-<text class="sub" x="51.9" y="293">셔플 2.8%</text>
-<text class="sub" x="38" y="376">응답 수 민감도(Top-1): 1명 10.8% → 10명 64.5%</text>
-<text class="sub" x="38" y="394">키워드 축약 시 세트 Gap 하락: .041 → .023</text>
-<rect class="card" x="380" y="18" width="340" height="394" rx="10"/>
-<text class="title" x="398" y="44">2. M0 텍스트 LOPO (112명 · 4,032질의)</text>
-<text class="sub" x="398" y="62">원문 BM25 53.12% vs 자동 확장 51.91% (-1.21%p)</text>
-<line class="grid" x1="424" y1="215.0" x2="700" y2="215.0"/>
-<text class="sub" x="396" y="219.0">0%</text>
-<line class="grid" x1="424" y1="175.0" x2="700" y2="175.0"/>
-<text class="sub" x="396" y="179.0">25%</text>
-<line class="grid" x1="424" y1="135.0" x2="700" y2="135.0"/>
-<text class="sub" x="396" y="139.0">50%</text>
-<line class="grid" x1="424" y1="95.0" x2="700" y2="95.0"/>
-<text class="sub" x="396" y="99.0">75%</text>
-<rect class="slate" x="436" y="124.4" width="16" height="90.6" rx="3"/>
-<rect class="terra" x="454" y="125.3" width="16" height="89.7" rx="3"/>
-<text class="label" x="448" y="231">A</text>
-<rect class="slate" x="488" y="125.3" width="16" height="89.7" rx="3"/>
-<rect class="terra" x="506" y="127.5" width="16" height="87.5" rx="3"/>
-<text class="label" x="500" y="231">B</text>
-<rect class="slate" x="540" y="131.5" width="16" height="83.5" rx="3"/>
-<rect class="terra" x="558" y="134.6" width="16" height="80.4" rx="3"/>
-<text class="label" x="552" y="231">C</text>
-<rect class="slate" x="592" y="144.9" width="16" height="70.1" rx="3"/>
-<rect class="terra" x="610" y="149.5" width="16" height="65.5" rx="3"/>
-<text class="label" x="604" y="231">D</text>
-<rect class="slate" x="644" y="123.9" width="16" height="91.1" rx="3"/>
-<rect class="terra" x="662" y="122.9" width="16" height="92.1" rx="3"/>
-<text class="label" x="656" y="231">E</text>
-<rect class="slate" x="424" y="242" width="10" height="10" rx="2"/>
-<text class="sub" x="438" y="251">원문 BM25</text>
-<rect class="terra" x="514" y="242" width="10" height="10" rx="2"/>
-<text class="sub" x="528" y="251">자동 확장 (-221 이탈 / +171 진입)</text>
-<text class="label" x="398" y="286">Top-5 이탈 질의(221건) 언어 특성 비중</text>
-<text class="sub" x="398" y="310">비교 표현</text>
-<rect x="468" y="298" width="175" height="15" rx="3" fill="#efece4"/>
-<rect class="amber" x="468" y="298" width="76.0" height="15" rx="3"/>
-<text class="val" x="652" y="310">43.4%</text>
-<text class="sub" x="398" y="338">소재/색상</text>
-<rect x="468" y="326" width="175" height="15" rx="3" fill="#efece4"/>
-<rect class="slate" x="468" y="326" width="63.4" height="15" rx="3"/>
-<text class="val" x="652" y="338">36.2%</text>
-<text class="sub" x="398" y="366">부정 표현</text>
-<rect x="468" y="354" width="175" height="15" rx="3" fill="#efece4"/>
-<rect class="terra" x="468" y="354" width="22.9" height="15" rx="3"/>
-<text class="val" x="652" y="366">13.1%</text>
-<rect class="card" x="740" y="18" width="340" height="394" rx="10"/>
-<text class="title" x="758" y="44">3. 2025 신규 카탈로그 검수 (190종)</text>
-<text class="sub" x="758" y="62">가전 62 · 뷰티 62 · 생활 66 (기존 180종과 분리)</text>
-<text class="label" x="758" y="95">감성 원문 &amp; 검증 사진</text>
-<rect class="sage" x="758.0" y="105" width="290.0" height="22" rx="3"/>
-<text class="sub" x="758" y="143">190/190</text>
-<text class="label" x="758" y="177">INPUT 코드 조인</text>
-<rect class="sage" x="758.0" y="187" width="262.5" height="22" rx="3"/>
-<rect class="terra" x="1020.5" y="187" width="21.4" height="22" rx="3"/>
-<rect class="amber" x="1041.9" y="187" width="6.1" height="22" rx="3"/>
-<text class="sub" x="758" y="225">일치 172 · 상충 14 · 미연결 4</text>
-<text class="label" x="758" y="259">중복 클러스터 분할</text>
-<rect class="slate" x="758.0" y="269" width="177.1" height="22" rx="3"/>
-<rect class="amber" x="935.1" y="269" width="58.0" height="22" rx="3"/>
-<rect class="sage" x="993.1" y="269" width="54.9" height="22" rx="3"/>
-<text class="sub" x="758" y="307">train 116 · val 38 · test 36</text>
-<text class="sub" x="758" y="376">복제 시편 8쌍(코드/사진 SHA-256) 동일 분할 배정</text>
-<text class="sub" x="758" y="394">코드 미검증 18건은 INPUT 속성 조인 격리</text>
+<rect class="cb-bg" x="0" y="0" width="1100" height="430" rx="12"/>
+<rect class="cb-shadow" x="20" y="20" width="340" height="394" rx="10"/>
+<rect class="cb-card" x="20" y="18" width="340" height="394" rx="10"/>
+<text class="cb-num" x="40" y="42">01</text>
+<text class="cb-kicker" x="62" y="42">PRIOR · CONFIRMED</text>
+<text class="cb-title" x="40" y="63">확정 선행 신호</text>
+<text class="cb-sub" x="40" y="81">openai-3-large · 36개 세트 평균</text>
+<line class="cb-rule" x1="40" y1="95" x2="340" y2="95"/>
+<rect class="cb-sage" x="40.0" y="107.0" width="9" height="9" rx="2"/>
+<text class="cb-legend" x="54.0" y="115.0">openai-3-large</text>
+<rect class="cb-shuffle" x="156.2" y="107.0" width="9" height="9" rx="2"/>
+<text class="cb-legend" x="170.2" y="115.0">라벨 셔플 대조</text>
+<text class="cb-label" x="40" y="144">판별 AUC</text>
+<line class="cb-grid" x1="92.5" y1="150" x2="92.5" y2="180"/>
+<line class="cb-grid" x1="145.0" y1="150" x2="145.0" y2="180"/>
+<line class="cb-grid" x1="197.5" y1="150" x2="197.5" y2="180"/>
+<line class="cb-grid" x1="250.0" y1="150" x2="250.0" y2="180"/>
+<line class="cb-axisline" x1="40" y1="150" x2="40" y2="180"/>
+<rect class="cb-track" x="40" y="152" width="210" height="14" rx="2"/>
+<rect class="cb-sage" x="40" y="152" width="203.7" height="14" rx="2"/>
+<text class="cb-val" x="262" y="163">97.0%</text>
+<rect class="cb-shuffle" x="40" y="170" width="104.8" height="6" rx="1.5"/>
+<text class="cb-val-mute" x="262" y="177">49.9%</text>
+<text class="cb-label" x="40" y="204">Top-5 적중</text>
+<line class="cb-grid" x1="92.5" y1="210" x2="92.5" y2="240"/>
+<line class="cb-grid" x1="145.0" y1="210" x2="145.0" y2="240"/>
+<line class="cb-grid" x1="197.5" y1="210" x2="197.5" y2="240"/>
+<line class="cb-grid" x1="250.0" y1="210" x2="250.0" y2="240"/>
+<line class="cb-axisline" x1="40" y1="210" x2="40" y2="240"/>
+<rect class="cb-track" x="40" y="212" width="210" height="14" rx="2"/>
+<rect class="cb-sage" x="40" y="212" width="201.6" height="14" rx="2"/>
+<text class="cb-val" x="262" y="223">96.0%</text>
+<rect class="cb-shuffle" x="40" y="230" width="29.0" height="6" rx="1.5"/>
+<text class="cb-val-mute" x="262" y="237">13.8%</text>
+<text class="cb-label" x="40" y="264">Top-1 적중</text>
+<line class="cb-grid" x1="92.5" y1="270" x2="92.5" y2="300"/>
+<line class="cb-grid" x1="145.0" y1="270" x2="145.0" y2="300"/>
+<line class="cb-grid" x1="197.5" y1="270" x2="197.5" y2="300"/>
+<line class="cb-grid" x1="250.0" y1="270" x2="250.0" y2="300"/>
+<line class="cb-axisline" x1="40" y1="270" x2="40" y2="300"/>
+<rect class="cb-track" x="40" y="272" width="210" height="14" rx="2"/>
+<rect class="cb-sage" x="40" y="272" width="144.1" height="14" rx="2"/>
+<text class="cb-val" x="262" y="283">68.6%</text>
+<rect class="cb-shuffle" x="40" y="290" width="5.9" height="6" rx="1.5"/>
+<text class="cb-val-mute" x="262" y="297">2.8%</text>
+<text class="cb-axis" x="40.0" y="316" text-anchor="middle">0</text>
+<text class="cb-axis" x="92.5" y="316" text-anchor="middle">25</text>
+<text class="cb-axis" x="145.0" y="316" text-anchor="middle">50</text>
+<text class="cb-axis" x="197.5" y="316" text-anchor="middle">75</text>
+<text class="cb-axis" x="250.0" y="316" text-anchor="middle">100%</text>
+<rect class="cb-note" x="40" y="340" width="300" height="54" rx="6"/>
+<rect class="cb-note-bar" x="50" y="350" width="2" height="34" rx="1"/>
+<text class="cb-foot" x="60" y="363">응답 수별 Top-1: 1명 10.8% → 10명 64.5%</text>
+<text class="cb-foot" x="60" y="381">키워드 축약 시 세트 Gap: .041 → .023</text>
+<rect class="cb-shadow" x="380" y="20" width="340" height="394" rx="10"/>
+<rect class="cb-card" x="380" y="18" width="340" height="394" rx="10"/>
+<text class="cb-num" x="400" y="42">02</text>
+<text class="cb-kicker" x="422" y="42">M0 · TEXT BASELINE</text>
+<text class="cb-title" x="400" y="63">M0 텍스트 LOPO (112명 · 4,032질의)</text>
+<text class="cb-sub" x="400" y="81">원문 BM25 53.12% vs 자동 확장 51.91% (-1.21%p)</text>
+<line class="cb-rule" x1="400" y1="95" x2="700" y2="95"/>
+<rect class="cb-slate" x="400.0" y="107.0" width="9" height="9" rx="2"/>
+<text class="cb-legend" x="414.0" y="115.0">원문 BM25</text>
+<rect class="cb-clay" x="477.4" y="107.0" width="9" height="9" rx="2"/>
+<text class="cb-legend" x="491.4" y="115.0">자동 확장 (-221 이탈 / +171 진입)</text>
+<line class="cb-grid" x1="428" y1="214.0" x2="700" y2="214.0"/>
+<line class="cb-grid" x1="428" y1="176.0" x2="700" y2="176.0"/>
+<line class="cb-grid" x1="428" y1="138.0" x2="700" y2="138.0"/>
+<text class="cb-axis" x="422" y="255.0" text-anchor="end">0%</text>
+<text class="cb-axis" x="422" y="217.0" text-anchor="end">25%</text>
+<text class="cb-axis" x="422" y="179.0" text-anchor="end">50%</text>
+<text class="cb-axis" x="422" y="141.0" text-anchor="end">75%</text>
+<rect class="cb-slate" x="441.8" y="166.0" width="16" height="86.0" rx="2"/>
+<rect class="cb-clay" x="459.8" y="166.8" width="16" height="85.2" rx="2"/>
+<text class="cb-tag cb-slate" x="458.8" y="151.0" text-anchor="middle">56.61</text>
+<text class="cb-tag cb-clay" x="458.8" y="161.0" text-anchor="middle">56.08</text>
+<text class="cb-label" x="458.8" y="268" text-anchor="middle">A</text>
+<text class="cb-tag cb-clay" x="458.8" y="281" text-anchor="middle">-0.53</text>
+<rect class="cb-slate" x="495.4" y="166.8" width="16" height="85.2" rx="2"/>
+<rect class="cb-clay" x="513.4" y="168.8" width="16" height="83.2" rx="2"/>
+<text class="cb-tag cb-slate" x="512.4" y="151.8" text-anchor="middle">56.04</text>
+<text class="cb-tag cb-clay" x="512.4" y="161.8" text-anchor="middle">54.71</text>
+<text class="cb-label" x="512.4" y="268" text-anchor="middle">B</text>
+<text class="cb-tag cb-clay" x="512.4" y="281" text-anchor="middle">-1.33</text>
+<rect class="cb-slate" x="549.0" y="172.7" width="16" height="79.3" rx="2"/>
+<rect class="cb-clay" x="567.0" y="175.6" width="16" height="76.4" rx="2"/>
+<text class="cb-tag cb-slate" x="566.0" y="157.7" text-anchor="middle">52.17</text>
+<text class="cb-tag cb-clay" x="566.0" y="167.7" text-anchor="middle">50.24</text>
+<text class="cb-label" x="566.0" y="268" text-anchor="middle">C</text>
+<text class="cb-tag cb-clay" x="566.0" y="281" text-anchor="middle">-1.93</text>
+<rect class="cb-slate" x="602.6" y="185.4" width="16" height="66.6" rx="2"/>
+<rect class="cb-clay" x="620.6" y="189.8" width="16" height="62.2" rx="2"/>
+<text class="cb-tag cb-slate" x="619.6" y="170.4" text-anchor="middle">43.84</text>
+<text class="cb-tag cb-clay" x="619.6" y="180.4" text-anchor="middle">40.94</text>
+<text class="cb-label" x="619.6" y="268" text-anchor="middle">D</text>
+<text class="cb-tag cb-clay" x="619.6" y="281" text-anchor="middle">-2.90</text>
+<rect class="cb-slate" x="656.2" y="165.5" width="16" height="86.5" rx="2"/>
+<rect class="cb-clay" x="674.2" y="164.5" width="16" height="87.5" rx="2"/>
+<text class="cb-tag cb-slate" x="673.2" y="149.5" text-anchor="middle">56.94</text>
+<text class="cb-tag cb-clay" x="673.2" y="159.5" text-anchor="middle">57.58</text>
+<text class="cb-label" x="673.2" y="268" text-anchor="middle">E</text>
+<text class="cb-tag cb-sage" x="673.2" y="281" text-anchor="middle">+0.64</text>
+<line class="cb-axisline" x1="428" y1="252" x2="700" y2="252"/>
+<text class="cb-label" x="400" y="306">Top-5 이탈 질의(221건) 언어 특성 비중</text>
+<text class="cb-legend" x="400" y="327.5">비교 표현</text>
+<rect class="cb-track" x="480" y="318" width="168" height="11" rx="2"/>
+<rect class="cb-ochre" x="480" y="318" width="72.9" height="11" rx="2"/>
+<text class="cb-val" x="658" y="327.5">43.4%</text>
+<text class="cb-legend" x="400" y="349.5">소재/색상</text>
+<rect class="cb-track" x="480" y="340" width="168" height="11" rx="2"/>
+<rect class="cb-slate" x="480" y="340" width="60.8" height="11" rx="2"/>
+<text class="cb-val" x="658" y="349.5">36.2%</text>
+<text class="cb-legend" x="400" y="371.5">부정 표현</text>
+<rect class="cb-track" x="480" y="362" width="168" height="11" rx="2"/>
+<rect class="cb-clay" x="480" y="362" width="22.0" height="11" rx="2"/>
+<text class="cb-val" x="658" y="371.5">13.1%</text>
+<text class="cb-sub" x="400" y="396">Δ = 자동 확장 − 원문 Top-5 (%p) · set_macro</text>
+<rect class="cb-shadow" x="740" y="20" width="340" height="394" rx="10"/>
+<rect class="cb-card" x="740" y="18" width="340" height="394" rx="10"/>
+<text class="cb-num" x="760" y="42">03</text>
+<text class="cb-kicker" x="782" y="42">2025 · CATALOG AUDIT</text>
+<text class="cb-title" x="760" y="63">2025 신규 카탈로그 검수 (190종)</text>
+<text class="cb-sub" x="760" y="81">기존 180종 응답 코퍼스와 분리된 신규 세트</text>
+<line class="cb-rule" x1="760" y1="95" x2="1060" y2="95"/>
+<text class="cb-label" x="760" y="118">감성 원문 &amp; 검증 사진</text>
+<text class="cb-val" x="1060" y="118" text-anchor="end">190/190</text>
+<rect class="cb-track" x="760" y="127" width="300" height="22" rx="3"/>
+<rect class="cb-sage" x="760.0" y="127" width="95.9" height="22" rx="3"/>
+<text class="cb-seg" x="768.0" y="142">가전 62</text>
+<rect class="cb-sage" x="857.9" y="127" width="95.9" height="22" rx="3"/>
+<text class="cb-seg" x="865.9" y="142">뷰티 62</text>
+<rect class="cb-sage" x="955.8" y="127" width="104.2" height="22" rx="3"/>
+<text class="cb-seg" x="963.8" y="142">생활 66</text>
+<text class="cb-legend" x="760" y="164">감성 원문 190건 · 검증 사진 190/190</text>
+<text class="cb-label" x="760" y="192">INPUT 코드 조인</text>
+<text class="cb-val" x="1060" y="192" text-anchor="end">172/190</text>
+<rect class="cb-track" x="760" y="201" width="300" height="22" rx="3"/>
+<rect class="cb-sage" x="760.0" y="201" width="269.6" height="22" rx="3"/>
+<text class="cb-seg" x="768.0" y="216">일치 172</text>
+<rect class="cb-clay" x="1031.6" y="201" width="20.1" height="22" rx="3"/>
+<rect class="cb-ochre" x="1053.7" y="201" width="6.3" height="22" rx="3"/>
+<rect class="cb-sage" x="760.0" y="230.0" width="9" height="9" rx="2"/>
+<text class="cb-legend" x="774.0" y="238.0">일치 172</text>
+<rect class="cb-clay" x="831.0" y="230.0" width="9" height="9" rx="2"/>
+<text class="cb-legend" x="845.0" y="238.0">상충 14</text>
+<rect class="cb-ochre" x="895.8" y="230.0" width="9" height="9" rx="2"/>
+<text class="cb-legend" x="909.8" y="238.0">미연결 4</text>
+<text class="cb-label" x="760" y="266">중복 클러스터 분할</text>
+<text class="cb-val" x="1060" y="266" text-anchor="end">182 클러스터</text>
+<rect class="cb-track" x="760" y="275" width="300" height="22" rx="3"/>
+<rect class="cb-slate" x="760.0" y="275" width="181.2" height="22" rx="3"/>
+<text class="cb-seg" x="768.0" y="290">train 116</text>
+<rect class="cb-ochre" x="943.2" y="275" width="58.0" height="22" rx="3"/>
+<text class="cb-seg" x="951.2" y="290">val 38</text>
+<rect class="cb-sage" x="1003.2" y="275" width="56.8" height="22" rx="3"/>
+<text class="cb-seg" x="1011.2" y="290">test 36</text>
+<text class="cb-legend" x="760" y="312">클러스터 단위 train / val / test 배정</text>
+<rect class="cb-note" x="760" y="340" width="300" height="54" rx="6"/>
+<rect class="cb-note-bar" x="770" y="350" width="2" height="34" rx="1"/>
+<text class="cb-foot" x="780" y="363">복제 시편 8쌍(코드/사진 SHA-256) 동일 분할 배정</text>
+<text class="cb-foot" x="780" y="381">코드 미검증 18건은 INPUT 속성 조인 격리</text>
 </svg>
