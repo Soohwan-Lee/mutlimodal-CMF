@@ -9,6 +9,10 @@ import unittest
 from pathlib import Path
 from urllib.request import ProxyHandler, Request, build_opener
 
+from cmf.adapters.finetune import (
+    _partition_responses_strict,
+    paired_bootstrap_significance,
+)
 from cmf.adapters.multimodal import (
     CMFVisualFeatureBackend,
     CachedEmbeddingIndex,
@@ -201,6 +205,103 @@ class MultimodalRagAndFinetuneTests(unittest.TestCase):
         adp = AdapterCls(32)
         out = adp(q, dim_slice=16)
         self.assertEqual(tuple(out.shape), (4, 16))
+
+    @unittest.skipUnless(_HAS_TORCH, "Optional PyTorch not installed in base Python")
+    def test_inject_lora_layers_respects_min_layer_by_prefix(self):
+        import torch  # type: ignore[import-not-found]
+        from cmf.adapters.finetune import inject_lora_layers
+
+        class _Block(torch.nn.Module):
+            def __init__(self) -> None:
+                super().__init__()
+                self.q_proj = torch.nn.Linear(8, 8)
+                self.mlp = torch.nn.Linear(8, 8)
+
+        class _Enc(torch.nn.Module):
+            def __init__(self) -> None:
+                super().__init__()
+                self.layers = torch.nn.ModuleList([_Block() for _ in range(4)])
+                self.embedding_projection = torch.nn.Linear(8, 8)
+
+        class _Dummy(torch.nn.Module):
+            def __init__(self) -> None:
+                super().__init__()
+                self.language_model = _Enc()
+
+        m = _Dummy()
+        cnt = inject_lora_layers(
+            m,
+            torch,
+            target_substrings=("q_proj", "embedding_projection"),
+            min_layer_by_prefix={"language_model.layers.": 2},
+            rank=2,
+            alpha=4.0,
+        )
+        # Layers 2 and 3 q_proj (2 modules) + embedding_projection (1 module) = 3
+        self.assertEqual(cnt, 3)
+        self.assertFalse(hasattr(m.language_model.layers[0].q_proj, "lora_A"))
+        self.assertFalse(hasattr(m.language_model.layers[1].q_proj, "lora_A"))
+        self.assertTrue(hasattr(m.language_model.layers[2].q_proj, "lora_A"))
+        self.assertTrue(hasattr(m.language_model.layers[3].q_proj, "lora_A"))
+        self.assertTrue(hasattr(m.language_model.embedding_projection, "lora_A"))
+
+    @unittest.skipUnless(_HAS_TORCH, "Optional PyTorch not installed in base Python")
+    def test_fixed_infonce_false_negative_mask_and_fp32_lora_over_bf16(self):
+        import torch  # type: ignore[import-not-found]
+        from cmf.adapters.finetune import create_lora_linear_class, matryoshka_infonce_loss
+
+        F = torch.nn.functional
+        q = F.normalize(torch.tensor([[1.0, 0.0, 0.0, 0.0], [1.0, 0.05, 0.0, 0.0]]), dim=-1)
+        p = F.normalize(torch.tensor([[0.99, 0.0, 0.0, 0.0], [0.98, 0.05, 0.0, 0.0]]), dim=-1)
+        hard_far = F.normalize(torch.tensor([[0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]), dim=-1)
+        hard_close = F.normalize(torch.tensor([[0.995, 0.0, 0.0, 0.0], [0.99, 0.05, 0.0, 0.0]]), dim=-1)
+
+        loss_masked = matryoshka_infonce_loss(torch, q, p, hard_far, dims=(4,), specimen_ids=("S1", "S1"))
+        loss_unmasked = matryoshka_infonce_loss(torch, q, p, hard_far, dims=(4,), specimen_ids=("S1", "S2"))
+        loss_hard = matryoshka_infonce_loss(torch, q, p, hard_close, dims=(4,), specimen_ids=("S1", "S1"))
+        self.assertLess(float(loss_masked.item()), float(loss_unmasked.item()))
+        self.assertGreater(float(loss_hard.item()), float(loss_masked.item()))
+
+        LoRALinear = create_lora_linear_class(torch)
+        base = torch.nn.Linear(8, 8).to(torch.bfloat16)
+        lora = LoRALinear(base, rank=4, alpha=8.0)
+        self.assertEqual(lora.lora_A.dtype, torch.float32)
+        self.assertEqual(lora.lora_B.dtype, torch.float32)
+        x = torch.randn(2, 8, dtype=torch.bfloat16)
+        opt = torch.optim.SGD([lora.lora_A, lora.lora_B], lr=0.1)
+        loss1 = (lora(x) ** 2).sum()
+        loss1.backward()
+        opt.step()
+        opt.zero_grad()
+        loss2 = (lora(x) ** 2).sum()
+        loss2.backward()
+        self.assertGreater(float(lora.lora_A.grad.abs().sum().item()), 0.0)
+
+    def test_paired_bootstrap_significance_and_three_split_modes(self):
+        same = paired_bootstrap_significance([0.4, 0.5, 0.6, 0.4, 0.5, 0.6], [0.4, 0.5, 0.6, 0.4, 0.5, 0.6], n_resamples=300)
+        self.assertAlmostEqual(same["delta_mean"], 0.0)
+        self.assertFalse(same["significant_05"])
+
+        better = paired_bootstrap_significance([0.2] * 30, [0.55] * 30, n_resamples=500)
+        self.assertGreater(better["delta_mean"], 0.3)
+        self.assertTrue(better["significant_05"])
+        self.assertLess(better["p_value"], 0.01)
+
+        responses = [
+            (f"P{p}", f"S{s}", f"text-{p}-{s}")
+            for p in range(1, 11)
+            for s in range(1, 11)
+        ]
+        sets = {f"S{s}": ("A" if s <= 5 else "B") for s in range(1, 11)}
+        for mode in ("unseen_participant", "unseen_specimen", "double_unseen"):
+            sp = _partition_responses_strict(responses, sets, split_mode=mode, seed=42)
+            self.assertGreater(len(sp["train_rows"]), 0)
+            self.assertGreater(len(sp["val_rows"]), 0)
+            self.assertGreater(len(sp["test_rows"]), 0)
+            if mode in ("unseen_participant", "double_unseen"):
+                self.assertTrue(sp["train_parts"].isdisjoint(sp["test_parts"]))
+            if mode in ("unseen_specimen", "double_unseen"):
+                self.assertTrue(sp["train_specs"].isdisjoint(sp["test_specs"]))
 
     def test_ollama_multimodal_image_payload_and_prefix_formatting(self):
         captured: list[dict] = []
