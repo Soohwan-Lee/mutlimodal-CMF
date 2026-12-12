@@ -368,12 +368,18 @@
     const modes = meta.retrieval_modes || [];
     const item = (val, label, title) =>
       h("div.telemetry__item", title ? { title } : null, h("span.telemetry__val", val), h("span.telemetry__label", label));
+    const clusterSuffix = meta.physical_clusters && meta.physical_clusters !== meta.catalog_specimens
+      ? ` (${meta.physical_clusters} 클러스터)`
+      : "";
     setKids(
       $("#telemetry"),
-      item(String(meta.catalog_specimens), "시편"),
+      item(String(meta.catalog_specimens), `시편${clusterSuffix}`),
       item(String(meta.verified_photos), "검증 사진"),
       item(String(meta.verified_input_joins), "INPUT 검증"),
       item(String(modes.length), "검색 모드", modes.map(modeLabel).join(" · ")),
+      meta.semantic_encoder_model
+        ? item("ON", "임베딩 진단", String(meta.semantic_encoder_model))
+        : null,
       item(String(meta.dataset_hash || "").slice(0, 8), "hash", `dataset ${meta.dataset_hash} · engine ${meta.engine_version}`)
     );
 

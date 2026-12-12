@@ -899,17 +899,62 @@ def parse_cache_spec(spec: str) -> tuple[str, Path]:
 
 
 def _default_query_encoder(
-    model_id: str, *, ollama_model: str | None = None, backend: str = ""
+    model_id: str,
+    *,
+    ollama_model: str | None = None,
+    backend: str = "",
+    device: str = "auto",
+    local_files_only: bool = True,
 ) -> QueryEncoder:
     if ollama_model and ollama_model.strip():
         return OllamaEmbeddingBackend(model=ollama_model.strip())
     if backend == "transformers":
-        return TransformersEmbeddingBackend(model_id=model_id, local_files_only=True)
+        return TransformersEmbeddingBackend(
+            model_id=model_id,
+            device=device,
+            local_files_only=local_files_only,
+        )
     lowered = model_id.casefold()
     if "embeddinggemma" in lowered or lowered.startswith("hf:"):
         clean_id = model_id.removeprefix("hf:")
-        return EmbeddingGemma2Backend(model_id=clean_id, load_vision=True, load_audio=False)
+        return EmbeddingGemma2Backend(
+            model_id=clean_id,
+            device=device,
+            load_vision=True,
+            load_audio=False,
+        )
     return OllamaEmbeddingBackend(model=model_id)
+
+
+def register_cached_ranker_details(
+    engine: Any,
+    spec: str,
+    *,
+    ollama_model: str | None = None,
+    ollama_url: str = "http://127.0.0.1:11434",
+    matryoshka_dim: int | None = None,
+    encoder: QueryEncoder | None = None,
+    device: str = "auto",
+    local_files_only: bool = True,
+) -> tuple[str, CachedEmbeddingIndex, QueryEncoder]:
+    """Load an outside-repo CachedEmbeddingIndex, register it, and return (name, index, encoder)."""
+    name, cache_path = parse_cache_spec(spec)
+    index = CachedEmbeddingIndex.load(cache_path)
+    if encoder is None:
+        if ollama_model and ollama_model.strip():
+            encoder = OllamaEmbeddingBackend(model=ollama_model.strip(), base_url=ollama_url)
+        else:
+            encoder = _default_query_encoder(
+                index.model_id,
+                backend=index.backend,
+                device=device,
+                local_files_only=local_files_only,
+            )
+            if isinstance(encoder, OllamaEmbeddingBackend):
+                encoder = OllamaEmbeddingBackend(model=index.model_id, base_url=ollama_url)
+    ranker = build_embedding_ranker(index, encoder, matryoshka_dim=matryoshka_dim)
+    engine.register_ranker(name, ranker)
+    return name, index, encoder
 
 
 def register_cached_ranker(
@@ -920,19 +965,20 @@ def register_cached_ranker(
     ollama_url: str = "http://127.0.0.1:11434",
     matryoshka_dim: int | None = None,
     encoder: QueryEncoder | None = None,
+    device: str = "auto",
+    local_files_only: bool = True,
 ) -> str:
     """Load an outside-repo CachedEmbeddingIndex and register it on `CMFSearchEngine`."""
-    name, cache_path = parse_cache_spec(spec)
-    index = CachedEmbeddingIndex.load(cache_path)
-    if encoder is None:
-        if ollama_model and ollama_model.strip():
-            encoder = OllamaEmbeddingBackend(model=ollama_model.strip(), base_url=ollama_url)
-        else:
-            encoder = _default_query_encoder(index.model_id, backend=index.backend)
-            if isinstance(encoder, OllamaEmbeddingBackend):
-                encoder = OllamaEmbeddingBackend(model=index.model_id, base_url=ollama_url)
-    ranker = build_embedding_ranker(index, encoder, matryoshka_dim=matryoshka_dim)
-    engine.register_ranker(name, ranker)
+    name, _, _ = register_cached_ranker_details(
+        engine,
+        spec,
+        ollama_model=ollama_model,
+        ollama_url=ollama_url,
+        matryoshka_dim=matryoshka_dim,
+        encoder=encoder,
+        device=device,
+        local_files_only=local_files_only,
+    )
     return name
 
 

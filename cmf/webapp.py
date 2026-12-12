@@ -13,10 +13,15 @@ import secrets
 import threading
 import time
 from typing import Any
+from urllib.error import URLError
 from urllib.parse import parse_qs, unquote, urlparse
 import webbrowser
 
-from cmf.adapters.multimodal import OllamaEmbeddingBackend, register_cached_ranker
+from cmf.adapters.multimodal import (
+    OllamaEmbeddingBackend,
+    TransformersEmbeddingBackend,
+    register_cached_ranker_details,
+)
 from cmf.evidence import EvidenceCard, discover_default_workbook, load_evidence_cards
 from cmf.retrieval import CMFSearchEngine, select_diagnostic_pairs
 from cmf.sessions import (
@@ -87,6 +92,8 @@ class StudioContext:
     lock: threading.Lock
     study_lock: bool = False
     text_encoder: Callable[[Sequence[str]], Sequence[Sequence[float]]] | None = None
+    semantic_encoder_model: str = ""
+    physical_clusters: int = 0
 
     def ind_view(
         self,
@@ -169,25 +176,26 @@ class StudioContext:
         return payload
 
 
-def _build_safe_ollama_encoder(
-    model: str | None,
+def _build_safe_text_encoder(
+    backend: Any,
 ) -> Callable[[Sequence[str]], Sequence[Sequence[float]]] | None:
-    if not model or not model.strip():
+    if backend is None or not callable(getattr(backend, "encode_texts", None)):
         return None
-    backend = OllamaEmbeddingBackend(model.strip(), timeout=15.0)
     cache: dict[str, list[float]] = {}
+    enc_lock = threading.Lock()
 
     def _encode(texts: Sequence[str]) -> Sequence[Sequence[float]]:
-        missing = [t for t in texts if t not in cache]
-        if missing:
-            try:
-                vecs = backend.encode_texts(missing)
-                if len(vecs) == len(missing):
-                    for txt, vec in zip(missing, vecs):
-                        cache[txt] = vec
-            except (OSError, ValueError):
-                return ()
-        return [cache[t] for t in texts if t in cache]
+        with enc_lock:
+            missing = [t for t in texts if t not in cache]
+            if missing:
+                try:
+                    vecs = backend.encode_texts(missing)
+                    if len(vecs) == len(missing):
+                        for txt, vec in zip(missing, vecs):
+                            cache[txt] = [float(x) for x in vec]
+                except (OSError, ValueError, RuntimeError, URLError):
+                    return ()
+            return [cache[t] for t in texts if t in cache]
 
     return _encode
 
@@ -199,20 +207,46 @@ def build_context(
     sessions_dir: Path | None = None,
     embedding_caches: tuple[str, ...] = (),
     ollama_model: str | None = None,
+    transformers_model: str | None = None,
+    device: str = "auto",
     matryoshka_dim: int | None = None,
     study_lock: bool = False,
 ) -> StudioContext:
     cards = load_evidence_cards(catalog_dir.expanduser(), workbook_path=workbook_path)
     engine = CMFSearchEngine(cards)
+    primary_cache_encoder: Any = None
+    primary_cache_model = ""
     for spec in embedding_caches:
-        register_cached_ranker(
+        _, idx, enc = register_cached_ranker_details(
             engine,
             spec,
             ollama_model=ollama_model,
             matryoshka_dim=matryoshka_dim,
+            device=device,
         )
+        if primary_cache_encoder is None and callable(getattr(enc, "encode_texts", None)):
+            primary_cache_encoder = enc
+            primary_cache_model = idx.model_id
+
+    semantic_backend: Any = None
+    semantic_model = ""
+    if transformers_model and transformers_model.strip():
+        semantic_model = transformers_model.strip()
+        semantic_backend = TransformersEmbeddingBackend(
+            model_id=semantic_model,
+            device=device,
+            local_files_only=True,
+        )
+    elif ollama_model and ollama_model.strip():
+        semantic_model = ollama_model.strip()
+        semantic_backend = OllamaEmbeddingBackend(model=semantic_model, timeout=15.0)
+    elif primary_cache_encoder is not None:
+        semantic_backend = primary_cache_encoder
+        semantic_model = primary_cache_model
+
     dataset_hash = _compute_dataset_hash(cards)
     engine_version = git_head_short() or "local"
+    physical_clusters = len({c.physical_cluster_id or sid for sid, c in cards.items()})
     store = SessionStore(
         sessions_dir or DEFAULT_SESSIONS_DIR,
         dataset_hash=dataset_hash,
@@ -227,7 +261,9 @@ def build_context(
         engine_version=engine_version,
         lock=threading.Lock(),
         study_lock=bool(study_lock),
-        text_encoder=_build_safe_ollama_encoder(ollama_model),
+        text_encoder=_build_safe_text_encoder(semantic_backend),
+        semantic_encoder_model=semantic_model,
+        physical_clusters=physical_clusters,
     )
 
 
@@ -386,6 +422,8 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
             self._send_error_json(HTTPStatus.FORBIDDEN, str(exc))
         except ValueError as exc:
             self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
+        except (RuntimeError, URLError) as exc:
+            self._send_error_json(HTTPStatus.SERVICE_UNAVAILABLE, str(exc))
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
@@ -417,6 +455,8 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
             self._send_error_json(HTTPStatus.FORBIDDEN, str(exc))
         except (ValueError, json.JSONDecodeError) as exc:
             self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
+        except (RuntimeError, URLError) as exc:
+            self._send_error_json(HTTPStatus.SERVICE_UNAVAILABLE, str(exc))
 
     def _resolve_grp_auth(
         self, session: Mapping[str, Any], query: Mapping[str, list[str]]
@@ -444,6 +484,7 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
             HTTPStatus.OK,
             {
                 "catalog_specimens": len(cards),
+                "physical_clusters": self.context.physical_clusters or len(cards),
                 "verified_photos": sum(c.image_ref is not None for c in cards.values()),
                 "verified_input_joins": sum(
                     c.input_join_status == "verified_code_match" for c in cards.values()
@@ -451,6 +492,7 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                 "dataset_hash": self.context.dataset_hash,
                 "engine_version": self.context.engine_version,
                 "study_lock": self.context.study_lock,
+                "semantic_encoder_model": self.context.semantic_encoder_model,
                 "retrieval_modes": list(self.context.engine.available_modes()),
                 "ind_conditions": ["list", "free_compare", "diagnostic_pair"],
                 "grp_conditions": [
@@ -1176,6 +1218,8 @@ def create_server(
     sessions_dir: Path | None = None,
     embedding_caches: tuple[str, ...] = (),
     ollama_model: str | None = None,
+    transformers_model: str | None = None,
+    device: str = "auto",
     matryoshka_dim: int | None = None,
     study_lock: bool = False,
 ) -> tuple[ThreadingHTTPServer, StudioContext]:
@@ -1191,6 +1235,8 @@ def create_server(
         sessions_dir=sessions_dir,
         embedding_caches=embedding_caches,
         ollama_model=ollama_model,
+        transformers_model=transformers_model,
+        device=device,
         matryoshka_dim=matryoshka_dim,
         study_lock=study_lock,
     )
@@ -1212,6 +1258,16 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional outside-repo cache spec (<name>=<path> or <path>) to expose in studio modes",
     )
     parser.add_argument("--ollama-model", help="Optional Ollama model override for cached dense modes")
+    parser.add_argument(
+        "--transformers-model",
+        help="Optional local cached HuggingFace model ID (e.g., BAAI/bge-m3) for Track B semantic similarity",
+    )
+    parser.add_argument(
+        "--device",
+        default="auto",
+        choices=("auto", "cpu", "mps", "cuda"),
+        help="Device for optional local Transformers backend (default: auto)",
+    )
     parser.add_argument("--matryoshka-dim", type=int, help="Optional Matryoshka truncation dim")
     parser.add_argument(
         "--study-lock",
@@ -1233,6 +1289,8 @@ def main(argv: list[str] | None = None) -> int:
             sessions_dir=args.sessions_dir,
             embedding_caches=tuple(args.embedding_cache),
             ollama_model=args.ollama_model,
+            transformers_model=args.transformers_model,
+            device=args.device,
             matryoshka_dim=args.matryoshka_dim,
             study_lock=args.study_lock,
         )
@@ -1242,9 +1300,11 @@ def main(argv: list[str] | None = None) -> int:
     actual_host, actual_port = server.server_address[:2]
     url = f"http://{actual_host}:{actual_port}/"
     photos = sum(c.image_ref is not None for c in context.cards.values())
+    semantic_note = f", semantic={context.semantic_encoder_model}" if context.semantic_encoder_model else ""
     print(
         f"CMF Studio ready at {url} "
-        f"(specimens={len(context.cards)}, verified_photos={photos}, hash={context.dataset_hash})"
+        f"(specimens={len(context.cards)}, clusters={context.physical_clusters}, "
+        f"verified_photos={photos}{semantic_note}, hash={context.dataset_hash})"
     )
     if args.open:
         webbrowser.open(url)

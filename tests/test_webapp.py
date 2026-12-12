@@ -429,6 +429,50 @@ class WebAppTests(unittest.TestCase):
             )
         self.assertEqual(reveal_err.exception.code, 403)
 
+    def test_cached_ranker_wires_semantic_encoder_and_503_guard(self):
+        from cmf.adapters.multimodal import CachedEmbeddingIndex
+        from cmf.webapp import build_context
+
+        cache_path = Path(self.sessions_tmp.name) / "mock-bge.json"
+        CachedEmbeddingIndex(
+            model_id="BAAI/bge-m3",
+            backend="transformers",
+            modality="text",
+            dim=2,
+            vectors={"가전:1": [1.0, 0.0], "가전:2": [0.0, 1.0], "뷰티:1": [0.7, 0.7]},
+        ).save(cache_path)
+
+        ctx = build_context(
+            Path(self.catalog_tmp.name),
+            workbook_path=None,
+            sessions_dir=Path(self.sessions_tmp.name) / "sessions_dense",
+            embedding_caches=(f"bge={cache_path}",),
+        )
+        self.assertIn("bge", ctx.engine.available_modes())
+        self.assertIn("rrf_all", ctx.engine.available_modes())
+        self.assertEqual(ctx.semantic_encoder_model, "BAAI/bge-m3")
+        self.assertIsNotNone(ctx.text_encoder)
+        self.assertEqual(ctx.physical_clusters, 4)
+
+        # Registering a failing external ranker returns 503 JSON instead of 500
+        def _broken_ranker(_query: str):
+            raise RuntimeError("External backend unavailable")
+
+        self.context.engine.register_ranker("broken", _broken_ranker)
+        _, _, created = self._request(
+            "/api/ind/sessions",
+            method="POST",
+            body={"condition": "diagnostic_pair", "retrieval_mode": "raw", "raw_brief": "테스트"},
+        )
+        sid = created["session"]["session_id"]
+        with self.assertRaises(HTTPError) as err:
+            self._request(
+                f"/api/ind/sessions/{sid}/search",
+                method="POST",
+                body={"raw_brief": "테스트", "retrieval_mode": "broken"},
+            )
+        self.assertEqual(err.exception.code, 503)
+
 
 if __name__ == "__main__":
     unittest.main()
