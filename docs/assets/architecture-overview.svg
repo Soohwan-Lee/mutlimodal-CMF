@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 360" width="780" height="251" role="img" aria-label="Multimodal CMF 시스템 아키텍처">
+<style>
+  .bg { fill: #f5f3ee; }
+  .box { fill: #ffffff; stroke: #bdb5a5; stroke-width: 1.4; }
+  .box-accent { fill: #e6eff5; stroke: #1f4d6b; stroke-width: 1.5; }
+  .box-sage { fill: #e6f2ec; stroke: #245c43; stroke-width: 1.5; }
+  .box-amber { fill: #fbf2de; stroke: #82520f; stroke-width: 1.5; }
+  .h { font: 700 13px system-ui, -apple-system, sans-serif; fill: #1a1d21; }
+  .b { font: 500 11px system-ui, -apple-system, sans-serif; fill: #3b424d; }
+  .k { font: 700 10px ui-monospace, SFMono-Regular, monospace; fill: #59606b; letter-spacing: 0.05em; }
+  .arrow { stroke: #1f4d6b; stroke-width: 1.8; fill: none; marker-end: url(#arr); }
+  .dashed { stroke: #82520f; stroke-width: 1.4; stroke-dasharray: 4 3; fill: none; marker-end: url(#arr); }
+</style>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#1f4d6b"/></marker></defs>
+<rect class="bg" x="0" y="0" width="1120" height="360" rx="12"/>
+<rect class="box" x="24" y="34" width="225" height="128" rx="9"/>
+<text class="k" x="38" y="56">DATA ASSET A (PRIVATE)</text>
+<text class="h" x="38" y="76">2025 카탈로그 · 워크북</text>
+<text class="b" x="38" y="98">• 190종 감성원문 + 190 검증사진</text>
+<text class="b" x="38" y="117">• INPUT 코드검증 172 / 격리 18</text>
+<text class="b" x="38" y="136">• cmf.evidence · cmf.workbook</text>
+<rect class="box" x="24" y="194" width="225" height="130" rx="9"/>
+<text class="k" x="38" y="216">DATA ASSET B (SEPARATE)</text>
+<text class="h" x="38" y="236">선행 응답 코퍼스</text>
+<text class="b" x="38" y="258">• 180종(A–E) × 112명 = 4,032건</text>
+<text class="b" x="38" y="277">• 세트 동일가중 set_macro</text>
+<text class="b" x="38" y="296">• cmf.splits · cmf.evaluation</text>
+<rect class="box-accent" x="295" y="34" width="250" height="148" rx="9"/>
+<text class="k" x="309" y="56">SEARCH &amp; DIAGNOSTIC CORE</text>
+<text class="h" x="309" y="76">부정어 분리 · RRF · 대비쌍</text>
+<text class="b" x="309" y="98">• 한국어 부정어 자동 분리/감점</text>
+<text class="b" x="309" y="117">• RRF(원문 BM25 + 검증속성)</text>
+<text class="b" x="309" y="136">• 구조속성 1개 집중 대비쌍 선택</text>
+<text class="b" x="309" y="155">• cmf.retrieval · register_ranker</text>
+<rect class="box-amber" x="295" y="204" width="250" height="120" rx="9"/>
+<text class="k" x="309" y="226">BENCHMARK &amp; M3 HOOKS</text>
+<text class="h" x="309" y="246">독립 질의 평가 · 멀티모달</text>
+<text class="b" x="309" y="268">• cmf.benchmark (Recall@20, nDCG@5)</text>
+<text class="b" x="309" y="287">• avoid_violation@5 · 지연 p50/p95</text>
+<text class="b" x="309" y="306">• EmbeddingGemma 2 / Qwen3-VL 대비</text>
+<rect class="box" x="590" y="34" width="225" height="290" rx="9"/>
+<text class="k" x="604" y="56">STATE &amp; M2 TELEMETRY</text>
+<text class="h" x="604" y="76">세션 · 프라이버시 · 로그</text>
+<text class="b" x="604" y="98">• cmf.sessions (저장소 밖 0o600)</text>
+<text class="b" x="604" y="117">• *.state.json + *.events.jsonl</text>
+<text class="b" x="604" y="136">• 인과/노출순서/승인상태 기록</text>
+<text class="b" x="604" y="155">• 개인 Undo 스택 &amp; 전이 검증</text>
+<text class="b" x="604" y="174">• 팀 동시공개 전 응답 격리</text>
+<text class="b" x="604" y="193">• 상호예측 Brier · 규칙버전 v+1</text>
+<text class="b" x="604" y="212">• 독립 질의 independent_queries</text>
+<rect class="box-sage" x="860" y="34" width="236" height="136" rx="9"/>
+<text class="k" x="874" y="56">TRACK A · WEB STUDIO</text>
+<text class="h" x="874" y="76">Ind · 개인 의도 스튜디오</text>
+<text class="b" x="874" y="98">• 가설 공개 잠금 (첫 선택 후 공개)</text>
+<text class="b" x="874" y="117">• 사진 포커스 핀 (x,y) · 근거 모달</text>
+<text class="b" x="874" y="136">• 카드 순서 고정 · 브리프 .md/.json</text>
+<rect class="box-sage" x="860" y="188" width="236" height="136" rx="9"/>
+<text class="k" x="874" y="210">TRACK B · WEB STUDIO</text>
+<text class="h" x="874" y="230">Grp · 팀 공동 기준 스튜디오</text>
+<text class="b" x="874" y="252">• 비공개 제출 → 동시 공개</text>
+<text class="b" x="874" y="271">• 2×2 불일치 진단 · AI 초안→승인</text>
+<text class="b" x="874" y="290">• 규칙 경계 반례 · 블라인드 독립심사</text>
+<line class="arrow" x1="249" y1="98" x2="293" y2="98"/>
+<line class="arrow" x1="249" y1="260" x2="293" y2="260"/>
+<line class="arrow" x1="545" y1="108" x2="588" y2="108"/>
+<line class="dashed" x1="545" y1="264" x2="588" y2="264"/>
+<line class="arrow" x1="815" y1="102" x2="858" y2="102"/>
+<line class="arrow" x1="815" y1="256" x2="858" y2="256"/>
+</svg>

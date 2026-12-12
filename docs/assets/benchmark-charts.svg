@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 430" width="780" height="305" role="img" aria-label="CMF 정량 평가 및 데이터 검수 차트">
+<style>
+  .bg { fill: #f5f3ee; }
+  .card { fill: #ffffff; stroke: #dcd6ca; stroke-width: 1.2; }
+  .title { font: 700 14px system-ui, -apple-system, sans-serif; fill: #1a1d21; }
+  .sub { font: 500 11px system-ui, -apple-system, sans-serif; fill: #59606b; }
+  .label { font: 600 11.5px system-ui, -apple-system, sans-serif; fill: #1a1d21; }
+  .val { font: 700 11px ui-monospace, SFMono-Regular, monospace; fill: #1a1d21; }
+  .grid { stroke: #efece4; stroke-width: 1; }
+  .slate { fill: #1f4d6b; }
+  .sage { fill: #245c43; }
+  .terra { fill: #943b27; }
+  .amber { fill: #c48420; }
+  .muted { fill: #c8c1b4; }
+</style>
+<rect class="bg" x="0" y="0" width="1100" height="430" rx="12"/>
+<rect class="card" x="20" y="18" width="340" height="394" rx="10"/>
+<text class="title" x="38" y="44">1. 확정 선행 신호 (36개 세트 평균)</text>
+<text class="sub" x="38" y="62">openai-3-large vs 라벨 무작위화 대조</text>
+<text class="label" x="38" y="95">판별 AUC</text>
+<rect x="38" y="105" width="210" height="18" rx="4" fill="#efece4"/>
+<rect class="sage" x="38" y="105" width="203.7" height="18" rx="4"/>
+<text class="val" x="256" y="118">97.0%</text>
+<rect class="muted" x="38" y="127" width="104.8" height="12" rx="3"/>
+<text class="sub" x="150.8" y="137">셔플 49.9%</text>
+<text class="label" x="38" y="173">Top-5 적중</text>
+<rect x="38" y="183" width="210" height="18" rx="4" fill="#efece4"/>
+<rect class="sage" x="38" y="183" width="201.6" height="18" rx="4"/>
+<text class="val" x="256" y="196">96.0%</text>
+<rect class="muted" x="38" y="205" width="29.0" height="12" rx="3"/>
+<text class="sub" x="75.0" y="215">셔플 13.8%</text>
+<text class="label" x="38" y="251">Top-1 적중</text>
+<rect x="38" y="261" width="210" height="18" rx="4" fill="#efece4"/>
+<rect class="slate" x="38" y="261" width="144.1" height="18" rx="4"/>
+<text class="val" x="256" y="274">68.6%</text>
+<rect class="muted" x="38" y="283" width="5.9" height="12" rx="3"/>
+<text class="sub" x="51.9" y="293">셔플 2.8%</text>
+<text class="sub" x="38" y="376">응답 수 민감도(Top-1): 1명 10.8% → 10명 64.5%</text>
+<text class="sub" x="38" y="394">키워드 축약 시 세트 Gap 하락: .041 → .023</text>
+<rect class="card" x="380" y="18" width="340" height="394" rx="10"/>
+<text class="title" x="398" y="44">2. M0 텍스트 LOPO (112명 · 4,032질의)</text>
+<text class="sub" x="398" y="62">원문 BM25 53.12% vs 자동 확장 51.91% (-1.21%p)</text>
+<line class="grid" x1="424" y1="215.0" x2="700" y2="215.0"/>
+<text class="sub" x="396" y="219.0">0%</text>
+<line class="grid" x1="424" y1="175.0" x2="700" y2="175.0"/>
+<text class="sub" x="396" y="179.0">25%</text>
+<line class="grid" x1="424" y1="135.0" x2="700" y2="135.0"/>
+<text class="sub" x="396" y="139.0">50%</text>
+<line class="grid" x1="424" y1="95.0" x2="700" y2="95.0"/>
+<text class="sub" x="396" y="99.0">75%</text>
+<rect class="slate" x="436" y="124.4" width="16" height="90.6" rx="3"/>
+<rect class="terra" x="454" y="125.3" width="16" height="89.7" rx="3"/>
+<text class="label" x="448" y="231">A</text>
+<rect class="slate" x="488" y="125.3" width="16" height="89.7" rx="3"/>
+<rect class="terra" x="506" y="127.5" width="16" height="87.5" rx="3"/>
+<text class="label" x="500" y="231">B</text>
+<rect class="slate" x="540" y="131.5" width="16" height="83.5" rx="3"/>
+<rect class="terra" x="558" y="134.6" width="16" height="80.4" rx="3"/>
+<text class="label" x="552" y="231">C</text>
+<rect class="slate" x="592" y="144.9" width="16" height="70.1" rx="3"/>
+<rect class="terra" x="610" y="149.5" width="16" height="65.5" rx="3"/>
+<text class="label" x="604" y="231">D</text>
+<rect class="slate" x="644" y="123.9" width="16" height="91.1" rx="3"/>
+<rect class="terra" x="662" y="122.9" width="16" height="92.1" rx="3"/>
+<text class="label" x="656" y="231">E</text>
+<rect class="slate" x="424" y="242" width="10" height="10" rx="2"/>
+<text class="sub" x="438" y="251">원문 BM25</text>
+<rect class="terra" x="514" y="242" width="10" height="10" rx="2"/>
+<text class="sub" x="528" y="251">자동 확장 (-221 이탈 / +171 진입)</text>
+<text class="label" x="398" y="286">Top-5 이탈 질의(221건) 언어 특성 비중</text>
+<text class="sub" x="398" y="310">비교 표현</text>
+<rect x="468" y="298" width="175" height="15" rx="3" fill="#efece4"/>
+<rect class="amber" x="468" y="298" width="76.0" height="15" rx="3"/>
+<text class="val" x="652" y="310">43.4%</text>
+<text class="sub" x="398" y="338">소재/색상</text>
+<rect x="468" y="326" width="175" height="15" rx="3" fill="#efece4"/>
+<rect class="slate" x="468" y="326" width="63.4" height="15" rx="3"/>
+<text class="val" x="652" y="338">36.2%</text>
+<text class="sub" x="398" y="366">부정 표현</text>
+<rect x="468" y="354" width="175" height="15" rx="3" fill="#efece4"/>
+<rect class="terra" x="468" y="354" width="22.9" height="15" rx="3"/>
+<text class="val" x="652" y="366">13.1%</text>
+<rect class="card" x="740" y="18" width="340" height="394" rx="10"/>
+<text class="title" x="758" y="44">3. 2025 신규 카탈로그 검수 (190종)</text>
+<text class="sub" x="758" y="62">가전 62 · 뷰티 62 · 생활 66 (기존 180종과 분리)</text>
+<text class="label" x="758" y="95">감성 원문 &amp; 검증 사진</text>
+<rect class="sage" x="758.0" y="105" width="290.0" height="22" rx="3"/>
+<text class="sub" x="758" y="143">190/190</text>
+<text class="label" x="758" y="177">INPUT 코드 조인</text>
+<rect class="sage" x="758.0" y="187" width="262.5" height="22" rx="3"/>
+<rect class="terra" x="1020.5" y="187" width="21.4" height="22" rx="3"/>
+<rect class="amber" x="1041.9" y="187" width="6.1" height="22" rx="3"/>
+<text class="sub" x="758" y="225">일치 172 · 상충 14 · 미연결 4</text>
+<text class="label" x="758" y="259">중복 클러스터 분할</text>
+<rect class="slate" x="758.0" y="269" width="177.1" height="22" rx="3"/>
+<rect class="amber" x="935.1" y="269" width="58.0" height="22" rx="3"/>
+<rect class="sage" x="993.1" y="269" width="54.9" height="22" rx="3"/>
+<text class="sub" x="758" y="307">train 116 · val 38 · test 36</text>
+<text class="sub" x="758" y="376">복제 시편 8쌍(코드/사진 SHA-256) 동일 분할 배정</text>
+<text class="sub" x="758" y="394">코드 미검증 18건은 INPUT 속성 조인 격리</text>
+</svg>
