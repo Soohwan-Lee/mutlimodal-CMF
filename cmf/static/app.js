@@ -877,11 +877,16 @@
       if (exp && exp.terms && exp.terms.length) {
         const keep = new Set(indCfg().keep_terms);
         nodes.push(
-          signal(
-            "slate",
-            "layers",
-            "카탈로그 근거 확장 제안 · 자동 적용 안 함",
-            [
+          h(
+            "details.signal-details",
+            h(
+              "summary.signal-details__summary",
+              icon("layers"),
+              h("span", `카탈로그 근거 확장 제안 · ${exp.terms.length}개 표현 (자동 적용 안 함)`),
+              h("span.signal-details__hint", "펼쳐서 유지어 추가")
+            ),
+            h(
+              "div.signal-details__body",
               h("p.signal__text", "상위 시편의 원문에서 함께 쓰인 표현입니다. 직접 눌러야 유지 키워드로 추가됩니다."),
               h(
                 "div.chips",
@@ -899,8 +904,8 @@
                     )
                   );
                 })
-              ),
-            ]
+              )
+            )
           )
         );
       }
@@ -2110,7 +2115,8 @@
 
   // ---- Step 3 · reveal & diagnosis -------------------------------------------
   function quadrant(d) {
-    const wordsSame = Number(d.lexical_similarity) >= LEX_SAME;
+    const hasSem = d.semantic_similarity !== null && d.semantic_similarity !== undefined;
+    const wordsSame = Number(d.lexical_similarity) >= LEX_SAME || (hasSem && Number(d.semantic_similarity) >= 0.64);
     const picksSame = Number(d.pick_jaccard) >= PICK_SAME;
     const cell = (ws, ps, label) => h(`div.quad__cell${ws === wordsSame && ps === picksSame ? ".is-hit" : ""}`, label);
     return h(
@@ -2128,7 +2134,7 @@
         h("div.quad__axis-x", "같은 선택"),
         h("div.quad__axis-x", "다른 선택")
       ),
-      h("p.quad__caption", `어휘 ≥ ${LEX_SAME} · 선택 ≥ ${PICK_SAME}`)
+      h("p.quad__caption", hasSem ? `어휘 ≥ ${LEX_SAME} · 의미 ≥ 0.64 · 선택 ≥ ${PICK_SAME}` : `어휘 ≥ ${LEX_SAME} · 선택 ≥ ${PICK_SAME}`)
     );
   }
 
