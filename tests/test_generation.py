@@ -1,6 +1,6 @@
 import unittest
 
-from cmf.generation import RetrievalIndex, rank
+from cmf.generation import RetrievalIndex, contrast_facets, group_shortlist, rank
 
 
 class RetrievalTests(unittest.TestCase):
@@ -30,3 +30,33 @@ class RetrievalTests(unittest.TestCase):
         index = RetrievalIndex(self.documents)
         self.assertEqual(index.expand("철재").terms, ())
         self.assertEqual(index.rank("철재", expand=True), index.rank("철재"))
+
+
+class GroupRecommendationTests(unittest.TestCase):
+    def test_minority_option_enters_shortlist(self):
+        rankings = {
+            "member1": [("x", 10.0), ("y", 9.0), ("z", 0.0)],
+            "member2": [("x", 2.0), ("y", 1.8), ("z", 0.0)],
+            "member3": [("z", 1.0), ("x", 0.0), ("y", 0.0)],
+        }
+        average = group_shortlist(rankings, 2, minority_aware=False)
+        shortlist = group_shortlist(rankings, 2)
+        self.assertEqual([pick.specimen_id for pick in average], ["x", "y"])
+        self.assertEqual([pick.specimen_id for pick in shortlist], ["x", "z"])
+        self.assertEqual(shortlist[1].representative_for, ("member3",))
+
+    def test_shortlist_keeps_stable_ties_and_allows_empty_inputs(self):
+        rankings = {"member": [("b", 0.0), ("a", 0.0)]}
+        self.assertEqual(group_shortlist({}, 3), [])
+        self.assertEqual(group_shortlist(rankings, 0), [])
+        self.assertEqual(group_shortlist({"member": []}, 1, minority_aware=False), [])
+        picks = group_shortlist(rankings, 4)
+        self.assertEqual([pick.specimen_id for pick in picks], ["a", "b"])
+        self.assertEqual(picks[0].representative_for, ())
+
+    def test_contrast_uses_shared_facets_with_observed_values(self):
+        facets = {
+            "a": {"material": "금속", "finish": " MATT ", "category": "", "texture": "요철"},
+            "b": {"material": "플라스틱", "finish": "matt", "category": "기타"},
+        }
+        self.assertEqual(contrast_facets(facets, "a", "b"), {"material": ("금속", "플라스틱")})

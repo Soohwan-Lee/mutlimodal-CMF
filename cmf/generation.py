@@ -1,7 +1,7 @@
 """Deterministic text retrieval and recommendation for CMF specimens."""
 
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 import math
 import re
@@ -141,3 +141,106 @@ def rank(
 ) -> list[tuple[str, float]]:
     """Rank specimens for a single query."""
     return RetrievalIndex(documents).rank(query, expand)
+
+
+@dataclass(frozen=True)
+class GroupPick:
+    specimen_id: str
+    mean_score: float
+    member_scores: dict[str, float]
+    representative_for: tuple[str, ...]
+
+
+def group_shortlist(
+    rankings: Mapping[str, Sequence[tuple[str, float]]],
+    k: int,
+    minority_aware: bool = True,
+) -> list[GroupPick]:
+    """Select specimens using mean relevance or coverage across group members.
+
+    Coverage is each member's highest normalized score among selected specimens.
+    At each step, compare the resulting coverage scores from lowest to highest.
+    """
+    if k <= 0 or not rankings:
+        return []
+
+    member_scores: dict[str, dict[str, float]] = {}
+    for member, ranking in sorted(rankings.items()):
+        scores: dict[str, float] = {}
+        for specimen_id, score in ranking:
+            scores[specimen_id] = max(scores.get(specimen_id, 0.0), score)
+        maximum = max(scores.values(), default=0.0) or 1.0
+        member_scores[member] = {
+            specimen_id: score / maximum for specimen_id, score in scores.items()
+        }
+
+    candidates = sorted({specimen_id for scores in member_scores.values() for specimen_id in scores})
+    candidate_scores = {
+        specimen_id: {
+            member: scores.get(specimen_id, 0.0) for member, scores in member_scores.items()
+        }
+        for specimen_id in candidates
+    }
+    means = {
+        specimen_id: sum(scores.values()) / len(member_scores)
+        for specimen_id, scores in candidate_scores.items()
+    }
+
+    if minority_aware:
+        selected = []
+        best_scores = dict.fromkeys(member_scores, 0.0)
+        for _ in range(min(k, len(candidates))):
+            chosen = max(
+                candidates,
+                key=lambda specimen_id: (
+                    sorted(
+                        max(best_scores[member], score)
+                        for member, score in candidate_scores[specimen_id].items()
+                    ),
+                    means[specimen_id],
+                ),
+            )
+            candidates.remove(chosen)
+            selected.append(chosen)
+            for member, score in candidate_scores[chosen].items():
+                best_scores[member] = max(best_scores[member], score)
+    else:
+        selected = sorted(candidates, key=lambda specimen_id: (-means[specimen_id], specimen_id))[:k]
+        best_scores = {
+            member: max((scores.get(specimen_id, 0.0) for specimen_id in selected), default=0.0)
+            for member, scores in member_scores.items()
+        }
+
+    return [
+        GroupPick(
+            specimen_id=specimen_id,
+            mean_score=means[specimen_id],
+            member_scores=candidate_scores[specimen_id],
+            representative_for=tuple(
+                member
+                for member, score in candidate_scores[specimen_id].items()
+                if score > 0.0 and score == best_scores[member]
+            ),
+        )
+        for specimen_id in selected
+    ]
+
+
+def contrast_facets(
+    documents: Mapping[str, Mapping[str, str]], first_id: str, second_id: str
+) -> dict[str, tuple[str, str]]:
+    """Return differing facet values observed for both specimens."""
+    first = documents[first_id]
+    second = documents[second_id]
+    differences = {}
+    for facet in sorted(first.keys() & second.keys()):
+        first_value = first[facet].strip()
+        second_value = second[facet].strip()
+        normalized = {_facet_value(first_value), _facet_value(second_value)}
+        if len(normalized) == 2 and "" not in normalized:
+            differences[facet] = (first_value, second_value)
+    return differences
+
+
+def _facet_value(value: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
