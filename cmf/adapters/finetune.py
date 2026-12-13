@@ -9,6 +9,7 @@ import math
 import os
 from pathlib import Path
 from random import Random
+import re
 from statistics import median
 import sys
 import time
@@ -18,6 +19,13 @@ from cmf.evaluation import rank_metrics
 from cmf.evidence import EvidenceCard, discover_default_workbook, load_evidence_cards
 from cmf.generation import RetrievalIndex
 from cmf.ingest import load_response_sets, load_responses
+from cmf.properties import (
+    SpecimenPropertyProfile,
+    compute_property_similarity,
+    extract_specimen_properties,
+    parse_property_query,
+    score_property_compatibility,
+)
 from cmf.retrieval import reciprocal_rank_fusion, select_diagnostic_pairs
 from cmf.splits import (
     DEFAULT_CATALOG,
@@ -1912,6 +1920,731 @@ def run_embeddinggemma2_lora(
             "bootstrap_768d_mrr": paired_bootstrap_significance(base_test_rr, lora_test_rr, n_resamples=5000),
             "bootstrap_768d_r5": paired_bootstrap_significance(base_test_r5, lora_test_r5, n_resamples=5000),
         },
+    }
+    if out_path is not None:
+        _save_outside_json(out_path, report)
+    return report
+
+
+_SENT_SPLIT_V2_RE = re.compile(r"(?<!\d)[.?!\n]+|(?<=\D)\.(?=\s|$)")
+_FACET_SENT_RE = re.compile(
+    r"(색|톤|컬러|질감|촉감|무광|유광|광택|매트|패턴|입자|결|금속|메탈|플라스틱|우드|가죽|패브릭|세라믹|유리|가전|뷰티|손잡이|케이스|용기)"
+)
+
+
+def build_multi_view_queries(card: EvidenceCard) -> list[tuple[str, str]]:
+    """Build deterministic length/aspect query views from a single specimen (strictly post-split)."""
+    raw = str(card.affective_text or "").strip()
+    if not raw:
+        return []
+    views: list[tuple[str, str]] = [("full", raw)]
+    sents = [s.strip() for s in _SENT_SPLIT_V2_RE.split(raw) if len(s.strip()) >= 8]
+    if sents:
+        views.append(("first_sentence", sents[0]))
+        if len(sents) >= 2 and sents[-1] != sents[0]:
+            views.append(("tail_sentence", sents[-1]))
+        focused = ". ".join(s for s in sents if _FACET_SENT_RE.search(s))
+        if focused and focused not in (raw, sents[0], sents[-1]):
+            views.append(("facet_focused", focused))
+    return views
+
+
+def soft_multi_positive_matryoshka_loss(
+    torch: Any,
+    q: Any,
+    pos_d: Any,
+    hard_neg_d: Any | None = None,
+    soft_sim_matrix: Any | None = None,
+    *,
+    dims: Sequence[int] = (128, 256, 512, 768),
+    temperature: float = 0.05,
+    soft_alpha: float = 0.22,
+    specimen_ids: Sequence[str] | None = None,
+) -> Any:
+    """Symmetric Matryoshka soft multi-positive contrastive loss preserving compatible CMF alternatives."""
+    F = torch.nn.functional
+    full_dim = int(q.shape[-1])
+    active_dims = sorted({min(int(d), full_dim) for d in dims if int(d) > 0} | {full_dim})
+    bsz = int(q.shape[0])
+
+    eye = torch.eye(bsz, device=q.device, dtype=torch.float32)
+    if specimen_ids is not None and len(specimen_ids) == bsz:
+        same = torch.tensor(
+            [[1.0 if specimen_ids[i] == specimen_ids[j] else 0.0 for j in range(bsz)] for i in range(bsz)],
+            device=q.device,
+            dtype=torch.float32,
+        )
+        diag_mass = same / same.sum(dim=-1, keepdim=True).clamp(min=1e-9)
+    else:
+        same = eye
+        diag_mass = eye
+
+    if soft_sim_matrix is not None and soft_alpha > 0.0:
+        off_sim = soft_sim_matrix.float().to(q.device) * (1.0 - same)
+        off_sim = off_sim.clamp(min=0.0)
+        row_sum = off_sim.sum(dim=-1, keepdim=True)
+        has_nb = (row_sum > 1e-6).float()
+        soft_nb = torch.where(has_nb > 0.0, off_sim / row_sum.clamp(min=1e-9), torch.zeros_like(off_sim))
+        target_qp = diag_mass * (1.0 - soft_alpha * has_nb) + soft_nb * (soft_alpha * has_nb)
+    else:
+        target_qp = diag_mass
+
+    extra_cols = 0
+    if hard_neg_d is not None and hard_neg_d.numel() > 0:
+        extra_cols = 1 if hard_neg_d.dim() == 2 else int(hard_neg_d.shape[1])
+
+    total_loss = q.new_zeros((), dtype=torch.float32)
+    for d in active_dims:
+        qd = F.normalize(q[:, :d].float(), p=2, dim=-1)
+        pd = F.normalize(pos_d[:, :d].float(), p=2, dim=-1)
+        logits_qp = (qd @ pd.T) / temperature
+        logits_pq = (pd @ qd.T) / temperature
+
+        if extra_cols > 0 and hard_neg_d is not None:
+            if hard_neg_d.dim() == 2:
+                nd = F.normalize(hard_neg_d[:, :d].float(), p=2, dim=-1)
+                hard_logits = (qd * nd).sum(dim=-1, keepdim=True) / temperature
+            else:
+                nd = F.normalize(hard_neg_d[:, :, :d].float(), p=2, dim=-1)
+                hard_logits = (qd.unsqueeze(1) * nd).sum(dim=-1) / temperature
+            aug_qp = torch.cat([logits_qp, hard_logits], dim=1)
+            pad = torch.zeros((bsz, extra_cols), device=q.device, dtype=torch.float32)
+            tgt_aug = torch.cat([target_qp, pad], dim=1)
+        else:
+            aug_qp = logits_qp
+            tgt_aug = target_qp
+
+        loss_qp = -(tgt_aug * F.log_softmax(aug_qp, dim=-1)).sum(dim=-1).mean()
+        loss_pq = -(target_qp * F.log_softmax(logits_pq, dim=-1)).sum(dim=-1).mean()
+        total_loss = total_loss + 0.5 * (loss_qp + loss_pq)
+
+    return total_loss / float(len(active_dims))
+
+
+def evaluate_cross_modal_comprehensive(
+    query_cids: Sequence[str],
+    pool_cids: Sequence[str],
+    q_vecs: Mapping[str, Sequence[float]],
+    img_vecs: Mapping[str, Sequence[float]],
+    *,
+    cards: Mapping[str, EvidenceCard] | None = None,
+    rep_sid_by_cid: Mapping[str, str] | None = None,
+    profiles_by_cid: Mapping[str, SpecimenPropertyProfile] | None = None,
+    dim: int = 768,
+) -> dict[str, Any]:
+    """Evaluate Exact Retrieval (R@1/5/10, MRR) + Semantic Recommendation Quality (nDCG@5, P@5, Compat, Diversity)."""
+    qn = {c: _l2_py(q_vecs[c][:dim]) for c in query_cids}
+    imn = {c: _l2_py(img_vecs[c][:dim]) for c in pool_cids}
+
+    ranks: list[int] = []
+    rr: list[float] = []
+    r5: list[float] = []
+    ndcg5_list: list[float] = []
+    p5_list: list[float] = []
+    sat5_list: list[float] = []
+    div5_list: list[float] = []
+
+    use_rec = bool(cards and rep_sid_by_cid and profiles_by_cid)
+    parsed_queries = (
+        {c: parse_property_query(cards[rep_sid_by_cid[c]].affective_text) for c in query_cids}  # type: ignore[index]
+        if use_rec
+        else {}
+    )
+
+    for q_cid in query_cids:
+        qv = qn[q_cid]
+        ranked = sorted(
+            ((o_cid, sum(a * b for a, b in zip(qv, imn[o_cid]))) for o_cid in pool_cids),
+            key=lambda item: (-item[1], item[0]),
+        )
+        pos = next(idx for idx, (o_cid, _) in enumerate(ranked, 1) if o_cid == q_cid)
+        ranks.append(pos)
+        rr.append(1.0 / pos)
+        r5.append(1.0 if pos <= 5 else 0.0)
+
+        if use_rec and profiles_by_cid is not None:
+            q_prof = profiles_by_cid[q_cid]
+            all_rels: list[int] = []
+            top5_cids = [o for o, _ in ranked[:5]]
+            for o_cid in pool_cids:
+                if o_cid == q_cid:
+                    rel = 3
+                else:
+                    sim = compute_property_similarity(q_prof, profiles_by_cid[o_cid])
+                    rel = 2 if sim >= 0.70 else (1 if sim >= 0.45 else 0)
+                all_rels.append(rel)
+            rel_by_cid = dict(zip(pool_cids, all_rels))
+            top5_rels = [rel_by_cid[o] for o in top5_cids]
+
+            dcg5 = sum(((2 ** r - 1) / math.log2(i + 1)) for i, r in enumerate(top5_rels, 1))
+            ideal_top5 = sorted(all_rels, reverse=True)[:5]
+            idcg5 = sum(((2 ** r - 1) / math.log2(i + 1)) for i, r in enumerate(ideal_top5, 1))
+            ndcg5_list.append(dcg5 / idcg5 if idcg5 > 0.0 else 0.0)
+            p5_list.append(sum(1 for r in top5_rels if r >= 1) / max(1, len(top5_cids)))
+
+            q_spec = parsed_queries[q_cid]
+            sat_hits = sum(
+                1
+                for o in top5_cids
+                if score_property_compatibility(q_spec, profiles_by_cid[o])["status"] != "violated"
+            )
+            sat5_list.append(sat_hits / max(1, len(top5_cids)))
+
+            pair_divs: list[float] = []
+            for i in range(len(top5_cids)):
+                for j in range(i + 1, len(top5_cids)):
+                    pair_divs.append(1.0 - compute_property_similarity(profiles_by_cid[top5_cids[i]], profiles_by_cid[top5_cids[j]]))
+            div5_list.append(sum(pair_divs) / len(pair_divs) if pair_divs else 0.0)
+
+    n = max(1, len(query_cids))
+    metrics: dict[str, Any] = {
+        "queries": len(query_cids),
+        "pool_size": len(pool_cids),
+        "dim": dim,
+        "recall1": round(sum(r <= 1 for r in ranks) / n, 4),
+        "recall5": round(sum(r <= 5 for r in ranks) / n, 4),
+        "recall10": round(sum(r <= 10 for r in ranks) / n, 4),
+        "mrr": round(sum(rr) / n, 4),
+        "median_rank": float(median(ranks)) if ranks else 0.0,
+        "per_query_rr": rr,
+        "per_query_r5": r5,
+    }
+    if use_rec:
+        metrics["compat_ndcg5"] = round(sum(ndcg5_list) / n, 4)
+        metrics["compat_p5"] = round(sum(p5_list) / n, 4)
+        metrics["constraint_sat5"] = round(sum(sat5_list) / n, 4)
+        metrics["diversity5"] = round(sum(div5_list) / n, 4)
+        metrics["per_query_compat_ndcg5"] = ndcg5_list
+    return metrics
+
+
+def run_embeddinggemma2_lora_v2(
+    *,
+    catalog_dir: Path = DEFAULT_CATALOG,
+    workbook_path: Path | None = None,
+    model_id: str = "google/embeddinggemma-2",
+    train_cids: Sequence[str] | None = None,
+    val_cids: Sequence[str] | None = None,
+    test_cids: Sequence[str] | None = None,
+    train_mode: str = "joint",
+    loss_type: str = "soft_multi_positive",
+    multi_length_train: bool = True,
+    image_view: str = "global",
+    cached_image_vecs_by_view: Mapping[str, Mapping[str, Sequence[float]]] | None = None,
+    cached_text_vecs_by_cid: Mapping[str, Sequence[float]] | None = None,
+    max_length: int = 512,
+    rank: int = 8,
+    alpha: float = 16.0,
+    lr: float = 1e-4,
+    epochs: int = 3,
+    passes_per_epoch: int | None = None,
+    early_stop_patience: int = 2,
+    batch_size: int = 4,
+    last_n_text_layers: int = 4,
+    last_n_vision_layers: int = 2,
+    soft_alpha: float = 0.22,
+    seed: int = 2025,
+    device: str = "auto",
+    local_files_only: bool = True,
+    save_lora_path: Path | None = None,
+    out_path: Path | None = None,
+    include_per_query_arrays: bool = False,
+) -> dict[str, Any]:
+    """Upgraded cluster-safe EmbeddingGemma 2 LoRA v2 (512-tok, multi-length, live negatives, soft multi-positive)."""
+    if train_mode not in ("text_only", "vision_only", "joint"):
+        raise ValueError(f"Unsupported train_mode: {train_mode}")
+    if loss_type not in ("infonce", "soft_multi_positive"):
+        raise ValueError(f"Unsupported loss_type: {loss_type}")
+
+    torch = _import_torch()
+    import transformers  # type: ignore[import-not-found]
+    from PIL import Image  # type: ignore[import-not-found]
+
+    torch.manual_seed(seed)
+    rng = Random(seed)
+
+    resolved_cat = catalog_dir.expanduser()
+    resolved_wb = workbook_path.expanduser() if workbook_path else discover_default_workbook(resolved_cat)
+    if resolved_wb is None:
+        raise ValueError("EmbeddingGemma 2 LoRA v2 requires verified workbook (.xlsx).")
+    cards = load_evidence_cards(resolved_cat, workbook_path=resolved_wb)
+    splits = build_catalog_splits(resolved_cat, workbook_path=resolved_wb)
+    spec_map: Mapping[str, str] = splits["specimen_splits"]  # type: ignore[assignment]
+
+    cluster_members: dict[str, list[str]] = {}
+    for sid in sorted(cards):
+        cid = cards[sid].physical_cluster_id or sid
+        cluster_members.setdefault(cid, []).append(sid)
+
+    all_cids = sorted(cid for cid, members in cluster_members.items() if cards[members[0]].image_ref is not None)
+    rep_sid_by_cid = {cid: cluster_members[cid][0] for cid in all_cids}
+    profiles_by_cid = {cid: extract_specimen_properties(cards[rep_sid_by_cid[cid]]) for cid in all_cids}
+
+    if train_cids is None or val_cids is None or test_cids is None:
+        tr = [cid for cid in all_cids if spec_map.get(rep_sid_by_cid[cid], "train") == "train"]
+        va = [cid for cid in all_cids if spec_map.get(rep_sid_by_cid[cid], "train") == "val"]
+        te = [cid for cid in all_cids if spec_map.get(rep_sid_by_cid[cid], "train") == "test"]
+    else:
+        tr = [c for c in train_cids if c in rep_sid_by_cid]
+        va = [c for c in val_cids if c in rep_sid_by_cid]
+        te = [c for c in test_cids if c in rep_sid_by_cid]
+
+    if (set(tr) & set(va)) or (set(tr) & set(te)) or (set(va) & set(te)):
+        raise RuntimeError("Physical cluster leakage detected between splits.")
+
+    dev = _select_device(torch, device)
+    dtype = torch.bfloat16 if dev in ("mps", "cuda") else torch.float32
+    need_live_vision = (train_mode != "text_only") or (cached_image_vecs_by_view is None)
+    cfg_kwargs: dict[str, Any] = {"audio_config": None}
+    if not need_live_vision:
+        cfg_kwargs["vision_config"] = None
+    cfg = transformers.AutoConfig.from_pretrained(model_id, local_files_only=local_files_only, **cfg_kwargs)
+    proc = transformers.AutoProcessor.from_pretrained(model_id, local_files_only=local_files_only)
+    try:
+        model = transformers.AutoModel.from_pretrained(model_id, config=cfg, dtype=dtype, local_files_only=local_files_only)
+    except TypeError:
+        model = transformers.AutoModel.from_pretrained(model_id, config=cfg, torch_dtype=dtype, local_files_only=local_files_only)
+    if hasattr(model, "config") and hasattr(model.config, "use_cache"):
+        model.config.use_cache = False
+    model.to(dev)
+    img_tok = getattr(proc, "image_token", "<|image|>")
+
+    pil_views_by_cid: dict[str, dict[str, Any]] = {}
+    if need_live_vision:
+        from cmf.adapters.vision_repr import extract_cmf_image_views
+
+        for cid in all_cids:
+            sid = rep_sid_by_cid[cid]
+            raw_bytes = read_image_bytes(resolved_wb, cards[sid].image_ref.target)  # type: ignore[union-attr]
+            if image_view in ("foreground", "multi_view"):
+                v = extract_cmf_image_views(raw_bytes)
+                pil_views_by_cid[cid] = {
+                    "global": v["global"],
+                    "foreground": v["foreground"],
+                    "center_crop": v["center_crop"],
+                }
+            else:
+                pil_views_by_cid[cid] = {"global": Image.open(io.BytesIO(raw_bytes)).convert("RGB")}
+
+    F = torch.nn.functional
+    safe_bs = min(4, max(1, int(batch_size)))
+
+    def _encode_texts_map(cids: Sequence[str], *, q_mode: str = "full", trunc_len: int = max_length) -> dict[str, list[float]]:
+        model.eval()
+        out_map: dict[str, list[float]] = {}
+        with torch.no_grad():
+            for start in range(0, len(cids), max(4, safe_bs * 2)):
+                ch = cids[start : start + max(4, safe_bs * 2)]
+                txts: list[str] = []
+                for cid in ch:
+                    raw = cards[rep_sid_by_cid[cid]].affective_text
+                    if q_mode == "first_sentence":
+                        sents = [s.strip() for s in _SENT_SPLIT_V2_RE.split(raw) if len(s.strip()) >= 8]
+                        q_body = sents[0] if sents else raw
+                    else:
+                        q_body = raw
+                    txts.append(f"task: search result | query: {q_body}")
+                inp = proc(
+                    text=txts,
+                    padding=True,
+                    truncation=True,
+                    max_length=trunc_len,
+                    return_tensors="pt",
+                ).to(dev)
+                h = model(**inp).last_hidden_state.float()
+                m = inp["attention_mask"].unsqueeze(-1).expand(h.size()).float()
+                emb = F.normalize((h * m).sum(dim=1) / m.sum(dim=1).clamp(min=1e-9), p=2, dim=-1).cpu().tolist()
+                for c, v in zip(ch, emb):
+                    out_map[c] = [float(x) for x in v]
+                del inp, h, m, emb
+        return out_map
+
+    def _encode_images_map(cids: Sequence[str]) -> dict[str, list[float]]:
+        if not need_live_vision and cached_image_vecs_by_view is not None:
+            v_key = "multi_view_fusion" if image_view == "multi_view" else ("foreground" if image_view == "foreground" else "global")
+            raw_map = cached_image_vecs_by_view[v_key]
+            return {cid: list(raw_map[rep_sid_by_cid[cid]]) for cid in cids}
+        model.eval()
+        out_map: dict[str, list[float]] = {}
+        with torch.no_grad():
+            for start in range(0, len(cids), safe_bs):
+                ch = cids[start : start + safe_bs]
+                if image_view == "multi_view":
+                    accum = [[0.0] * 768 for _ in ch]
+                    sub_views = ("global", "foreground")
+                    for sv in sub_views:
+                        inp = proc(
+                            text=[img_tok for _ in ch],
+                            images=[[pil_views_by_cid[c][sv]] for c in ch],
+                            padding=True,
+                            return_tensors="pt",
+                        ).to(dev)
+                        h = model(**inp).last_hidden_state.float()
+                        m = inp["attention_mask"].unsqueeze(-1).expand(h.size()).float()
+                        emb = F.normalize((h * m).sum(dim=1) / m.sum(dim=1).clamp(min=1e-9), p=2, dim=-1).cpu().tolist()
+                        for r_i, vec in enumerate(emb):
+                            for d_i, val in enumerate(vec):
+                                accum[r_i][d_i] += float(val) / len(sub_views)
+                        del inp, h, m, emb
+                        if dev == "mps" and hasattr(torch, "mps") and hasattr(torch.mps, "empty_cache"):
+                            torch.mps.empty_cache()
+                    for c, avg_v in zip(ch, accum):
+                        out_map[c] = _l2_py(avg_v)
+                else:
+                    sv = "foreground" if image_view == "foreground" else "global"
+                    inp = proc(
+                        text=[img_tok for _ in ch],
+                        images=[[pil_views_by_cid[c][sv]] for c in ch],
+                        padding=True,
+                        return_tensors="pt",
+                    ).to(dev)
+                    h = model(**inp).last_hidden_state.float()
+                    m = inp["attention_mask"].unsqueeze(-1).expand(h.size()).float()
+                    emb = F.normalize((h * m).sum(dim=1) / m.sum(dim=1).clamp(min=1e-9), p=2, dim=-1).cpu().tolist()
+                    for c, vec in zip(ch, emb):
+                        out_map[c] = [float(x) for x in vec]
+                    del inp, h, m, emb
+                    if dev == "mps" and hasattr(torch, "mps") and hasattr(torch.mps, "empty_cache"):
+                        torch.mps.empty_cache()
+        return out_map
+
+    n_text_layers = int(getattr(getattr(cfg, "text_config", None), "num_hidden_layers", 24))
+    n_vision_layers = int(getattr(getattr(cfg, "vision_config", None), "num_hidden_layers", 16))
+    target_subs = ("q_proj", "k_proj", "v_proj", "o_proj", "embedding_projection")
+
+    for p in model.parameters():
+        p.requires_grad = False
+    replaced = 0
+    if train_mode == "text_only":
+        replaced += inject_lora_layers(
+            model,
+            torch,
+            target_substrings=target_subs,
+            min_layer_by_prefix={"language_model.layers.": max(0, n_text_layers - int(last_n_text_layers))},
+            rank=rank,
+            alpha=alpha,
+            dropout=0.05,
+        )
+    else:
+        LoRALinear = create_lora_linear_class(torch)
+        targets = []
+        for name, child in model.named_modules():
+            if not (isinstance(child, torch.nn.Linear) and any(sub in name for sub in target_subs)):
+                continue
+            if "language_model.layers." in name:
+                if train_mode != "joint":
+                    continue
+                seg = name.split("language_model.layers.", 1)[1].split(".", 1)[0]
+                if seg.isdigit() and int(seg) < max(0, n_text_layers - int(last_n_text_layers)):
+                    continue
+            if "vision_tower.encoder.layers." in name:
+                if train_mode not in ("vision_only", "joint"):
+                    continue
+                seg = name.split("vision_tower.encoder.layers.", 1)[1].split(".", 1)[0]
+                if seg.isdigit() and int(seg) < max(0, n_vision_layers - int(last_n_vision_layers)):
+                    continue
+            parent = model
+            parts = name.split(".")
+            for part in parts[:-1]:
+                parent = parent[int(part)] if part.isdigit() and hasattr(parent, "__getitem__") else getattr(parent, part)
+            targets.append((parent, parts[-1], child))
+        for parent, attr, lin in targets:
+            setattr(parent, attr, LoRALinear(lin, rank=rank, alpha=alpha, dropout=0.05))
+        replaced = len(targets)
+
+    trainable = [p for p in model.parameters() if p.requires_grad]
+    frozen_cnt = sum(p.numel() for p in model.parameters() if not p.requires_grad)
+    trainable_cnt = sum(p.numel() for p in trainable)
+    optimizer = torch.optim.AdamW(trainable, lr=lr, weight_decay=1e-2)
+
+    tr_query_views: dict[str, list[str]] = {}
+    for cid in tr:
+        qviews = [txt for _, txt in build_multi_view_queries(cards[rep_sid_by_cid[cid]])]
+        tr_query_views[cid] = qviews if multi_length_train and qviews else [cards[rep_sid_by_cid[cid]].affective_text]
+
+    val_imgs_0 = _encode_images_map(va)
+    val_q_0 = _encode_texts_map(va, q_mode="full", trunc_len=max_length)
+    val_m0 = evaluate_cross_modal_comprehensive(va, va, val_q_0, val_imgs_0)
+    best_val_mrr = float(val_m0["mrr"])
+    best_epoch = 0
+    best_lora = {k: v.detach().cpu().clone() for k, v in model.state_dict().items() if "lora_" in k}
+    history: list[dict[str, float]] = [
+        {"epoch": 0, "loss": 0.0, "val_recall1": val_m0["recall1"], "val_recall5": val_m0["recall5"], "val_mrr": val_m0["mrr"]}
+    ]
+
+    eff_passes = int(passes_per_epoch) if passes_per_epoch is not None else (2 if train_mode == "text_only" else 1)
+    total_steps = max(1, epochs * eff_passes * max(1, len(tr) // safe_bs))
+    warmup = max(1, total_steps // 10)
+    step_i = 0
+    stale_epochs = 0
+
+    if cached_text_vecs_by_cid is not None and all(c in cached_text_vecs_by_cid for c in tr):
+        live_tr_q = {c: [float(x) for x in cached_text_vecs_by_cid[c]] for c in tr}
+    else:
+        live_tr_q = _encode_texts_map(tr, q_mode="full", trunc_len=max_length)
+
+    v_init_key = "multi_view_fusion" if image_view == "multi_view" else ("foreground" if image_view == "foreground" else "global")
+    if cached_image_vecs_by_view is not None and v_init_key in cached_image_vecs_by_view and all(rep_sid_by_cid[c] in cached_image_vecs_by_view[v_init_key] for c in tr):
+        src_img_map = cached_image_vecs_by_view[v_init_key]
+        live_tr_i = {c: [float(x) for x in src_img_map[rep_sid_by_cid[c]]] for c in tr}
+    else:
+        live_tr_i = _encode_images_map(tr)
+
+    t0 = time.perf_counter()
+    for epoch in range(1, epochs + 1):
+        live_tr_i_t = {c: torch.tensor(live_tr_i[c], dtype=torch.float32, device=dev) for c in tr}
+        ep_hard_negs: dict[str, list[str]] = {}
+        for c in tr:
+            qv = live_tr_q[c]
+            candidates = []
+            for o in tr:
+                if o == c:
+                    continue
+                if loss_type == "soft_multi_positive" and compute_property_similarity(profiles_by_cid[c], profiles_by_cid[o]) >= 0.65:
+                    continue
+                candidates.append((o, sum(a * b for a, b in zip(qv, live_tr_i[o]))))
+            candidates.sort(key=lambda item: (-item[1], item[0]))
+            ep_hard_negs[c] = [o for o, _ in candidates[:4]] or [o for o in tr if o != c][:4]
+
+        model.train()
+        ep_loss = 0.0
+        n_batches = 0
+        for pass_idx in range(eff_passes):
+            order = list(tr)
+            rng.shuffle(order)
+            for start in range(0, len(order), safe_bs):
+                ch = order[start : start + safe_bs]
+                if len(ch) < 2:
+                    continue
+                if step_i < warmup:
+                    sc = float(step_i + 1) / float(warmup)
+                else:
+                    prog = min(1.0, float(step_i - warmup) / float(max(1, total_steps - warmup)))
+                    sc = 0.1 + 0.9 * 0.5 * (1.0 + math.cos(math.pi * prog))
+                for pg in optimizer.param_groups:
+                    pg["lr"] = lr * sc
+
+                q_texts: list[str] = []
+                is_full_view: list[bool] = []
+                for c in ch:
+                    avail = tr_query_views[c]
+                    if not multi_length_train or len(avail) == 1:
+                        raw_q = avail[0]
+                        full_flag = True
+                    elif eff_passes >= 2:
+                        raw_q = avail[0] if (pass_idx == 0 and epoch % 2 == 1) else avail[rng.randrange(len(avail))]
+                        full_flag = raw_q == avail[0]
+                    else:
+                        if rng.random() < 0.50:
+                            raw_q = avail[0]
+                            full_flag = True
+                        else:
+                            raw_q = avail[rng.randrange(len(avail))]
+                            full_flag = raw_q == avail[0]
+                    q_texts.append(f"task: search result | query: {raw_q}")
+                    is_full_view.append(full_flag)
+
+                if train_mode in ("text_only", "joint"):
+                    q_inp = proc(
+                        text=q_texts,
+                        padding=True,
+                        truncation=True,
+                        max_length=max_length,
+                        return_tensors="pt",
+                    ).to(dev)
+                    qh = model(**q_inp).last_hidden_state.float()
+                    qm = q_inp["attention_mask"].unsqueeze(-1).expand(qh.size()).float()
+                    aq = F.normalize((qh * qm).sum(dim=1) / qm.sum(dim=1).clamp(min=1e-9), p=2, dim=-1)
+                else:
+                    aq = torch.stack([torch.tensor(live_tr_q[c], dtype=torch.float32, device=dev) for c in ch], dim=0)
+
+                if train_mode in ("vision_only", "joint"):
+                    sv_cycle = ("global", "foreground", "center_crop")
+                    chosen_sv = sv_cycle[(epoch + pass_idx) % 3] if image_view == "multi_view" else ("foreground" if image_view == "foreground" else "global")
+                    p_inp = proc(
+                        text=[img_tok for _ in ch],
+                        images=[[pil_views_by_cid[c][chosen_sv]] for c in ch],
+                        padding=True,
+                        return_tensors="pt",
+                    ).to(dev)
+                    ph = model(**p_inp).last_hidden_state.float()
+                    pm = p_inp["attention_mask"].unsqueeze(-1).expand(ph.size()).float()
+                    ap = F.normalize((ph * pm).sum(dim=1) / pm.sum(dim=1).clamp(min=1e-9), p=2, dim=-1)
+                else:
+                    ap = torch.stack([live_tr_i_t[c] for c in ch], dim=0)
+
+                # Rolling step-level live negative bank updates (zero extra vision/text passes!)
+                if train_mode in ("text_only", "joint"):
+                    aq_cpu = aq.detach().cpu().tolist()
+                    for idx_c, (c, full_flag) in enumerate(zip(ch, is_full_view)):
+                        if full_flag:
+                            live_tr_q[c] = [float(x) for x in aq_cpu[idx_c]]
+                if train_mode in ("vision_only", "joint"):
+                    ap_cpu = ap.detach().cpu().tolist()
+                    for idx_c, c in enumerate(ch):
+                        live_tr_i[c] = [float(x) for x in ap_cpu[idx_c]]
+
+                an = torch.stack(
+                    [
+                        torch.stack([live_tr_i_t[rng.choice(ep_hard_negs[c])] for _ in range(2)], dim=0)
+                        for c in ch
+                    ],
+                    dim=0,
+                )
+
+                soft_mat = None
+                if loss_type == "soft_multi_positive":
+                    rows = []
+                    for c1 in ch:
+                        r_vals = []
+                        for c2 in ch:
+                            if c1 == c2:
+                                r_vals.append(0.0)
+                            else:
+                                s = compute_property_similarity(profiles_by_cid[c1], profiles_by_cid[c2])
+                                r_vals.append(s if s >= 0.45 else 0.0)
+                        rows.append(r_vals)
+                    soft_mat = torch.tensor(rows, dtype=torch.float32, device=dev)
+
+                optimizer.zero_grad()
+                if loss_type == "soft_multi_positive":
+                    loss = soft_multi_positive_matryoshka_loss(
+                        torch,
+                        aq,
+                        ap,
+                        an,
+                        soft_mat,
+                        dims=(128, 256, 512, 768),
+                        temperature=0.05,
+                        soft_alpha=soft_alpha,
+                        specimen_ids=ch,
+                    )
+                else:
+                    loss = matryoshka_infonce_loss(
+                        torch, aq, ap, an, dims=(128, 256, 512, 768), temperature=0.05, specimen_ids=ch
+                    )
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+                optimizer.step()
+                ep_loss += float(loss.detach().cpu().item())
+                del aq, ap, an, loss
+                if train_mode in ("text_only", "joint"):
+                    del q_inp, qh, qm
+                if train_mode in ("vision_only", "joint"):
+                    del p_inp, ph, pm
+                if dev == "mps" and hasattr(torch, "mps") and hasattr(torch.mps, "empty_cache"):
+                    torch.mps.empty_cache()
+                n_batches += 1
+                step_i += 1
+
+        vq = _encode_texts_map(va, q_mode="full", trunc_len=max_length)
+        vi = _encode_images_map(va)
+        vm = evaluate_cross_modal_comprehensive(va, va, vq, vi)
+        mean_ep_loss = round(ep_loss / max(1, n_batches), 4)
+        history.append(
+            {
+                "epoch": epoch,
+                "loss": mean_ep_loss,
+                "val_recall1": vm["recall1"],
+                "val_recall5": vm["recall5"],
+                "val_mrr": vm["mrr"],
+            }
+        )
+        print(
+            f"[lora-v2 {train_mode}/{loss_type}] ep {epoch}/{epochs} loss={mean_ep_loss:.4f} "
+            f"val_r1={vm['recall1']:.4f} val_mrr={vm['mrr']:.4f} elapsed={time.perf_counter() - t0:.1f}s",
+            file=sys.stderr,
+            flush=True,
+        )
+        if vm["mrr"] > best_val_mrr + 1e-4:
+            best_val_mrr = float(vm["mrr"])
+            best_epoch = epoch
+            best_lora = {k: v.detach().cpu().clone() for k, v in model.state_dict().items() if "lora_" in k}
+            stale_epochs = 0
+        else:
+            stale_epochs += 1
+            if early_stop_patience > 0 and stale_epochs >= early_stop_patience and epoch >= 2:
+                break
+
+    train_secs = round(time.perf_counter() - t0, 2)
+    cur_sd = model.state_dict()
+    for k, v in best_lora.items():
+        cur_sd[k].copy_(v.to(dev))
+
+    all_img_final = _encode_images_map(all_cids)
+    q_short = _encode_texts_map(te, q_mode="first_sentence", trunc_len=max_length)
+    q_128 = _encode_texts_map(te, q_mode="full", trunc_len=128)
+    q_512 = _encode_texts_map(te, q_mode="full", trunc_len=max_length)
+
+    eval_matrix: dict[str, Any] = {}
+    for pool_name, pool_list in (("unseen_pool", te), ("full_182_pool", all_cids)):
+        pool_out: dict[str, Any] = {}
+        for l_key, q_map in (("first_sentence", q_short), ("128_tokens", q_128), ("512_tokens", q_512)):
+            res = evaluate_cross_modal_comprehensive(
+                te,
+                pool_list,
+                q_map,
+                all_img_final,
+                cards=cards,
+                rep_sid_by_cid=rep_sid_by_cid,
+                profiles_by_cid=profiles_by_cid,
+                dim=768,
+            )
+            if not include_per_query_arrays:
+                res.pop("per_query_rr", None)
+                res.pop("per_query_r5", None)
+                res.pop("per_query_compat_ndcg5", None)
+            pool_out[l_key] = res
+        eval_matrix[pool_name] = pool_out
+
+    if save_lora_path is not None:
+        dest_pt = _validate_external_out(save_lora_path)
+        dest_pt.parent.mkdir(parents=True, exist_ok=True)
+        tmp_f = dest_pt.with_suffix(".tmp")
+        torch.save(
+            {
+                "model_id": model_id,
+                "rank": rank,
+                "alpha": alpha,
+                "train_mode": train_mode,
+                "loss_type": loss_type,
+                "multi_length_train": multi_length_train,
+                "image_view": image_view,
+                "max_length": max_length,
+                "last_n_text_layers": last_n_text_layers,
+                "last_n_vision_layers": last_n_vision_layers,
+                "seed": seed,
+                "best_epoch": best_epoch,
+                "state_dict": best_lora,
+            },
+            tmp_f,
+        )
+        os.chmod(tmp_f, 0o600)
+        os.replace(tmp_f, dest_pt)
+
+    report = {
+        "mode": "embeddinggemma2_lora_v2",
+        "model_id": model_id,
+        "train_mode": train_mode,
+        "loss_type": loss_type,
+        "multi_length_train": multi_length_train,
+        "image_view": image_view,
+        "max_length": max_length,
+        "seed": seed,
+        "device": dev,
+        "wall_clock_seconds": train_secs,
+        "train_clusters": len(tr),
+        "val_clusters": len(va),
+        "test_clusters": len(te),
+        "lora_modules_injected": replaced,
+        "trainable_params": trainable_cnt,
+        "frozen_params": frozen_cnt,
+        "trainable_pct": round(100.0 * trainable_cnt / max(1, trainable_cnt + frozen_cnt), 4),
+        "best_epoch": best_epoch,
+        "best_val_mrr": best_val_mrr,
+        "history": history,
+        "evaluations": eval_matrix,
+        "saved_lora_path": str(save_lora_path) if save_lora_path is not None else None,
     }
     if out_path is not None:
         _save_outside_json(out_path, report)

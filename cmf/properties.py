@@ -51,10 +51,41 @@ _MATERIAL_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("금속(Metals)", ("금속", "메탈", "알루미늄", "스틸", "스테인리스", "티타늄", "구리", "황동", "metal", "metallic", "aluminum", "steel")),
     ("플라스틱(Plastics)", ("플라스틱", "수지", "폴리", "아크릴", "우레탄", "엘라스토머", "abs", "pc", "pp", "pmma", "tpu", "pvc", "plastic")),
     ("친환경", ("친환경", "바이오", "리사이클", "생분해", "재활용", "eco", "bio", "recycle")),
-    ("천연재료(Naturals)", ("우드", "목재", "나무", "나뭇결", "가죽", "코르크", "돌", "스톤", "석재", "wood", "leather", "stone")),
-    ("섬유(Fabric)", ("패브릭", "직물", "패턴직", "원단", "면", "울", "니트", "fabric", "textile")),
+    ("천연재료(Naturals)", ("우드", "목재", "원목", "나무", "나뭇결", "가죽", "코르크", "스톤", "석재", "대리석", "wood", "leather", "stone")),
+    ("섬유(Fabric)", ("패브릭", "직물", "패턴직", "원단", "면직물", "면소재", "코튼", "양모", "울소재", "니트", "fabric", "textile")),
     ("유리/세라믹(Glass/Ceramics)", ("유리", "세라믹", "도자기", "글라스", "glass", "ceramic")),
 )
+
+_SIMILE_SUFFIX_RE = re.compile(
+    r"^\s*(?:판?\s*같|처럼|과\s*같이|와\s*같이|같은|같지|듯한?|느낌|감성|인상|분위기|무드|스타일|패턴|풍|질감|재질감|텍스처|모양|문양|브러[쉬시]|기법|효과|구현|색감|톤|(?:의\s*)?결|(?:[을를]\s*)?(?:만지듯|연상|모사|흉내|대체))"
+)
+_SUBSTRATE_MARKER_RE = re.compile(r"(?:소재|재질|기재|원재료|원단|사출|합금|강판|수지|필름|바탕\s*소재)")
+_CLAUSE_SPLIT_RE = re.compile(r"[.!?\n,;]+")
+
+
+def _kw_matches_clause(
+    kw: str,
+    clause: str,
+    *,
+    allow_simile: bool,
+    require_substrate_marker: bool = False,
+) -> bool:
+    k_low = kw.casefold()
+    if k_low.isascii() and len(k_low) <= 5:
+        pattern = re.compile(rf"(?<![a-z0-9]){re.escape(k_low)}(?![a-z0-9])")
+    else:
+        pattern = re.compile(re.escape(k_low))
+    has_sub = bool(_SUBSTRATE_MARKER_RE.search(clause)) if require_substrate_marker else True
+    for match in pattern.finditer(clause):
+        if allow_simile:
+            return True
+        tail = clause[match.end() : match.end() + 24]
+        if _SIMILE_SUFFIX_RE.match(tail):
+            continue
+        if require_substrate_marker and not has_sub:
+            continue
+        return True
+    return False
 
 _PROCESS_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("사출", ("사출", "인서트사출", "이중사출", "몰딩", "injection", "molding")),
@@ -317,22 +348,37 @@ def parse_property_query(
     pos_txt = (neg.positive_query or text).casefold()
     neg_txt = " ".join((*neg.clauses, *neg.avoid_terms)).casefold()
 
+    pos_clauses = [c.strip() for c in _CLAUSE_SPLIT_RE.split(pos_txt) if c.strip()]
+    neg_clauses = [c.strip() for c in _CLAUSE_SPLIT_RE.split(neg_txt) if c.strip()]
+    is_long_prose = len(text.strip()) > 120
+
     desired_materials: list[str] = []
     avoid_materials: list[str] = []
     for fam, kws in _MATERIAL_KEYWORDS:
-        if any(kw.casefold() in pos_txt for kw in kws):
+        if any(
+            _kw_matches_clause(kw, cl, allow_simile=False, require_substrate_marker=is_long_prose)
+            for cl in pos_clauses
+            for kw in kws
+        ):
             desired_materials.append(fam)
-        if any(kw.casefold() in neg_txt for kw in kws):
+        if any(_kw_matches_clause(kw, cl, allow_simile=True) for cl in neg_clauses for kw in kws):
             avoid_materials.append(fam)
+
+    # Multi-rater catalog essays referencing 2+ different materials reflect visual analogies, not a hard substrate AND.
+    if is_long_prose and len(desired_materials) >= 2:
+        desired_materials = []
 
     gloss_level = ""
     avoid_gloss = ""
-    if any(k in pos_txt for k in ("무광", "저광", "매트", "matte", "차분한 무광")):
+    has_matte_cue = any(k in pos_txt for k in ("무광", "저광", "매트", "matte"))
+    has_semi_cue = any(k in pos_txt for k in ("반광", "세미매트", "은은한 광", "은은한 광택"))
+    has_glossy_cue = any(k in pos_txt for k in ("유광", "고광택", "하이그로시", "glossy"))
+    if has_matte_cue and not has_glossy_cue:
         gloss_level = "matte"
-    elif any(k in pos_txt for k in ("반광", "세미매트", "은은한 광", "은은한 광택")):
-        gloss_level = "semi_gloss"
-    elif any(k in pos_txt for k in ("유광", "고광택", "하이그로시", "glossy", "반짝")):
+    elif has_glossy_cue and not has_matte_cue:
         gloss_level = "glossy"
+    elif has_semi_cue and not (has_matte_cue and has_glossy_cue):
+        gloss_level = "semi_gloss"
 
     if any(k in neg_txt for k in ("번들거", "고광택", "유광", "glossy")):
         avoid_gloss = "glossy"
@@ -340,9 +386,11 @@ def parse_property_query(
         avoid_gloss = "matte"
 
     roughness_level = ""
-    if any(k in pos_txt for k in ("매끄", "매끈", "평활")):
+    has_smooth_cue = any(k in pos_txt for k in ("매끄", "매끈", "평활"))
+    has_rough_cue = any(k in pos_txt for k in ("거칠", "거친", "까슬", "우둘투둘", "거친 입자"))
+    if has_smooth_cue and not has_rough_cue:
         roughness_level = "smooth"
-    elif any(k in pos_txt for k in ("거칠", "입자감", "모래", "텍스처", "요철")):
+    elif has_rough_cue and not has_smooth_cue:
         roughness_level = "textured"
 
     hardness_level = ""
@@ -357,7 +405,9 @@ def parse_property_query(
         avoid_thermal = "cold_metal"
 
     process_tags = [
-        tag for tag, kws in _PROCESS_KEYWORDS if any(kw.casefold() in pos_txt for kw in kws)
+        tag
+        for tag, kws in _PROCESS_KEYWORDS
+        if any(_kw_matches_clause(kw, cl, allow_simile=True) for cl in pos_clauses for kw in kws)
     ]
 
     if explicit_filters:

@@ -96,6 +96,28 @@ class PropertiesEngineTests(unittest.TestCase):
         self.assertAlmostEqual(s12, compute_property_similarity(p2, p1))
         self.assertGreater(s12, s13)
 
+    def test_korean_surface_noun_and_simile_do_not_misclassify_fabric(self) -> None:
+        q1 = parse_property_query("매끈한 표면의 차분한 무광 플라스틱")
+        self.assertEqual(q1["desired_materials"], ["플라스틱(Plastics)"])
+        self.assertNotIn("섬유(Fabric)", q1["desired_materials"])
+        self.assertEqual(q1["gloss_level"], "matte")
+
+        q2 = parse_property_query("따뜻한 우드 느낌의 플라스틱 사출 표면")
+        plastic = extract_specimen_properties(_card("P1", aff="우드 느낌", mat="플라스틱(Plastics) > ABS", app="Wood-like"))
+        compat = score_property_compatibility(q2, plastic)
+        self.assertNotIn("천연재료(Naturals)", q2["desired_materials"])
+        self.assertEqual(compat["status"], "satisfied")
+
+    def test_long_multi_rater_prose_perceptual_similes_do_not_force_substrate_veto(self) -> None:
+        essay = (
+            "나무의 결 같은 인상과 금속 브러쉬 텍스처가 어우러져 있고, 멀리서 보면 석재 모양이나 "
+            "대리석을 만지듯이 매끈하며 전체적으로 차분하고 세련된 감성을 전달하는 고급 복합 소재임."
+        )
+        q = parse_property_query(essay)
+        self.assertEqual(q["desired_materials"], [])
+        self.assertNotIn("천연재료(Naturals)", q["desired_materials"])
+        self.assertNotIn("금속(Metals)", q["desired_materials"])
+
 
 if __name__ == "__main__":
     unittest.main()
