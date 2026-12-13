@@ -162,6 +162,103 @@ def inject_lora_layers(
     return len(targets)
 
 
+def load_lora_checkpoint(
+    module: Any,
+    torch: Any,
+    ckpt_path: Path,
+    *,
+    dropout: float = 0.0,
+    trainable: bool = False,
+) -> dict[str, Any]:
+    """Load saved LoRA weights into a backbone module by inspecting checkpoint state_dict keys."""
+    resolved = ckpt_path.expanduser().resolve()
+    if not resolved.is_file():
+        raise FileNotFoundError(f"LoRA checkpoint not found: {resolved}")
+    try:
+        raw_obj = torch.load(resolved, map_location="cpu", weights_only=True)
+    except TypeError:
+        raw_obj = torch.load(resolved, map_location="cpu")
+
+    if isinstance(raw_obj, Mapping) and "state_dict" in raw_obj:
+        metadata = {k: v for k, v in raw_obj.items() if k != "state_dict"}
+        state_dict = dict(raw_obj["state_dict"])
+    elif isinstance(raw_obj, Mapping):
+        metadata = {}
+        state_dict = dict(raw_obj)
+    else:
+        raise ValueError(f"Unsupported LoRA checkpoint payload in {resolved}")
+
+    lora_a_keys = sorted(k for k in state_dict if k.endswith(".lora_A"))
+    if not lora_a_keys:
+        raise ValueError(f"No '.lora_A' tensors found in checkpoint: {resolved}")
+
+    nn = torch.nn
+    LoRALinear = create_lora_linear_class(torch)
+    alpha = float(metadata.get("alpha", 16.0))
+    modules_loaded = 0
+    finite_tensors = 0
+    nonzero_tensors = 0
+    tensor_count = 0
+
+    for a_key in lora_a_keys:
+        mod_path = a_key[: -len(".lora_A")]
+        b_key = f"{mod_path}.lora_B"
+        if b_key not in state_dict:
+            raise KeyError(f"Missing paired lora_B tensor for '{mod_path}' in {resolved}")
+        a_tensor = state_dict[a_key]
+        b_tensor = state_dict[b_key]
+        inferred_rank = int(metadata.get("rank") or a_tensor.shape[1])
+
+        parent = module
+        parts = mod_path.split(".")
+        for part in parts[:-1]:
+            parent = parent[int(part)] if part.isdigit() and hasattr(parent, "__getitem__") else getattr(parent, part)
+        attr = parts[-1]
+        child = parent[int(attr)] if attr.isdigit() and hasattr(parent, "__getitem__") else getattr(parent, attr)
+
+        if hasattr(child, "lora_A") and hasattr(child, "lora_B"):
+            wrapper = child
+        elif isinstance(child, nn.Linear):
+            wrapper = LoRALinear(child, rank=inferred_rank, alpha=alpha, dropout=dropout)
+            setattr(parent, attr, wrapper)
+        else:
+            raise TypeError(f"Target module '{mod_path}' is {type(child).__name__}, expected nn.Linear or LoRALinear.")
+
+        with torch.no_grad():
+            for param, src_t in ((wrapper.lora_A, a_tensor), (wrapper.lora_B, b_tensor)):
+                if tuple(param.shape) != tuple(src_t.shape):
+                    raise ValueError(
+                        f"Shape mismatch on '{mod_path}': expected {tuple(param.shape)}, got {tuple(src_t.shape)}"
+                    )
+                if not bool(torch.isfinite(src_t).all().item()):
+                    raise RuntimeError(f"Non-finite value detected in LoRA tensor '{mod_path}'.")
+                param.copy_(src_t.to(device=param.device, dtype=torch.float32))
+                param.requires_grad = bool(trainable)
+                tensor_count += 1
+                finite_tensors += 1
+                if float(param.detach().abs().sum().item()) > 0.0:
+                    nonzero_tensors += 1
+        modules_loaded += 1
+
+    if not trainable:
+        for param in module.parameters():
+            param.requires_grad = False
+
+    return {
+        "checkpoint_path": str(resolved),
+        "model_id": str(metadata.get("model_id", "")),
+        "rank": int(metadata.get("rank", state_dict[lora_a_keys[0]].shape[1])),
+        "alpha": alpha,
+        "best_epoch": metadata.get("best_epoch"),
+        "modules_loaded": modules_loaded,
+        "tensor_count": tensor_count,
+        "finite_tensors": finite_tensors,
+        "nonzero_tensors": nonzero_tensors,
+        "all_zero_tensors": tensor_count - nonzero_tensors,
+        "metadata": {k: v for k, v in metadata.items() if isinstance(v, (str, int, float, bool, list, dict)) or v is None},
+    }
+
+
 def create_contrastive_adapter_class(torch: Any) -> type[Any]:
     """Residual LayerNorm+MLP projection adapter preserving Matryoshka prefixes."""
     nn = torch.nn
