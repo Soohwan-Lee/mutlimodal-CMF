@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 526" width="1120" height="526" role="img" aria-label="파인튜닝 임베딩 · 3단 리랭킹 · 인용 잠금 멀티모달 RAG 3단계 작동 구조">
 <title>파인튜닝 임베딩 · 3단 리랭킹 · 인용 잠금 멀티모달 RAG 3단계 작동 구조</title>
 <style>
-  .pf-bg { fill: #f6f4ef; }
+  .pf-bg { fill: #f8f7f3; }
   .pf-white { fill: #ffffff; stroke: #e2ddd3; stroke-width: 1; }
   .pf-card { fill: #ffffff; stroke: #e2ddd3; stroke-width: 1; }
   .pf-shadow { fill: #15171a; fill-opacity: 0.032; }
@@ -9,7 +9,7 @@
   .pf-grid { stroke: #efece4; stroke-width: 1; }
   .pf-grid-dot { stroke: #d8d2c6; stroke-width: 1; stroke-dasharray: 2 3; }
   .pf-axis { stroke: #cdc6b8; stroke-width: 1; }
-  .pf-k { font: 700 9.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; letter-spacing: 0.1em; fill: #1b4965; }
+  .pf-k { font: 650 9.2px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; letter-spacing: 0.12em; fill: #1b4965; }
   .pf-h { font: 700 14.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.02em; }
   .pf-h-lg { font: 700 17px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.025em; }
   .pf-title-sm { font: 700 12.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.015em; }
@@ -17,9 +17,9 @@
   .pf-body { font: 500 10.2px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
   .pf-lbl { font: 600 10.4px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
   .pf-lbl-b { font: 700 10.6px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #235c44; }
-  .pf-val { font: 700 10.2px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #15171a; font-variant-numeric: tabular-nums; }
-  .pf-val-lg { font: 700 20px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #15171a; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
-  .pf-mono { font: 500 9.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #5e646e; font-variant-numeric: tabular-nums; }
+  .pf-val { font: 600 10.2px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; font-variant-numeric: tabular-nums; }
+  .pf-val-lg { font: 650 21px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+  .pf-mono { font: 500 9.5px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; font-variant-numeric: tabular-nums; }
   .pf-foot { font: 500 9.8px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; }
   .pf-slate { fill: #1b4965; }
   .pf-sage { fill: #235c44; }
@@ -98,8 +98,8 @@
 <text class="pf-sub" x="774" y="179">없는 물성 창작 0% — 검색된 시편 번호와 사진만 인용</text>
 <rect class="pf-paper" x="774" y="198" width="302" height="268" rx="10"/>
 <text class="pf-k" x="788" y="222">STUDIO RAG EVIDENCE CARD</text>
-<rect x="967.9" y="208.0" width="96.1" height="20" rx="10" fill="#e5efe8" stroke="#235c44" stroke-width="0.7"/>
-<text class="pf-val" x="1015.9" y="221.5" text-anchor="middle" style="fill:#235c44;font-size:8.4px">0% HALLUCINATION</text>
+<rect x="980.5" y="208.0" width="83.5" height="20" rx="10" fill="#e5efe8" stroke="#235c44" stroke-width="0.7"/>
+<text class="pf-val" x="1022.2" y="221.5" text-anchor="middle" style="fill:#235c44;font-size:8.4px">CITED IDs ONLY</text>
 <rect x="786" y="248" width="278" height="34" rx="6" fill="#ffffff" stroke="#e2ddd3" stroke-width="0.8"/>
 <circle cx="798" cy="265" r="4" fill="#235c44"/>
 <text class="pf-lbl" x="808" y="262" style="font-size:9.6px">인용 시편 ID</text>

@@ -13,7 +13,7 @@
 [![Privacy](https://img.shields.io/badge/Raw%20Data%20%26%20Logs-Outside%20Repo%200o600-8f5d14?style=flat-square)](#시스템-아키텍처-및-프라이버시-경계)
 [![Tracks](https://img.shields.io/badge/Tracks-Ind%20%26%20Grp%20Studio-a63d24?style=flat-square)](#두-연구-트랙-한눈에-보기)
 
-[왜 필요한가](#왜-필요한가) · [전체 파이프라인](#전체-파이프라인) · [두 연구 트랙](#두-연구-트랙-한눈에-보기) · [검증된 정량 근거](#검증된-정량-근거) · [빠른 실행](#빠른-실행) · [상세 안내 (`STUDIO.md`)](STUDIO.md)
+[왜 필요한가](#왜-필요한가) · [전체 파이프라인](#전체-파이프라인) · [두 연구 트랙](#두-연구-트랙-한눈에-보기) · [검증된 정량 근거](#검증된-정량-근거) · [논문 피규어](docs/assets/paper/) · [빠른 실행](#빠른-실행) · [상세 안내 (`STUDIO.md`)](STUDIO.md)
 
 </div>
 
@@ -36,10 +36,12 @@
 <p align="center">
   <img src="docs/assets/pipeline-flow.svg" alt="Multimodal CMF 전체 파이프라인 흐름도 — 공통 검색 코어와 Track A·B" width="100%" />
 </p>
+<p align="center"><sub><b>파이프라인.</b> 공통 검색 코어(입력 → 부정어 분리·중복 제거 → 하이브리드 랭킹)가 Track A(개인)와 Track B(팀)로 이어집니다.</sub></p>
 
 <p align="center">
   <img src="docs/assets/rag-rerank-flow.svg" alt="파인튜닝 임베딩 + 3단 리랭킹 + 인용 잠금 멀티모달 RAG 흐름도" width="100%" />
 </p>
+<p align="center"><sub><b>검색 스택.</b> 튜닝된 텍스트·사진 임베딩 → 3단 리랭킹 → 검색된 시편 ID만 인용할 수 있는 RAG.</sub></p>
 
 ---
 
@@ -65,19 +67,28 @@
 <p align="center">
   <img src="docs/assets/before-after-scorecard.svg" alt="Multimodal CMF 개선 전후(Before → After) 검증 성과 스코어카드" width="100%" />
 </p>
+<p align="center"><sub><b>개요.</b> 6개 개선 전후 지표. 각 수치는 고유 평가 범위(선행 180종 LOPO · 2025 190 → 182 클러스터 카탈로그 · 오프라인 시뮬레이션)에 묶여 있습니다.</sub></p>
 
-**선행 확정 결과**, **현 구현 내 within-set LOPO 절제 실험**, 그리고 **향후 독립 인간 질의셋 벤치마크**를 엄격히 구분합니다.
-
-<p align="center">
-  <img src="docs/assets/benchmark-charts.svg" alt="선행 확정 신호, Dense RRF LOPO 비교 및 2025 카탈로그 검수" width="100%" />
-</p>
+**선행 확정 결과**, **현 구현 내 within-set LOPO 절제 실험**, 그리고 **향후 독립 인간 질의셋 벤치마크**를 엄격히 구분합니다. 아래 모든 피규어는 [`docs/assets/paper/`](docs/assets/paper/)의 단독 벡터 파일(`figNN-*.svg` 국문, `figNN-*-en.svg` 영문)이며, 하나의 수치 원장에서 `python3 -m cmf.report`로 재생성됩니다.
 
 ### 1. 선행 확정 신호 (`smartCMF-quantitative/final/INDEX.md` · `openai-3-large`)
+
+<p align="center">
+  <img src="docs/assets/paper/fig01-prior-pooling-signal.svg" alt="Fig. 01 선행 신호 대 라벨 셔플 및 응답 집계 효과" width="86%" />
+</p>
+<p align="center"><sub><b>Fig. 01.</b> 세트 내 판별력 vs 라벨 셔플 대조군(좌)과, 디자이너 1명의 글만으로는 목표가 충분히 특정되지 않는 이유(우).</sub></p>
+
 - 5개 세트(A–E 각 36종, 비중복 분할) 평균 **판별 AUC `97.0%` · Top-5 `96.0%` · Top-1 `68.6%`** (라벨 셔플 대조군 Top-1 `2.8%`, Top-5 `13.8%`, AUC `49.9%`).
 - 응답 수 `1 → 10명` 집계 시 Top-1이 **`10.8% → 64.5%`**로 상승하며, 원문을 키워드로 축약하면 세트 내 Gap이 **`.041 → .023`**으로 하락합니다.
 
 ### 2. 로컬 텍스트 및 동결 Dense + BM25 하이브리드 LOPO (`112명 · 4,032질의 · set_macro`)
-- Apple M3 Pro (MPS, 동결 영샷, `k_rrf = 60`, 5세트 동일 가중 평균). 자동 확장은 비교(`43.4%`)·소재/색상(`36.2%`)·부정(`13.1%`) 질의를 훼손해 Top-5가 `-1.21%p` 하락한 반면, `BGE-M3 + BM25 RRF`는 Top-5 **`+10.48%p`**, Apache 2.0 `google/embeddinggemma-2` (`768d`, 270M 텍스트)는 **`68.76%` (`+15.64%p`)**를 달성합니다.
+
+<p align="center">
+  <img src="docs/assets/paper/fig02-lopo-retrieval-progression.svg" alt="Fig. 02 BM25에서 EmbeddingGemma 2까지 within-set LOPO 검색 성능" width="86%" />
+</p>
+<p align="center"><sub><b>Fig. 02.</b> 어휘 BM25부터 동결 <code>EmbeddingGemma 2</code>(768d)까지 참가자 홀드아웃 Top-5 (5세트 동일 가중 평균).</sub></p>
+
+Apple M3 Pro (MPS, 동결 영샷, `k_rrf = 60`, 5세트 동일 가중 평균). 자동 확장은 비교(`43.4%`)·소재/색상(`36.2%`)·부정(`13.1%`) 질의를 훼손해 Top-5가 `-1.21%p` 하락한 반면, `BGE-M3 + BM25 RRF`는 Top-5 **`+10.48%p`**, Apache 2.0 `google/embeddinggemma-2` (`768d`, 270M 텍스트)는 **`68.76%` (`+15.64%p`)**를 달성합니다.
 
 | 방법 (`set_macro` · within-set LOPO) | 차원 | Top-1 | Top-5 | Top-10 | MRR | nDCG@10 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -97,16 +108,25 @@
 - **엄격한 속성 조인:** NFKC·대소문자 코드 일치 **`172/190`**만 `INPUT.csv` 조인을 허용하고 **`18건`**(상충 14·누락 3·미연결 1)은 격리합니다.
 - **물리 클러스터 중복 제거:** 정규화 코드 + 사진 SHA-256 Union-Find로 카테고리 간 중복 **`8쌍`**을 **`182개 실물 클러스터`**로 통합해 검색·대비쌍·고정 분할(`116/38/36` 카탈로그 · `110/36/36` 크로스모달)에 일관 적용합니다.
 
-### 4. NLP 어휘 모호성 · 3종 엄격 미지 분할 5시드 & 실제 백본 LoRA · QBC
+### 4. 3종 엄격 미지 분할 · 학습 감사 · 실제 백본 LoRA
 
 <p align="center">
-  <img src="docs/assets/experiments-charts.svg" alt="3종 엄격 미지 분할 평가, v1 vs v2 학습 동역학, 어휘 모호성 감사 및 QBC 시뮬레이션" width="100%" />
+  <img src="docs/assets/paper/fig03-three-split-generalization.svg" alt="Fig. 03 미지 참가자·미지 시편·완전 미지 분할별 Top-5" width="86%" />
 </p>
+<p align="center"><sub><b>Fig. 03.</b> 3종 비중복 분할의 Top-5 (5시드, 5,000쌍 부트스트랩). 다섯 번째 막대는 분할별 최고 적응 모델(EG2 LoRA 256d · EG2 v2 · BGE LoRA 1024d).</sub></p>
 
-- **4,032응답 어휘 모호성 감사 (`cmf.nlp_alignment` · `342`어휘 · `BAAI/bge-m3`):** 추상 감성어일수록 여러 시편에 흩어집니다(**`질감`** `167`종 · `H_norm = .9606`, **`촉감`** `135` · `.9155`) 반면, 물리 지시어는 좁은 시편에 접지됩니다(**`오렌지`** `7` · `.3482`, **`우드`** `11` · `.4277`, **`헤어라인`** `11` · `.4254`). 이는 Track B **어휘-지시대상 브리지**의 실증 근거입니다.
-- **학습 감사 & 3분할 5시드 부트스트랩 + 상위층 트랜스포머 백본 LoRA (`cmf.adapters.finetune`, Apple MPS):**
-  - *3대 결함 수정 (`v1 → v2`):* 초기 35초 MLP의 InfoNCE `0.35` 로짓 스케일·시편 중심점 샘플링(`(u_i, v_j)` 개별 쌍 대신 사용)·`fp16` 정밀도 결함을 모두 수정해 Epoch 2 이후 과적합 급락을 제거했습니다(`v2` E7 `60.02%` 정점 후 E16까지 안정 유지).
-  - *3종 엄격 미지 분할 (`5`시드 `2025..2029` · `5,000`쌍 부트스트랩 & 상위 `8`층 `float32`-over-`bf16` 백본 LoRA):*
+<p align="center">
+  <img src="docs/assets/paper/fig04-training-dynamics-v1-vs-v2.svg" alt="Fig. 04 결함 v1 MLP 대 수정 v2 어댑터 검증 Top-5" width="86%" />
+</p>
+<p align="center"><sub><b>Fig. 04.</b> 16 Epoch 검증 Top-5: v1 MLP는 E2 정점 후 붕괴, 수정된 v2 어댑터는 E7 정점 후 유지.</sub></p>
+
+<p align="center">
+  <img src="docs/assets/paper/fig05-backbone-lora-text-gains.svg" alt="Fig. 05 EG2·BGE-M3 상위층 트랜스포머 백본 LoRA 개선폭" width="86%" />
+</p>
+<p align="center"><sub><b>Fig. 05.</b> 상위층 트랜스포머 LoRA(동결 <code>bfloat16</code> 위 <code>float32</code> 어댑터, 학습 파라미터 0.14% 미만): 동결(베이지) vs LoRA(녹색).</sub></p>
+
+- *3대 결함 수정 (`v1 → v2`):* 초기 35초 MLP의 InfoNCE `0.35` 로짓 스케일·시편 중심점 샘플링(`(u_i, v_j)` 개별 쌍 대신 사용)·`fp16` 정밀도 결함을 모두 수정해 Epoch 2 이후 과적합 급락을 제거했습니다(`v2` E7 `60.02%` 정점 후 E16까지 안정 유지).
+- *3종 엄격 미지 분할 (`5`시드 `2025..2029` · `5,000`쌍 부트스트랩 & 상위 `8`층 `float32`-over-`bf16` 백본 LoRA):*
 
 | 엄격 미지 분할 (질의 수) | BM25 | 동결 BGE | `BGE v2 + RRF` (5시드 ± SD) | 동결 EG2 768d | 실제 트랜스포머 백본 LoRA (`MPS`) |
 |---|---:|---:|---:|---:|---|
@@ -114,13 +134,23 @@
 | **미지 시편** (`784질의`) | 56.47% | 63.10% | **70.06±0.51%** (`p=.0004`, nDCG `.5706`) | 70.78% | 정적 MLP는 EG2 Top-1을 낮춰(`38.19→32.92%`) 백본 LoRA 필요성 입증 |
 | **완전 미지** (`161질의`) | 59.43% | 66.57% | 74.04±0.69% (`Dense 76.20±2.01%`) | 75.43% | **`BGE LoRA 1024d`**: **Top-5 `75.14%`** (`p=.0008`), Top-1 `39.71%`, RRF nDCG **`.6250`** |
 
-- **오프라인 QBC 가설 위원회 시뮬레이션 (`cmf.committee`):** `182` 물리 클러스터(`127학습/55평가`, `5` 잠재 페르소나, `5`클릭, 구조 속성 효용 기준)에서 `hypothesis_committee` 평균 Kendall $\tau$가 **`0.8944`**(5클릭 **`0.9998`**)로 `random_pair`(`0.8284`)·`single_facet`(`0.7835`)를 상회합니다 *(오프라인 시뮬레이션이며 인간 파일럿 검증은 추후 진행)*.
 
 ### 5. 2025 카탈로그 순수 비전 · 영샷 크로스모달 · 크로스모달 백본 LoRA
 
 <p align="center">
-  <img src="docs/assets/multimodal-deepdive.svg" alt="2025 카탈로그 순수 비전 분류, 영샷 크로스모달 검색, 트랜스포머 백본 LoRA 결과" width="100%" />
+  <img src="docs/assets/paper/fig06-pure-vision-knn-purity.svg" alt="Fig. 06 64d 시각특성 대 EmbeddingGemma 2 Vision 사진 전용 k-NN 순도" width="86%" />
 </p>
+<p align="center"><sub><b>Fig. 06.</b> 182 실물 클러스터 사진 전용 k-NN Top-1 순도(텍스트 0%): 수작업 64d 특성 vs <code>EmbeddingGemma 2</code> Vision 768d.</sub></p>
+
+<p align="center">
+  <img src="docs/assets/paper/fig07-crossmodal-zeroshot-and-lora.svg" alt="Fig. 07 한국어 감성 텍스트→사진 영샷 검색 및 크로스모달 백본 LoRA" width="86%" />
+</p>
+<p align="center"><sub><b>Fig. 07.</b> 한국어 감성 문장 → 미지 소재 사진. 좌: 182 클러스터 영샷. 우: 미지 36 클러스터 백본 LoRA(동결 vs LoRA).</sub></p>
+
+<p align="center">
+  <img src="docs/assets/paper/fig08-matryoshka-efficiency-curve.svg" alt="Fig. 08 Matryoshka 차원별 성능과 저장 용량" width="86%" />
+</p>
+<p align="center"><sub><b>Fig. 08.</b> Matryoshka 절단(128–768d)별 성능과 캐시 용량. 세 지표가 한 축을 공유하며, 크로스모달 LoRA는 256/512/768d에서만 평가했습니다.</sub></p>
 
 | 멀티모달 검증 | 범위 및 조건 | 학습 전 / 기준선 | `EmbeddingGemma 2` / LoRA 후 | 핵심 인사이트 |
 |---|---|---|---|---|
@@ -128,15 +158,37 @@
 | **영샷 크로스모달** (`감성→사진`) | `182` 클러스터 (`128–768d` MRL) | 무작위 `0.55%` R@1 (`Med Rank 91.5`) | **EG2 768d `45.60%` R@1 · `73.63%` R@5 · `80.22%` R@10** | 무작위 **`83배`** (`중앙순위 2.0위`) · 256d `41.76% / 70.33%` |
 | **크로스모달 백본 LoRA** | 미지 `36`종 (`110/36/36`, `299,008`개 `0.068%`, `341.5초`) | 동결 `768d`: `55.56%` R@1 · `86.11%` R@5 · MRR `.6719` | **LoRA `768d`: `75.00%` R@1 · `94.44%` R@5 · `100.0%` R@10 · MRR `.8454`** | 부트스트랩 MRR `p=.0004`, Wilcoxon `p=.0090`; `512d` **`77.78%` R@1 / `.8630` MRR** |
 
+### 6. 어휘 모호성 감사 · 오프라인 QBC 시뮬레이션
+
 <p align="center">
-  <img src="docs/assets/finetune-ollama-map.svg" alt="파인튜닝 진화 (v1 35초 MLP vs v2 수정 어댑터 vs 실제 백본 LoRA) 및 Ollama vs HuggingFace 역할 비교" width="100%" />
+  <img src="docs/assets/paper/fig09-lexical-ambiguity-entropy.svg" alt="Fig. 09 추상 감성어 대 물리 지시어의 표준화 시편 엔트로피" width="86%" />
 </p>
+<p align="center"><sub><b>Fig. 09.</b> 4,032응답 표준화 시편 엔트로피: 추상 감성어(적색)는 여러 시편에 흩어지고 물리 지시어(녹색)는 좁게 접지됩니다.</sub></p>
+
+<p align="center">
+  <img src="docs/assets/paper/fig10-qbc-and-scaffolding-impact.svg" alt="Fig. 10 QBC 가설 위원회 오프라인 시뮬레이션" width="86%" />
+</p>
+<p align="center"><sub><b>Fig. 10.</b> 인간 연구가 아닌 오프라인 시뮬레이션: 3가지 쌍 선택 정책의 5클릭 Kendall τ.</sub></p>
+
+- **4,032응답 어휘 모호성 감사 (`cmf.nlp_alignment` · `342`어휘 · `BAAI/bge-m3`):** 추상 감성어일수록 여러 시편에 흩어집니다(**`질감`** `167`종 · `H_norm = .9606`, **`촉감`** `135` · `.9155`) 반면, 물리 지시어는 좁은 시편에 접지됩니다(**`오렌지`** `7` · `.3482`, **`우드`** `11` · `.4277`, **`헤어라인`** `11` · `.4254`). 이는 Track B **어휘-지시대상 브리지**의 실증 근거입니다.
+- **오프라인 QBC 가설 위원회 시뮬레이션 (`cmf.committee`):** `182` 물리 클러스터(`127학습/55평가`, `5` 잠재 페르소나, `5`클릭, 구조 속성 효용 기준)에서 `hypothesis_committee` 평균 Kendall $\tau$가 **`0.8944`**(5클릭 **`0.9998`**)로 `random_pair`(`0.8284`)·`single_facet`(`0.7835`)를 상회합니다 *(오프라인 시뮬레이션이며 인간 파일럿 검증은 추후 진행)*.
+
+### 7. 실측 근거 → 설계 결정
 
 <p align="center">
   <img src="docs/assets/research-insights-atlas.svg" alt="데이터 실측 6대 인사이트 → 시스템 설계 결정 매핑 아틀라스" width="100%" />
 </p>
+<p align="center"><sub><b>설계 아틀라스.</b> 카드 상단은 측정된 근거, 하단은 그 근거로 내린 시스템 설계 결정입니다.</sub></p>
 
-- **논문용 단독 벡터 피규어 (`docs/assets/paper/`):** 각 세부 실험 결과를 주제별로 1장씩 깔끔히 분리한 `fig01`–`fig10` (국/영문 20종)을 함께 생성해 논문에 바로 삽입할 수 있습니다.
+<details>
+<summary><strong>대시보드 갤러리 (같은 결과의 다중 패널 요약)</strong></summary>
+
+<p align="center"><img src="docs/assets/benchmark-charts.svg" alt="선행 확정 신호, Dense RRF LOPO 비교 및 2025 카탈로그 검수" width="100%" /></p>
+<p align="center"><img src="docs/assets/experiments-charts.svg" alt="3종 엄격 미지 분할 평가, v1 vs v2 학습 동역학, 어휘 모호성 감사 및 QBC 시뮬레이션" width="100%" /></p>
+<p align="center"><img src="docs/assets/multimodal-deepdive.svg" alt="2025 카탈로그 순수 비전 분류, 영샷 크로스모달 검색, 트랜스포머 백본 LoRA 결과" width="100%" /></p>
+<p align="center"><img src="docs/assets/finetune-ollama-map.svg" alt="파인튜닝 진화 (v1 35초 MLP vs v2 수정 어댑터 vs 실제 백본 LoRA) 및 Ollama vs HuggingFace 역할 비교" width="100%" /></p>
+
+</details>
 
 ---
 
@@ -199,6 +251,7 @@ python3 -m cmf.webapp --study-lock --open
 <p align="center">
   <img src="docs/assets/architecture-overview.svg" alt="Multimodal CMF 시스템 아키텍처" width="100%" />
 </p>
+<p align="center"><sub><b>아키텍처.</b> 서로 조인하지 않는 두 데이터 자산, 선택적 ML 어댑터를 둔 stdlib 검색 코어, 저장소 밖 <code>0o600</code> 상태 저장, 두 스튜디오.</sub></p>
 
 - **데이터 자산 완전 분리:** 선행 180종 응답 코퍼스와 2025 신규 190종 카탈로그는 신뢰할 수 있는 공통키가 없어 행 위치나 이름 유사도로 병합하지 않습니다.
 - **코드 강제 저장소 밖 저장:** 세션(`*.state.json`), 추가 전용 로그(`*.events.jsonl`), `independent_queries.jsonl`, 블라인드 오류 CSV, 시각화 HTML 보고서, 임베딩 캐시는 모두 `is_relative_to(repository)` 검사와 심볼릭 링크 차단을 거쳐 **저장소 밖(`~/Desktop/CMF-private/...`)에 `0o600` 권한**으로만 저장됩니다.

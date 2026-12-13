@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 440" width="760" height="440" role="img" aria-label="Figure 08 Matryoshka Efficiency Curve">
 <title>Figure 08 Matryoshka Efficiency Curve</title>
 <style>
-  .pf-bg { fill: #f6f4ef; }
+  .pf-bg { fill: #f8f7f3; }
   .pf-white { fill: #ffffff; stroke: #e2ddd3; stroke-width: 1; }
   .pf-card { fill: #ffffff; stroke: #e2ddd3; stroke-width: 1; }
   .pf-shadow { fill: #15171a; fill-opacity: 0.032; }
@@ -9,7 +9,7 @@
   .pf-grid { stroke: #efece4; stroke-width: 1; }
   .pf-grid-dot { stroke: #d8d2c6; stroke-width: 1; stroke-dasharray: 2 3; }
   .pf-axis { stroke: #cdc6b8; stroke-width: 1; }
-  .pf-k { font: 700 9.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; letter-spacing: 0.1em; fill: #1b4965; }
+  .pf-k { font: 650 9.2px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; letter-spacing: 0.12em; fill: #1b4965; }
   .pf-h { font: 700 14.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.02em; }
   .pf-h-lg { font: 700 17px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.025em; }
   .pf-title-sm { font: 700 12.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.015em; }
@@ -17,9 +17,9 @@
   .pf-body { font: 500 10.2px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
   .pf-lbl { font: 600 10.4px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
   .pf-lbl-b { font: 700 10.6px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #235c44; }
-  .pf-val { font: 700 10.2px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #15171a; font-variant-numeric: tabular-nums; }
-  .pf-val-lg { font: 700 20px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #15171a; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
-  .pf-mono { font: 500 9.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #5e646e; font-variant-numeric: tabular-nums; }
+  .pf-val { font: 600 10.2px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; font-variant-numeric: tabular-nums; }
+  .pf-val-lg { font: 650 21px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+  .pf-mono { font: 500 9.5px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; font-variant-numeric: tabular-nums; }
   .pf-foot { font: 500 9.8px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; }
   .pf-slate { fill: #1b4965; }
   .pf-sage { fill: #235c44; }
@@ -32,60 +32,59 @@
   .pf-ochre-tint { fill: #f6eddc; }
   .pf-clay-tint { fill: #f7e8e3; }
 </style>
-<rect x="0" y="0" width="760" height="440" fill="#ffffff" stroke="#e2ddd3" stroke-width="1" rx="8"/>
-<rect class="pf-slate" x="24" y="0" width="44" height="3.5" rx="1.5"/>
+<rect x="0" y="0" width="760" height="440" fill="#ffffff" stroke="#e2ddd3" stroke-width="1" rx="6"/>
 <text class="pf-k" x="24" y="28" style="fill:#1b4965">FIG 08 · MATRYOSHKA DIMENSION EFFICIENCY (128d – 768d)</text>
 <text class="pf-h-lg" x="24" y="51" style="font-size:15.5px">Performance vs. Storage Trade-Off: 256d–512d Efficiency Sweet Spot</text>
 <text class="pf-sub" x="24" y="69">Truncating leading dimensions cuts footprint up to 6× (546 KB → 91 KB) on 182 clusters</text>
 <line class="pf-axis" x1="24" y1="80" x2="736" y2="80"/>
 <line class="pf-grid" x1="24" y1="406" x2="736" y2="406"/>
 <text class="pf-foot" x="24" y="425">At 256d (182 KB, 1.73 ms), Pure Vision holds 66.6%, LOPO hits 67.0%, and Cross-Modal LoRA achieves 97.2% Recall@5.</text>
-<rect x="253.3" y="124.0" width="253.3" height="224.0" fill="#e5efe8" rx="6"/>
-<text class="pf-k" x="380.0" y="140.0" text-anchor="middle" style="fill:#235c44">256d–512d SWEET SPOT</text>
-<line class="pf-grid-dot" x1="72.0" y1="334.8" x2="688.0" y2="334.8"/>
-<text class="pf-mono" x="64.0" y="337.8" text-anchor="end">50%</text>
-<line class="pf-grid-dot" x1="72.0" y1="268.9" x2="688.0" y2="268.9"/>
-<text class="pf-mono" x="64.0" y="271.9" text-anchor="end">60%</text>
-<line class="pf-grid-dot" x1="72.0" y1="203.1" x2="688.0" y2="203.1"/>
-<text class="pf-mono" x="64.0" y="206.1" text-anchor="end">70%</text>
-<line class="pf-grid-dot" x1="72.0" y1="137.2" x2="688.0" y2="137.2"/>
-<text class="pf-mono" x="64.0" y="140.2" text-anchor="end">80%</text>
+<rect x="251.3" y="126.0" width="257.3" height="222.0" fill="#e5efe8" fill-opacity="0.65"/>
+<text class="pf-k" x="380.0" y="338.0" text-anchor="middle" style="fill:#235c44">256d–512d SWEET SPOT</text>
+<line class="pf-grid-dot" x1="72.0" y1="329.5" x2="688.0" y2="329.5"/>
+<text class="pf-mono" x="62.0" y="332.5" text-anchor="end">60%</text>
+<line class="pf-grid-dot" x1="72.0" y1="283.2" x2="688.0" y2="283.2"/>
+<text class="pf-mono" x="62.0" y="286.2" text-anchor="end">65%</text>
+<line class="pf-grid-dot" x1="72.0" y1="237.0" x2="688.0" y2="237.0"/>
+<text class="pf-mono" x="62.0" y="240.0" text-anchor="end">70%</text>
+<line class="pf-grid-dot" x1="72.0" y1="190.8" x2="688.0" y2="190.8"/>
+<text class="pf-mono" x="62.0" y="193.8" text-anchor="end">75%</text>
+<line class="pf-grid-dot" x1="72.0" y1="144.5" x2="688.0" y2="144.5"/>
+<text class="pf-mono" x="62.0" y="147.5" text-anchor="end">80%</text>
 <line class="pf-axis" x1="72.0" y1="348.0" x2="688.0" y2="348.0"/>
 <text class="pf-lbl" x="72.0" y="368.0" text-anchor="middle">128d (91 KB)</text>
 <text class="pf-lbl" x="277.3" y="368.0" text-anchor="middle">256d (182 KB)</text>
 <text class="pf-lbl" x="482.7" y="368.0" text-anchor="middle">512d (364 KB)</text>
 <text class="pf-lbl" x="688.0" y="368.0" text-anchor="middle">768d (546 KB)</text>
-<path d="M 72.0 334.8 L 277.3 170.1 L 482.7 151.8 L 688.0 170.1" fill="none" stroke="#235c44" stroke-width="2.8"/>
-<circle cx="72.0" cy="334.8" r="4.2" fill="#235c44"/>
-<text class="pf-val" x="72.0" y="324.8" text-anchor="middle" style="fill:#235c44;font-size:9.2px">50.0%</text>
-<circle cx="277.3" cy="170.1" r="4.2" fill="#235c44"/>
-<text class="pf-val" x="277.3" y="160.1" text-anchor="middle" style="fill:#235c44;font-size:9.2px">75.0%</text>
-<circle cx="482.7" cy="151.8" r="4.2" fill="#235c44"/>
-<text class="pf-val" x="482.7" y="141.8" text-anchor="middle" style="fill:#235c44;font-size:9.2px">77.8%</text>
-<circle cx="688.0" cy="170.1" r="4.2" fill="#235c44"/>
-<text class="pf-val" x="688.0" y="160.1" text-anchor="middle" style="fill:#235c44;font-size:9.2px">75.0%</text>
-<line x1="24.0" y1="100.0" x2="44.0" y2="100.0" stroke="#235c44" stroke-width="2.8"/>
-<text class="pf-lbl" x="49.0" y="104.0" style="font-size:9.8px">Cross-Modal LoRA R@1 (36)</text>
-<path d="M 72.0 247.5 L 277.3 222.7 L 482.7 214.5 L 688.0 211.2" fill="none" stroke="#1b4965" stroke-width="2.8"/>
-<circle cx="72.0" cy="247.5" r="4.2" fill="#1b4965"/>
-<text class="pf-val" x="72.0" y="262.5" text-anchor="middle" style="fill:#1b4965;font-size:9.2px">63.2%</text>
-<circle cx="277.3" cy="222.7" r="4.2" fill="#1b4965"/>
-<text class="pf-val" x="277.3" y="237.7" text-anchor="middle" style="fill:#1b4965;font-size:9.2px">67.0%</text>
-<circle cx="482.7" cy="214.5" r="4.2" fill="#1b4965"/>
-<text class="pf-val" x="482.7" y="229.5" text-anchor="middle" style="fill:#1b4965;font-size:9.2px">68.3%</text>
-<circle cx="688.0" cy="211.2" r="4.2" fill="#1b4965"/>
-<text class="pf-val" x="688.0" y="226.2" text-anchor="middle" style="fill:#1b4965;font-size:9.2px">68.8%</text>
-<line x1="207.2" y1="100.0" x2="227.2" y2="100.0" stroke="#1b4965" stroke-width="2.8"/>
-<text class="pf-lbl" x="232.2" y="104.0" style="font-size:9.8px">EG2 LOPO Top-5 (4,032q)</text>
-<path d="M 72.0 235.8 L 277.3 225.6 L 482.7 220.5 L 688.0 216.2" fill="none" stroke="#8f5d14" stroke-width="2.8"/>
-<circle cx="72.0" cy="235.8" r="4.2" fill="#8f5d14"/>
-<text class="pf-val" x="72.0" y="225.8" text-anchor="middle" style="fill:#8f5d14;font-size:9.2px">65.0%</text>
-<circle cx="277.3" cy="225.6" r="4.2" fill="#8f5d14"/>
-<text class="pf-val" x="277.3" y="215.6" text-anchor="middle" style="fill:#8f5d14;font-size:9.2px">66.6%</text>
-<circle cx="482.7" cy="220.5" r="4.2" fill="#8f5d14"/>
-<text class="pf-val" x="482.7" y="210.5" text-anchor="middle" style="fill:#8f5d14;font-size:9.2px">67.4%</text>
-<circle cx="688.0" cy="216.2" r="4.2" fill="#8f5d14"/>
-<text class="pf-val" x="688.0" y="206.2" text-anchor="middle" style="fill:#8f5d14;font-size:9.2px">68.0%</text>
-<line x1="378.6" y1="100.0" x2="398.6" y2="100.0" stroke="#8f5d14" stroke-width="2.8"/>
-<text class="pf-lbl" x="403.6" y="104.0" style="font-size:9.8px">Pure Vision Macro (182)</text>
+<path d="M 277.3 190.8 L 482.7 165.0 L 688.0 190.8" fill="none" stroke="#235c44" stroke-width="2.4" stroke-linejoin="round"/>
+<circle cx="277.3" cy="190.8" r="3.8" fill="#ffffff" stroke="#235c44" stroke-width="2"/>
+<text class="pf-val" x="277.3" y="180.8" text-anchor="middle" style="fill:#235c44;font-size:9.4px">75.0%</text>
+<circle cx="482.7" cy="165.0" r="3.8" fill="#ffffff" stroke="#235c44" stroke-width="2"/>
+<text class="pf-val" x="482.7" y="155.0" text-anchor="middle" style="fill:#235c44;font-size:9.4px">77.8%</text>
+<circle cx="688.0" cy="190.8" r="3.8" fill="#ffffff" stroke="#235c44" stroke-width="2"/>
+<text class="pf-val" x="688.0" y="180.8" text-anchor="middle" style="fill:#235c44;font-size:9.4px">75.0%</text>
+<line x1="24.0" y1="100.0" x2="44.0" y2="100.0" stroke="#235c44" stroke-width="2.4"/>
+<text class="pf-lbl" x="49.0" y="104.0" style="font-size:9.8px">Cross-Modal LoRA R@1 (36 unseen)</text>
+<path d="M 72.0 299.4 L 277.3 264.6 L 482.7 253.0 L 688.0 248.5" fill="none" stroke="#1b4965" stroke-width="2.4" stroke-linejoin="round"/>
+<circle cx="72.0" cy="299.4" r="3.8" fill="#ffffff" stroke="#1b4965" stroke-width="2"/>
+<text class="pf-val" x="72.0" y="316.4" text-anchor="middle" style="fill:#1b4965;font-size:9.4px">63.2%</text>
+<circle cx="277.3" cy="264.6" r="3.8" fill="#ffffff" stroke="#1b4965" stroke-width="2"/>
+<text class="pf-val" x="277.3" y="254.6" text-anchor="middle" style="fill:#1b4965;font-size:9.4px">67.0%</text>
+<circle cx="482.7" cy="253.0" r="3.8" fill="#ffffff" stroke="#1b4965" stroke-width="2"/>
+<text class="pf-val" x="482.7" y="243.0" text-anchor="middle" style="fill:#1b4965;font-size:9.4px">68.3%</text>
+<circle cx="688.0" cy="248.5" r="3.8" fill="#ffffff" stroke="#1b4965" stroke-width="2"/>
+<text class="pf-val" x="688.0" y="238.5" text-anchor="middle" style="fill:#1b4965;font-size:9.4px">68.8%</text>
+<line x1="245.4" y1="100.0" x2="265.4" y2="100.0" stroke="#1b4965" stroke-width="2.4"/>
+<text class="pf-lbl" x="270.4" y="104.0" style="font-size:9.8px">EG2 Text LOPO Top-5 (4,032q)</text>
+<path d="M 72.0 283.0 L 277.3 268.6 L 482.7 261.4 L 688.0 255.5" fill="none" stroke="#8f5d14" stroke-width="2.4" stroke-linejoin="round"/>
+<circle cx="72.0" cy="283.0" r="3.8" fill="#ffffff" stroke="#8f5d14" stroke-width="2"/>
+<text class="pf-val" x="72.0" y="273.0" text-anchor="middle" style="fill:#8f5d14;font-size:9.4px">65.0%</text>
+<circle cx="277.3" cy="268.6" r="3.8" fill="#ffffff" stroke="#8f5d14" stroke-width="2"/>
+<text class="pf-val" x="277.3" y="285.6" text-anchor="middle" style="fill:#8f5d14;font-size:9.4px">66.6%</text>
+<circle cx="482.7" cy="261.4" r="3.8" fill="#ffffff" stroke="#8f5d14" stroke-width="2"/>
+<text class="pf-val" x="482.7" y="278.4" text-anchor="middle" style="fill:#8f5d14;font-size:9.4px">67.4%</text>
+<circle cx="688.0" cy="255.5" r="3.8" fill="#ffffff" stroke="#8f5d14" stroke-width="2"/>
+<text class="pf-val" x="688.0" y="272.5" text-anchor="middle" style="fill:#8f5d14;font-size:9.4px">68.0%</text>
+<line x1="443.3" y1="100.0" x2="463.3" y2="100.0" stroke="#8f5d14" stroke-width="2.4"/>
+<text class="pf-lbl" x="468.3" y="104.0" style="font-size:9.8px">Pure Vision Macro Top-1 (182)</text>
 </svg>

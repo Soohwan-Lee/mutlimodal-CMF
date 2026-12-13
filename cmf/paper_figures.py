@@ -29,7 +29,7 @@ def _svg_open(width: int, height: int, aria: str, extra_css: Sequence[str] = ())
         f"  .pf-grid {{ stroke: {_C['paper']}; stroke-width: 1; }}",
         f"  .pf-grid-dot {{ stroke: {_C['grid']}; stroke-width: 1; stroke-dasharray: 2 3; }}",
         f"  .pf-axis {{ stroke: {_C['axis']}; stroke-width: 1; }}",
-        f"  .pf-k {{ font: 700 9.5px {mono}; letter-spacing: 0.1em; fill: {_C['slate']}; }}",
+        f"  .pf-k {{ font: 650 9.2px {mono}; letter-spacing: 0.12em; fill: {_C['slate']}; }}",
         f"  .pf-h {{ font: 700 14.5px {sans}; fill: {_C['ink']}; letter-spacing: -0.02em; }}",
         f"  .pf-h-lg {{ font: 700 17px {sans}; fill: {_C['ink']}; letter-spacing: -0.025em; }}",
         f"  .pf-title-sm {{ font: 700 12.5px {sans}; fill: {_C['ink']}; letter-spacing: -0.015em; }}",
@@ -37,8 +37,8 @@ def _svg_open(width: int, height: int, aria: str, extra_css: Sequence[str] = ())
         f"  .pf-body {{ font: 500 10.2px {sans}; fill: {_C['ink_2']}; }}",
         f"  .pf-lbl {{ font: 600 10.4px {sans}; fill: {_C['ink_2']}; }}",
         f"  .pf-lbl-b {{ font: 700 10.6px {sans}; fill: {_C['sage']}; }}",
-        f"  .pf-val {{ font: 700 10.2px {mono}; fill: {_C['ink']}; font-variant-numeric: tabular-nums; }}",
-        f"  .pf-val-lg {{ font: 700 20px {mono}; fill: {_C['ink']}; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }}",
+        f"  .pf-val {{ font: 600 10.2px {mono}; fill: {_C['ink']}; font-variant-numeric: tabular-nums; }}",
+        f"  .pf-val-lg {{ font: 650 21px {mono}; fill: {_C['ink']}; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }}",
         f"  .pf-mono {{ font: 500 9.5px {mono}; fill: {_C['stone']}; font-variant-numeric: tabular-nums; }}",
         f"  .pf-foot {{ font: 500 9.8px {sans}; fill: {_C['stone']}; }}",
         f"  .pf-slate {{ fill: {_C['slate']}; }}",
@@ -343,7 +343,7 @@ def render_rag_rerank_flow_svg(
     ux, uy, uw, uh = c3x + 20, c3y + 84, c3w - 40, 268
     parts.append(f'<rect class="pf-paper" x="{ux}" y="{uy}" width="{uw}" height="{uh}" rx="10"/>')
     parts.append(f'<text class="pf-k" x="{ux + 14}" y="{uy + 24}">STUDIO RAG EVIDENCE CARD</text>')
-    _pill(parts, ux + uw - 12, uy + 10, "0% HALLUCINATION", "sage", align_right=True, font_size=8.4)
+    _pill(parts, ux + uw - 12, uy + 10, "CITED IDs ONLY", "sage", align_right=True, font_size=8.4)
     bullets = [
         ("sage", "Grounded IDs" if is_en else "인용 시편 ID", "[뷰티:055] · [뷰티:060] · [생활:019]"),
         ("slate", "Verified Facets" if is_en else "검증 물성 근거", "Rubber-like · Soft Coating · Solid"),
@@ -576,8 +576,7 @@ def _paper_frame(
     tone: str = "slate",
 ) -> tuple[list[str], float, float, float, float]:
     parts = _svg_open(width, height, aria)
-    parts.append(f'<rect x="0" y="0" width="{width}" height="{height}" fill="{_C["card"]}" stroke="{_C["line"]}" stroke-width="1" rx="8"/>')
-    parts.append(f'<rect class="pf-{tone}" x="24" y="0" width="44" height="3.5" rx="1.5"/>')
+    parts.append(f'<rect x="0" y="0" width="{width}" height="{height}" fill="{_C["card"]}" stroke="{_C["line"]}" stroke-width="1" rx="6"/>')
     parts.append(f'<text class="pf-k" x="24" y="28" style="fill:{_C[tone]}">{escape(fig_num)} · {escape(kicker)}</text>')
     parts.append(f'<text class="pf-h-lg" x="24" y="51" style="font-size:15.5px">{escape(title)}</text>')
     parts.append(f'<text class="pf-sub" x="24" y="69">{escape(sub)}</text>')
@@ -612,8 +611,7 @@ def _hbars_panel(
         is_best = i == len(rows) - 1
         txt_fill = _C["stone"] if tone == "shuffle" else _C[tone]
         parts.append(f'<text class="{"pf-lbl-b" if is_best else "pf-lbl"}" x="{px}" y="{ry + 17}">{escape(lbl)}</text>')
-        parts.append(f'<rect class="pf-paper" x="{bx}" y="{ry + 3}" width="{bw:.1f}" height="20" rx="4"/>')
-        parts.append(f'<rect class="pf-{tone}" x="{bx}" y="{ry + 3}" width="{max(4.0, bw * min(1.0, val / max_val)):.1f}" height="20" rx="4"/>')
+        parts.append(f'<rect class="pf-{tone}" x="{bx}" y="{ry + 4}" width="{max(4.0, bw * min(1.0, val / max_val)):.1f}" height="18" rx="2.5"/>')
         parts.append(f'<text class="pf-val" x="{bx + bw * min(1.0, val / max_val) + 8:.1f}" y="{ry + 17}" style="fill:{txt_fill}">{escape(note)}</text>')
 
 
@@ -640,7 +638,6 @@ def render_fig01_prior_signal_svg(stats: Mapping[str, Any] = DEFAULT_REPORT_STAT
     ]):
         ry = py + 34 + idx * 66
         parts.append(f'<text class="pf-lbl" x="{px}" y="{ry + 16}">{escape(lbl)}</text>')
-        parts.append(f'<rect class="pf-paper" x="{lx}" y="{ry}" width="{lw}" height="18" rx="3"/>')
         parts.append(f'<rect class="pf-sage" x="{lx}" y="{ry}" width="{lw * v_act / 100.0:.1f}" height="18" rx="3"/>')
         parts.append(f'<text class="pf-val" x="{lx + lw * v_act / 100.0 + 7:.1f}" y="{ry + 13}" style="fill:{_C["sage"]}">{v_act:.1f}%</text>')
         parts.append(f'<rect class="pf-shuffle" x="{lx}" y="{ry + 22}" width="{max(4.0, lw * v_shf / 100.0):.1f}" height="10" rx="2"/>')
@@ -942,40 +939,49 @@ def render_fig08_matryoshka_curve_svg(stats: Mapping[str, Any] = DEFAULT_REPORT_
         tone="slate",
     )
     dims = ["128d (91 KB)", "256d (182 KB)", "512d (364 KB)", "768d (546 KB)"]
-    s_xm = [50.00, xm_l["after_256"]["r1"], xm_l["after_512"]["r1"], xm_l["after_768"]["r1"]]
+    # Cross-modal LoRA was trained/evaluated at 256/512/768d only: no 128d point is drawn.
+    s_xm: list[float | None] = [None, xm_l["after_256"]["r1"], xm_l["after_512"]["r1"], xm_l["after_768"]["r1"]]
     s_lopo = [dense["eg2_dense_128"]["top5"], dense["eg2_dense_256"]["top5"], dense["eg2_dense_512"]["top5"], dense["eg2_dense_768"]["top5"]]
     s_vis = [vis["by_dim_macro"]["128"], vis["by_dim_macro"]["256"], vis["by_dim_macro"]["512"], vis["by_dim_macro"]["768"]]
 
-    gx, gy, gw, gh = px + 48, py + 32, pw - 96, 224.0
-    # Sweet spot 256d-512d band
-    sw_x1 = gx + gw * (1.0 / 3.0) - 24
-    sw_x2 = gx + gw * (2.0 / 3.0) + 24
-    parts.append(f'<rect x="{sw_x1:.1f}" y="{gy}" width="{sw_x2 - sw_x1:.1f}" height="{gh:.1f}" fill="{_C["sage_tint"]}" rx="6"/>')
-    parts.append(f'<text class="pf-k" x="{(sw_x1 + sw_x2)/2:.1f}" y="{gy + 16}" text-anchor="middle" style="fill:{_C["sage"]}">{"256d–512d SWEET SPOT" if is_en else "256d–512d 최적 구간"}</text>')
+    y_lo, y_hi = 58.0, 82.0
+    gx, gy, gw, gh = px + 48, py + 34, pw - 96, 222.0
 
-    for pct in (50, 60, 70, 80):
-        yp = gy + gh * (1.0 - (pct - 48.0) / 34.0)
+    def _y(v: float) -> float:
+        return gy + gh * (1.0 - (v - y_lo) / (y_hi - y_lo))
+
+    def _x(i: int) -> float:
+        return gx + gw * (i / 3.0)
+
+    sw_x1, sw_x2 = _x(1) - 26, _x(2) + 26
+    parts.append(f'<rect x="{sw_x1:.1f}" y="{gy}" width="{sw_x2 - sw_x1:.1f}" height="{gh:.1f}" fill="{_C["sage_tint"]}" fill-opacity="0.65"/>')
+    parts.append(f'<text class="pf-k" x="{(sw_x1 + sw_x2) / 2:.1f}" y="{gy + gh - 10:.1f}" text-anchor="middle" style="fill:{_C["sage"]}">{"256d–512d SWEET SPOT" if is_en else "256d–512d 최적 구간"}</text>')
+    for pct in (60, 65, 70, 75, 80):
+        yp = _y(pct)
         parts.append(f'<line class="pf-grid-dot" x1="{gx}" y1="{yp:.1f}" x2="{gx + gw}" y2="{yp:.1f}"/>')
-        parts.append(f'<text class="pf-mono" x="{gx - 8}" y="{yp + 3:.1f}" text-anchor="end">{pct}%</text>')
+        parts.append(f'<text class="pf-mono" x="{gx - 10}" y="{yp + 3:.1f}" text-anchor="end">{pct}%</text>')
     parts.append(f'<line class="pf-axis" x1="{gx}" y1="{gy + gh}" x2="{gx + gw}" y2="{gy + gh}"/>')
     for i, dl in enumerate(dims):
-        xp = gx + gw * (i / 3.0)
-        parts.append(f'<text class="pf-lbl" x="{xp:.1f}" y="{gy + gh + 20}" text-anchor="middle">{dl}</text>')
+        parts.append(f'<text class="pf-lbl" x="{_x(i):.1f}" y="{gy + gh + 20}" text-anchor="middle">{dl}</text>')
+
+    # Place each label on the free side of its point: the higher of LOPO/vision goes above, the lower below.
+    def _off(own: float, other: float) -> float:
+        return -10.0 if own >= other else 17.0
 
     series = [
-        (s_xm, _C["sage"], "Cross-Modal LoRA R@1 (36)" if is_en else "크로스모달 LoRA R@1 (77.8% @512d)", -10),
-        (s_lopo, _C["slate"], "EG2 LOPO Top-5 (4,032q)" if is_en else "EG2 텍스트 LOPO Top-5 (68.8%)", 15),
-        (s_vis, _C["ochre"], "Pure Vision Macro (182)" if is_en else "순수 이미지 4축 평균 (68.0%)", -10),
+        (s_xm, [-10.0] * 4, _C["sage"], "Cross-Modal LoRA R@1 (36 unseen)" if is_en else "크로스모달 LoRA R@1 (미지 36)"),
+        (s_lopo, [_off(a, b) for a, b in zip(s_lopo, s_vis)], _C["slate"], "EG2 Text LOPO Top-5 (4,032q)" if is_en else "EG2 텍스트 LOPO Top-5 (4,032)"),
+        (s_vis, [_off(b, a) for a, b in zip(s_lopo, s_vis)], _C["ochre"], "Pure Vision Macro Top-1 (182)" if is_en else "순수 이미지 4축 평균 Top-1 (182)"),
     ]
     lx = px
-    for vals, color, lbl, y_off in series:
-        pts = [(gx + gw * (i / 3.0), gy + gh * (1.0 - (v - 48.0) / 34.0), v) for i, v in enumerate(vals)]
-        d_s = " ".join(("M" if i == 0 else "L") + f" {x:.1f} {y:.1f}" for i, (x, y, _) in enumerate(pts))
-        parts.append(f'<path d="{d_s}" fill="none" stroke="{color}" stroke-width="2.8"/>')
-        for x, y, v in pts:
-            parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.2" fill="{color}"/>')
-            parts.append(f'<text class="pf-val" x="{x:.1f}" y="{y + y_off:.1f}" text-anchor="middle" style="fill:{color};font-size:9.2px">{v:.1f}%</text>')
-        parts.append(f'<line x1="{lx:.1f}" y1="{py + 8}" x2="{lx + 20:.1f}" y2="{py + 8}" stroke="{color}" stroke-width="2.8"/>')
+    for vals, offs, color, lbl in series:
+        pts = [(_x(i), _y(v), v, offs[i]) for i, v in enumerate(vals) if v is not None]
+        d_s = " ".join(("M" if i == 0 else "L") + f" {x:.1f} {y:.1f}" for i, (x, y, _, _) in enumerate(pts))
+        parts.append(f'<path d="{d_s}" fill="none" stroke="{color}" stroke-width="2.4" stroke-linejoin="round"/>')
+        for x, y, v, off in pts:
+            parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.8" fill="{_C["card"]}" stroke="{color}" stroke-width="2"/>')
+            parts.append(f'<text class="pf-val" x="{x:.1f}" y="{y + off:.1f}" text-anchor="middle" style="fill:{color};font-size:9.4px">{v:.1f}%</text>')
+        parts.append(f'<line x1="{lx:.1f}" y1="{py + 8}" x2="{lx + 20:.1f}" y2="{py + 8}" stroke="{color}" stroke-width="2.4"/>')
         parts.append(f'<text class="pf-lbl" x="{lx + 25:.1f}" y="{py + 12}" style="font-size:9.8px">{escape(lbl)}</text>')
         lx += 25 + _text_width(lbl, 9.8) + 20
     parts.append("</svg>")
@@ -1046,7 +1052,7 @@ def render_fig10_qbc_scaffolding_svg(stats: Mapping[str, Any] = DEFAULT_REPORT_S
         parts.append(f'<path d="{d_s}" fill="none" stroke="{color}" stroke-width="{sw_px}"{da}/>')
         for x, y, _ in pts:
             parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.0" fill="{color}"/>')
-        parts.append(f'<text class="pf-val" x="{pts[-1][0] - 48:.1f}" y="{pts[-1][1] + y_adj:.1f}" style="fill:{color}">{pts[-1][2]:.4f}</text>')
+        parts.append(f'<text class="pf-val" x="{pts[-1][0] + 9:.1f}" y="{pts[-1][1] + 3.5:.1f}" style="fill:{color}">{pts[-1][2]:.4f}</text>')
     lx = gx
     for color, dash, leg_lbl in [
         (_C["slate"], "", "QBC Committee (.8944)" if is_en else "QBC 위원회 (평균 .8944)"),

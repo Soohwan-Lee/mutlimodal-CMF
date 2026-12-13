@@ -1,29 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 492" width="780" height="343" role="img" aria-label="Multimodal CMF 전체 파이프라인 흐름도">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 492" width="1120" height="492" role="img" aria-label="Multimodal CMF 전체 파이프라인 흐름도">
 <title>Multimodal CMF 전체 파이프라인 흐름도</title>
 <style>
-  .pf-bg { fill: #f6f4ef; }
+  .pf-bg { fill: #f8f7f3; }
   .pf-card { fill: #ffffff; stroke: #e2ddd3; stroke-width: 1; }
   .pf-lane-a { fill: #e7eef3; fill-opacity: 0.45; stroke: #1b4965; stroke-opacity: 0.25; stroke-width: 1; }
   .pf-lane-b { fill: #e5efe8; fill-opacity: 0.45; stroke: #235c44; stroke-opacity: 0.25; stroke-width: 1; }
-  .pf-eyebrow { font: 700 10px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #5e646e; letter-spacing: 0.14em; }
-  .pf-k-slate { font: 700 9px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #1b4965; letter-spacing: 0.1em; }
-  .pf-k-sage { font: 700 9px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #235c44; letter-spacing: 0.1em; }
-  .pf-k-ochre { font: 700 9px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #8f5d14; letter-spacing: 0.1em; }
+  .pf-eyebrow { font: 700 10px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; letter-spacing: 0.14em; }
+  .pf-k-slate { font: 700 9px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #1b4965; letter-spacing: 0.1em; }
+  .pf-k-sage { font: 700 9px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #235c44; letter-spacing: 0.1em; }
+  .pf-k-ochre { font: 700 9px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #8f5d14; letter-spacing: 0.1em; }
   .pf-h { font: 700 13px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.01em; }
   .pf-hs { font: 700 12px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.01em; }
   .pf-b { font: 500 10.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
   .pf-m { font: 500 10px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; }
   .pf-badge-a { fill: #1b4965; }
   .pf-badge-b { fill: #235c44; }
-  .pf-badge-t { font: 700 9.5px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #ffffff; }
-  .pf-lane-h-a { font: 700 11px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #1b4965; letter-spacing: 0.08em; }
-  .pf-lane-h-b { font: 700 11px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #235c44; letter-spacing: 0.08em; }
+  .pf-badge-t { font: 700 9.5px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #ffffff; }
+  .pf-lane-h-a { font: 700 11px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #1b4965; letter-spacing: 0.08em; }
+  .pf-lane-h-b { font: 700 11px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #235c44; letter-spacing: 0.08em; }
   .pf-arrow { stroke: #1b4965; stroke-width: 1.5; fill: none; marker-end: url(#pf-arr-s); }
   .pf-arrow-b { stroke: #235c44; stroke-width: 1.5; fill: none; marker-end: url(#pf-arr-g); }
   .pf-syn-box { fill: #efece4; stroke: #e2ddd3; stroke-width: 1; }
   .pf-syn-t { font: 600 10.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
   .pf-pill { fill: #ffffff; stroke: #e2ddd3; stroke-width: 1; }
-  .pf-pill-t { font: 700 9px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace; fill: #5e646e; letter-spacing: 0.08em; }
+  .pf-pill-t { font: 700 9px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; letter-spacing: 0.08em; }
 </style>
 <defs>
 <marker id="pf-arr-s" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" fill="none" stroke="#1b4965" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>

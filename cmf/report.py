@@ -290,7 +290,7 @@ DEFAULT_REPORT_STATS: dict[str, Any] = {
 
 # Design tokens mirrored from cmf/static/styles.css (architectural material archive palette).
 _C: dict[str, str] = {
-    "canvas": "#f6f4ef",
+    "canvas": "#f8f7f3",
     "card": "#ffffff",
     "paper": "#efece4",
     "paper_deep": "#e7e3d8",
@@ -315,7 +315,11 @@ _FONT_SANS = (
     "'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, "
     "BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif"
 )
-_FONT_MONO = "ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace"
+# Paper-style numerals: proportional sans with tabular figures instead of a code monospace.
+_FONT_MONO = (
+    "'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, "
+    "'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif"
+)
 
 
 def _validate_lang(lang: str) -> str:
@@ -429,7 +433,7 @@ def render_pipeline_flow_svg(*, lang: str = "ko") -> str:
         }
 
     parts: list[str] = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="780" height="343" role="img" aria-label="{escape(copy["aria"])}">',
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" role="img" aria-label="{escape(copy["aria"])}">',
         f"<title>{escape(copy['aria'])}</title>",
         "<style>",
         f"  .pf-bg {{ fill: {_C['canvas']}; }}",
@@ -651,7 +655,7 @@ def render_benchmark_charts_svg(
 
     sans, mono = _FONT_SANS, _FONT_MONO
     parts: list[str] = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="780" height="312" role="img" aria-label="{escape(copy["aria"])}">',
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" role="img" aria-label="{escape(copy["aria"])}">',
         f"<title>{escape(copy['aria'])}</title>",
         "<style>",
         f"  .cb-bg {{ fill: {_C['canvas']}; }}",
@@ -881,7 +885,7 @@ def render_architecture_svg(*, lang: str = "ko") -> str:
         style.append(f"  .ca-band-{tone} {{ fill: {tint}; }}")
 
     parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="780" height="259" role="img" aria-label="{escape(aria)}">',
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" role="img" aria-label="{escape(aria)}">',
         f"<title>{escape(aria)}</title>",
         "<style>",
         *style,

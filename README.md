@@ -13,7 +13,7 @@
 [![Privacy](https://img.shields.io/badge/Raw%20Data%20%26%20Logs-Outside%20Repo%200o600-8f5d14?style=flat-square)](#system-architecture--privacy-boundary)
 [![Tracks](https://img.shields.io/badge/Tracks-Ind%20%26%20Grp%20Studio-a63d24?style=flat-square)](#two-complementary-research-tracks)
 
-[Why It Matters](#why-it-matters) · [Pipeline](#end-to-end-pipeline) · [Two Tracks](#two-complementary-research-tracks) · [Empirical Results](#verified-empirical-results) · [Quick Start](#quick-start) · [Studio Guide (`STUDIO.md`, KO)](STUDIO.md)
+[Why It Matters](#why-it-matters) · [Pipeline](#end-to-end-pipeline) · [Two Tracks](#two-complementary-research-tracks) · [Empirical Results](#verified-empirical-results) · [Paper Figures](docs/assets/paper/) · [Quick Start](#quick-start) · [Studio Guide (`STUDIO.md`, KO)](STUDIO.md)
 
 </div>
 
@@ -36,10 +36,12 @@ When a design brief asks for a handle finish that feels ***"calm and refined, no
 <p align="center">
   <img src="docs/assets/pipeline-flow-en.svg" alt="Multimodal CMF End-to-End Pipeline — Shared Retrieval Core and Tracks A & B" width="100%" />
 </p>
+<p align="center"><sub><b>Pipeline.</b> A shared retrieval core (input → negation split &amp; dedup → hybrid ranking) feeds Track A (individual) and Track B (team).</sub></p>
 
 <p align="center">
   <img src="docs/assets/rag-rerank-flow-en.svg" alt="Fine-Tuned Embeddings + 3-Layer Reranking + Citation-Locked Multimodal RAG Pipeline" width="100%" />
 </p>
+<p align="center"><sub><b>Retrieval stack.</b> Tuned text + photo embeddings → three-layer re-ranking → RAG that may only cite retrieved specimen IDs.</sub></p>
 
 ---
 
@@ -65,19 +67,28 @@ When a design brief asks for a handle finish that feels ***"calm and refined, no
 <p align="center">
   <img src="docs/assets/before-after-scorecard-en.svg" alt="Multimodal CMF Before and After Verified Impact Scorecard" width="100%" />
 </p>
+<p align="center"><sub><b>Overview.</b> Six before → after shifts, each tied to its own evaluation scope (prior 180-specimen LOPO, 2025 190 → 182-cluster catalog, offline simulation).</sub></p>
 
-We strictly separate **confirmed prior results**, **implemented within-set LOPO ablations**, and **pending human-authored catalog benchmarks**:
-
-<p align="center">
-  <img src="docs/assets/benchmark-charts-en.svg" alt="Verified Prior Baselines, Dense RRF LOPO Progression, and 2025 Catalog Audit" width="100%" />
-</p>
+We keep three scopes strictly apart: **confirmed prior results**, **implemented within-set LOPO ablations**, and **pending human-authored catalog benchmarks**. Every figure below is a standalone vector file in [`docs/assets/paper/`](docs/assets/paper/) (`figNN-*-en.svg` English, `figNN-*.svg` Korean), regenerated from one stats ledger by `python3 -m cmf.report`.
 
 ### 1. Confirmed Prior Signal (`smartCMF-quantitative/final/INDEX.md` · `openai-3-large`)
+
+<p align="center">
+  <img src="docs/assets/paper/fig01-prior-pooling-signal-en.svg" alt="Fig. 01 Prior signal versus label shuffle and the pooling effect" width="86%" />
+</p>
+<p align="center"><sub><b>Fig. 01.</b> Within-set discrimination vs. label-shuffle control (left) and why a single designer's text under-specifies the target (right).</sub></p>
+
 - Across 5 stimulus sets (A–E, 36 specimens each, disjoint splits): **AUC `97.0%` · Top-5 `96.0%` · Top-1 `68.6%`** (label-shuffle control: Top-1 `2.8%`, Top-5 `13.8%`, AUC `49.9%`).
 - Pooling responses `1 → 10` raises Top-1 from **`10.8% → 64.5%`**; reducing free text to keywords shrinks the within-set semantic gap from **`.041 → .023`**.
 
 ### 2. Local Text & Frozen Dense + BM25 Hybrid LOPO (`112 participants · 4,032 queries · set_macro`)
-- Equal-weighted 5-set mean on Apple M3 Pro (MPS, frozen zero-shot, `k_rrf = 60`). Auto-expanding raw BM25 hurts Top-5 (`-1.21pp`, losing `221` queries heavy in comparisons `43.4%`, material/color `36.2%`, negations `13.1%`), combining BM25 with `BAAI/bge-m3` via RRF lifts Top-5 by **`+10.48pp`**, and zero-shot `google/embeddinggemma-2` (`768d`, 270M text) reaches **`68.76%` Top-5 (`+15.64pp`)**:
+
+<p align="center">
+  <img src="docs/assets/paper/fig02-lopo-retrieval-progression-en.svg" alt="Fig. 02 Within-set LOPO retrieval progression from BM25 to EmbeddingGemma 2" width="86%" />
+</p>
+<p align="center"><sub><b>Fig. 02.</b> Participant-held-out Top-5 from lexical BM25 to frozen <code>EmbeddingGemma 2</code> (768d), equal-weighted 5-set mean.</sub></p>
+
+Equal-weighted 5-set mean on Apple M3 Pro (MPS, frozen zero-shot, `k_rrf = 60`). Auto-expanding raw BM25 hurts Top-5 (`-1.21pp`, losing `221` queries heavy in comparisons `43.4%`, material/color `36.2%`, negations `13.1%`), combining BM25 with `BAAI/bge-m3` via RRF lifts Top-5 by **`+10.48pp`**, and zero-shot `google/embeddinggemma-2` (`768d`, 270M text) reaches **`68.76%` Top-5 (`+15.64pp`)**:
 
 | Method (`set_macro` · within-set LOPO) | Dim | Top-1 | Top-5 | Top-10 | MRR | nDCG@10 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -97,16 +108,25 @@ We strictly separate **confirmed prior results**, **implemented within-set LOPO 
 - **Strict metadata join:** NFKC case-folded code matching verifies **`172/190`** `INPUT.csv` joins and isolates **`18`** unverified rows (`14` conflicts, `3` missing codes, `1` unmatched).
 - **Physical cluster deduplication:** Union-Find on normalized codes + photo SHA-256 collapses **`8`** cross-category duplicate pairs into **`182` unique physical specimens** across both search/contrast pairs and locked splits (`116/38/36` catalog; `110/36/36` cross-modal).
 
-### 4. NLP Ambiguity Audit, 3-Split Bootstrap & Real Backbone LoRA, QBC Simulation
+### 4. Strict Unseen Splits, Training Audit & Real Backbone LoRA
 
 <p align="center">
-  <img src="docs/assets/experiments-charts-en.svg" alt="3-Split Disjoint Evaluation, v1 vs v2 Learning Dynamics, Ambiguity Audit, and QBC Simulation" width="100%" />
+  <img src="docs/assets/paper/fig03-three-split-generalization-en.svg" alt="Fig. 03 Top-5 across unseen-participant, unseen-specimen and double-unseen splits" width="86%" />
 </p>
+<p align="center"><sub><b>Fig. 03.</b> Top-5 on three disjoint splits (5 seeds, 5,000 paired bootstraps). The fifth bar is the best adapted model per split (EG2 LoRA 256d · EG2 v2 · BGE LoRA 1024d).</sub></p>
 
-- **4,032-response ambiguity audit (`cmf.nlp_alignment`, `342` terms + `BAAI/bge-m3`):** Abstract feel terms scatter across specimens—highest normalized entropy **`질감`** (`167` specimens, `H_norm = .9606`) and **`촉감`** (`135`, `.9155`)—while physical descriptors stay tightly grounded (**`오렌지`** `7` / `.3482`, **`우드`** `11` / `.4277`, **`헤어라인`** `11` / `.4254`), motivating Track B's **Lexicon-Referent Bridge**.
-- **Training audit + 3-split 5-seed bootstrap & upper-layer Transformer Backbone LoRA (`cmf.adapters.finetune`, Apple MPS):**
-  - *Root-cause fixes (`v1 → v2`):* Fixing `0.35` InfoNCE logit scaling, centroid sampling (now sampling genuine individual `(u_i, v_j)` pairs), and `fp16` precision (now `float32` LoRA over `bfloat16` base) eliminated Epoch-2 collapse (`v2` climbs to `60.02%` at E7 and holds `~58.5%` through E16).
-  - *Disjoint splits (`5` seeds `2025..2029` + `5,000` paired bootstraps; upper `last-8` Transformer LoRA `<0.14%` params):*
+<p align="center">
+  <img src="docs/assets/paper/fig04-training-dynamics-v1-vs-v2-en.svg" alt="Fig. 04 Validation Top-5 of the buggy v1 MLP versus the fixed v2 adapter" width="86%" />
+</p>
+<p align="center"><sub><b>Fig. 04.</b> Held-out validation Top-5 over 16 epochs: the v1 MLP peaks at E2 and collapses; the fixed v2 adapter peaks at E7 and holds.</sub></p>
+
+<p align="center">
+  <img src="docs/assets/paper/fig05-backbone-lora-text-gains-en.svg" alt="Fig. 05 Upper-layer Transformer backbone LoRA gains on EG2 and BGE-M3" width="86%" />
+</p>
+<p align="center"><sub><b>Fig. 05.</b> Upper-layer Transformer LoRA (<code>float32</code> adapters over a frozen <code>bfloat16</code> base, &lt;0.14% trainable parameters): frozen (beige) vs. LoRA (green).</sub></p>
+
+- *Root-cause fixes (`v1 → v2`):* Fixing `0.35` InfoNCE logit scaling, centroid sampling (now sampling genuine individual `(u_i, v_j)` pairs), and `fp16` precision (now `float32` LoRA over `bfloat16` base) eliminated Epoch-2 collapse (`v2` climbs to `60.02%` at E7 and holds `~58.5%` through E16).
+- *Disjoint splits (`5` seeds `2025..2029` + `5,000` paired bootstraps; upper `last-8` Transformer LoRA `<0.14%` params):*
 
 | Strict Unseen Split (Queries) | BM25 | Frozen BGE | `BGE v2 + RRF` (5-seed Mean ± SD) | Frozen EG2 768d | Real Transformer Backbone LoRA (`MPS`) |
 |---|---:|---:|---:|---:|---|
@@ -114,13 +134,22 @@ We strictly separate **confirmed prior results**, **implemented within-set LOPO 
 | **Unseen Specimen** (`784q`) | 56.47% | 63.10% | **70.06±0.51%** (`p=.0004`, nDCG `.5706`) | 70.78% | Post-hoc MLP lowers EG2 Top-1 (`38.19→32.92%`), validating backbone LoRA |
 | **Double Unseen** (`161q`) | 59.43% | 66.57% | 74.04±0.69% (`v2 Dense 76.20±2.01%`) | 75.43% | **`BGE LoRA 1024d`**: **Top-5 `75.14%`** (`p=.0008`), Top-1 `39.71%`, RRF nDCG **`.6250`** |
 
-- **Offline QBC Hypothesis Committee simulation (`cmf.committee`):** Across `182` physical clusters (`127 train / 55 test`, `5` latent CMF personas, `5` clicks under structured-facet utility), `hypothesis_committee` reaches mean Kendall $\tau$ **`0.8944`** (click 5 **`0.9998`**) vs. `random_pair` `0.8284` and `single_facet` `0.7835` *(offline simulation; human pilot evidence pending)*.
-
-### 5. 2025 Pure Vision Purity, Cross-Modal MRL & Cross-Modal Backbone LoRA
+### 5. 2025 Pure Vision, Zero-Shot Cross-Modal & Cross-Modal Backbone LoRA
 
 <p align="center">
-  <img src="docs/assets/multimodal-deepdive-en.svg" alt="2025 Pure Vision Classification, Zero-Shot Cross-Modal Text-to-Photo, and Backbone LoRA Results" width="100%" />
+  <img src="docs/assets/paper/fig06-pure-vision-knn-purity-en.svg" alt="Fig. 06 Photo-only k-NN purity of 64d visual features versus EmbeddingGemma 2 Vision" width="86%" />
 </p>
+<p align="center"><sub><b>Fig. 06.</b> Photo-only k-NN Top-1 purity over 182 physical clusters (zero text): handcrafted 64d features vs. <code>EmbeddingGemma 2</code> Vision 768d.</sub></p>
+
+<p align="center">
+  <img src="docs/assets/paper/fig07-crossmodal-zeroshot-and-lora-en.svg" alt="Fig. 07 Zero-shot Korean text to photo retrieval and cross-modal backbone LoRA" width="86%" />
+</p>
+<p align="center"><sub><b>Fig. 07.</b> Korean affective text → unseen material photo. Left: zero-shot on 182 clusters. Right: backbone LoRA on 36 unseen clusters (frozen vs. LoRA).</sub></p>
+
+<p align="center">
+  <img src="docs/assets/paper/fig08-matryoshka-efficiency-curve-en.svg" alt="Fig. 08 Matryoshka dimension versus accuracy and storage" width="86%" />
+</p>
+<p align="center"><sub><b>Fig. 08.</b> Matryoshka truncation (128–768d) vs. accuracy and cache size. Three metrics share one axis; cross-modal LoRA was evaluated at 256/512/768d only.</sub></p>
 
 | Multimodal Evaluation | Scope & Pool | Baseline / Pre-LoRA | `EmbeddingGemma 2` / After LoRA | Key Finding |
 |---|---|---|---|---|
@@ -128,15 +157,37 @@ We strictly separate **confirmed prior results**, **implemented within-set LOPO 
 | **Zero-Shot Cross-Modal** (`Text → Photo`) | `182` clusters (MRL `128–768d`) | Random `0.55%` R@1 (`Med Rank 91.5`) | **EG2 768d `45.60%` R@1 · `73.63%` R@5 · `80.22%` R@10** | **`83×`** random R@1 (`Med Rank 2.0`); 256d holds `41.76% / 70.33%` |
 | **Cross-Modal Backbone LoRA** | `110 / 36 / 36` unseen clusters (`299,008` params `0.068%`, `341.5s`) | Frozen `768d`: `55.56%` R@1 · `86.11%` R@5 · MRR `.6719` | **LoRA `768d`: `75.00%` R@1 · `94.44%` R@5 · `100.0%` R@10 · MRR `.8454`** | Bootstrap MRR `p=.0004`, Wilcoxon `p=.0090`; `512d` **`77.78%` R@1 / `.8630` MRR** |
 
+### 6. Lexical Ambiguity Audit & Offline QBC Simulation
+
 <p align="center">
-  <img src="docs/assets/finetune-ollama-map-en.svg" alt="Fine-Tuning Evolution (v1 Static MLP vs v2 Fixed Adapter vs Real Backbone LoRA) and Ollama vs HuggingFace Roles" width="100%" />
+  <img src="docs/assets/paper/fig09-lexical-ambiguity-entropy-en.svg" alt="Fig. 09 Normalized specimen entropy of abstract versus physical CMF terms" width="86%" />
 </p>
+<p align="center"><sub><b>Fig. 09.</b> Normalized specimen entropy over 4,032 responses: abstract feel words (red) scatter across many specimens; physical terms (green) stay anchored.</sub></p>
+
+<p align="center">
+  <img src="docs/assets/paper/fig10-qbc-and-scaffolding-impact-en.svg" alt="Fig. 10 Offline QBC hypothesis committee simulation versus random and single-facet pairs" width="86%" />
+</p>
+<p align="center"><sub><b>Fig. 10.</b> Offline simulation, not a human study: Kendall τ to a latent persona over 5 clicks for three pair-selection policies.</sub></p>
+
+- **4,032-response ambiguity audit (`cmf.nlp_alignment`, `342` terms + `BAAI/bge-m3`):** Abstract feel terms scatter across specimens—highest normalized entropy **`질감`** (`167` specimens, `H_norm = .9606`) and **`촉감`** (`135`, `.9155`)—while physical descriptors stay tightly grounded (**`오렌지`** `7` / `.3482`, **`우드`** `11` / `.4277`, **`헤어라인`** `11` / `.4254`), motivating Track B's **Lexicon-Referent Bridge**.
+- **Offline QBC Hypothesis Committee simulation (`cmf.committee`):** Across `182` physical clusters (`127 train / 55 test`, `5` latent CMF personas, `5` clicks under structured-facet utility), `hypothesis_committee` reaches mean Kendall $\tau$ **`0.8944`** (click 5 **`0.9998`**) vs. `random_pair` `0.8284` and `single_facet` `0.7835` *(offline simulation; human pilot evidence pending)*.
+
+### 7. From Findings to Design Decisions
 
 <p align="center">
   <img src="docs/assets/research-insights-atlas-en.svg" alt="Empirical Findings to System Design Decisions Atlas" width="100%" />
 </p>
+<p align="center"><sub><b>Design atlas.</b> Each measured finding (top of a card) and the system decision it motivated (bottom).</sub></p>
 
-- **Standalone ACM CHI / UIST Paper Figures (`docs/assets/paper/`):** Every sub-experiment is also exported individually as clean single-topic vector figures (`fig01`–`fig10`, both `-en.svg` and `.svg`) ready for manuscript inclusion.
+<details>
+<summary><strong>Dashboard gallery (multi-panel summaries of the same results)</strong></summary>
+
+<p align="center"><img src="docs/assets/benchmark-charts-en.svg" alt="Verified Prior Baselines, Dense RRF LOPO Progression, and 2025 Catalog Audit" width="100%" /></p>
+<p align="center"><img src="docs/assets/experiments-charts-en.svg" alt="3-Split Disjoint Evaluation, v1 vs v2 Learning Dynamics, Ambiguity Audit, and QBC Simulation" width="100%" /></p>
+<p align="center"><img src="docs/assets/multimodal-deepdive-en.svg" alt="2025 Pure Vision Classification, Zero-Shot Cross-Modal Text-to-Photo, and Backbone LoRA Results" width="100%" /></p>
+<p align="center"><img src="docs/assets/finetune-ollama-map-en.svg" alt="Fine-Tuning Evolution (v1 Static MLP vs v2 Fixed Adapter vs Real Backbone LoRA) and Ollama vs HuggingFace Roles" width="100%" /></p>
+
+</details>
 
 ---
 
@@ -199,6 +250,7 @@ Prevents mid-session switching of experimental conditions or retrieval modes and
 <p align="center">
   <img src="docs/assets/architecture-overview-en.svg" alt="Multimodal CMF System Architecture" width="100%" />
 </p>
+<p align="center"><sub><b>Architecture.</b> Two data assets that are never joined, the stdlib retrieval core with optional ML adapters, outside-repo <code>0o600</code> state, and the two studios.</sub></p>
 
 - **Strict Asset Isolation:** The prior 180-specimen response corpus and the 2025 190-specimen catalog share no trusted key and are never joined by row position or fuzzy names.
 - **Code-Enforced External Writes:** Every private artifact (`*.state.json`, append-only `*.events.jsonl`, `independent_queries.jsonl`, blinded coding CSVs, visual HTML reports, embedding caches) enforces `not resolved.is_relative_to(repository)`, rejects symlinks, and writes with `0o600` permissions outside the git checkout (`~/Desktop/CMF-private/...`).
