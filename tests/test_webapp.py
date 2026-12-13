@@ -473,6 +473,88 @@ class WebAppTests(unittest.TestCase):
             )
         self.assertEqual(err.exception.code, 503)
 
+    def test_stage5_reference_photo_persistence_visual_union_properties_and_csp(self):
+        import base64
+        from cmf.adapters.multimodal import CachedEmbeddingIndex
+
+        class _MockVisualBackend:
+            def describe_image_bytes(self, _raw: bytes) -> dict[str, object]:
+                return {"summary_ko": "테스트 차분 무광 시각 특징"}
+
+            def encode_image_bytes(self, _raw: bytes) -> list[float]:
+                return [1.0, 0.0]
+
+        class _MockComposedBackend:
+            def encode_composed(self, _raw: bytes, _text: str) -> list[float]:
+                return [1.0, 0.0]
+
+        self.context.visual_index = CachedEmbeddingIndex(
+            model_id="mock-vis",
+            modality="image",
+            dim=2,
+            vectors={"뷰티:1": [1.0, 0.0], "가전:1": [0.0, 1.0], "가전:2": [0.0, 1.0], "생활:1": [0.1, 0.9]},
+        )
+        self.context.visual_backend = _MockVisualBackend()
+        self.context.composed_backend = _MockComposedBackend()
+        self.context.active_visual_label = "mock-vis"
+
+        _, _, meta = self._request("/api/meta")
+        self.assertTrue(meta["visual_search_ready"])
+        self.assertTrue(meta["composed_search_ready"])
+
+        _, _, created = self._request(
+            "/api/ind/sessions",
+            method="POST",
+            body={"condition": "diagnostic_pair", "retrieval_mode": "raw", "raw_brief": "따뜻한 직물"},
+        )
+        sid = created["session"]["session_id"]
+        b64_img = "data:image/png;base64," + base64.b64encode(self.png_bytes).decode("ascii")
+
+        # 1) Search with text ("따뜻한 직물" -> matches 생활:1 only) + photo pointing at 뷰티:1
+        _, _, s1 = self._request(
+            f"/api/ind/sessions/{sid}/search",
+            method="POST",
+            body={"raw_brief": "따뜻한 직물", "top": 4, "reference_image_b64": b64_img},
+        )
+        sr1 = s1["search"]
+        self.assertTrue(sr1["has_persisted_reference_image"])
+        self.assertTrue(sr1["composed_active"])
+        by_id = {c["specimen_id"]: c for c in sr1["candidates"]}
+        self.assertIn("뷰티:1", by_id)
+        self.assertTrue(
+            "visual" in by_id["뷰티:1"]["union_sources"] or "composed" in by_id["뷰티:1"]["union_sources"]
+        )
+        self.assertIn("property_profile", by_id["뷰티:1"])
+        self.assertIn("cross_modal_conflicts", by_id["뷰티:1"])
+
+        # 2) Facet action WITHOUT re-uploading photo keeps persisted reference photo active
+        _, _, act_res = self._request(
+            f"/api/ind/sessions/{sid}/action",
+            method="POST",
+            body={"action": "set_keep_facet", "facet": "외관느낌", "value": "무광"},
+        )
+        self.assertTrue(act_res["search"]["has_persisted_reference_image"])
+        self.assertTrue(act_res["session"]["has_reference_image"])
+
+        # 3) Explicit clear_reference_image drops server-side session photo
+        _, _, s3 = self._request(
+            f"/api/ind/sessions/{sid}/search",
+            method="POST",
+            body={"raw_brief": "따뜻한 직물", "clear_reference_image": True, "top": 4},
+        )
+        self.assertFalse(s3["search"]["has_persisted_reference_image"])
+        self.assertFalse(s3["session"]["has_reference_image"])
+
+        # 4) Strict CSP check on served HTML + JS
+        _, _, spec_detail = self._request(f"/api/specimens/{quote('뷰티:1', safe='')}")
+        self.assertIn("property_profile", spec_detail)
+        self.assertIn("cross_modal_conflicts", spec_detail)
+        _, _, raw_html = self._request("/")
+        index_html = raw_html.decode("utf-8")
+        self.assertNotIn("http://", index_html)
+        self.assertNotIn("https://", index_html)
+        self.assertNotRegex(index_html, r"\bon[a-z]+\s*=")
+
 
 if __name__ == "__main__":
     unittest.main()

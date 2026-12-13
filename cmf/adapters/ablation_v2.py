@@ -1409,6 +1409,290 @@ def run_m0_m7_and_composed_cir(
     return m0_m7_report, cir_report
 
 
+def run_webapp_e2e_eval(
+    *,
+    catalog_dir: Path = DEFAULT_CATALOG,
+    workbook_path: Path | None = None,
+    cache_dir: Path = DEFAULT_CACHE_DIR,
+    device: str = "auto",
+    out_path: Path | None = None,
+) -> dict[str, Any]:
+    """Run Stage 5 live HTTP E2E benchmark of Web Studio with real EG2 LoRA weights."""
+    import base64
+    import tempfile
+    import threading
+    import urllib.request
+
+    from PIL import Image  # type: ignore[import-not-found]
+
+    from cmf.webapp import create_server
+
+    def _to_ref_b64(raw_bytes: bytes) -> str:
+        im = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
+        im.thumbnail((384, 384))
+        buf = io.BytesIO()
+        im.save(buf, format="JPEG", quality=85)
+        return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+    t0 = time.perf_counter()
+    resolved_cat = catalog_dir.expanduser()
+    resolved_wb = workbook_path.expanduser() if workbook_path else discover_default_workbook(resolved_cat)
+    if resolved_wb is None:
+        raise ValueError("Stage 5 webapp-e2e requires verified 2025 workbook.")
+
+    cards, spec_map, all_cids, rep_sid_by_cid, profiles_by_cid = _load_cluster_context(resolved_cat, resolved_wb)
+    te = [c for c in all_cids if spec_map.get(rep_sid_by_cid[c], "train") == "test"]
+    ckpt_text = cache_dir / "eg2-cmf-lora-v2-text.pt"
+    mv_vis_cache = cache_dir / "catalog-eg2-multiview-image.json"
+
+    direct_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def _http_json(method: str, url: str, payload: Mapping[str, Any] | None = None) -> tuple[dict[str, Any], float]:
+        t_req = time.perf_counter()
+        raw_data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
+        headers = {"Content-Type": "application/json; charset=utf-8"} if payload is not None else {}
+        req = urllib.request.Request(url, data=raw_data, headers=headers, method=method)
+        with direct_opener.open(req, timeout=120) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+        return body, (time.perf_counter() - t_req) * 1000.0
+
+    def _pctl(vals: Sequence[float], q: float) -> float:
+        if not vals:
+            return 0.0
+        s = sorted(vals)
+        idx = min(len(s) - 1, max(0, int(round((len(s) - 1) * q))))
+        return round(float(s[idx]), 2)
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        server, _ = create_server(
+            host="127.0.0.1",
+            port=0,
+            catalog_dir=resolved_cat,
+            workbook_path=resolved_wb,
+            use_workbook=True,
+            sessions_dir=Path(tmpdir) / "sessions",
+            embedding_caches=(f"eg2_lora_xmodal={mv_vis_cache}",),
+            visual_cache=mv_vis_cache,
+            device=device,
+            lora_weights=ckpt_text,
+        )
+        host, port = server.server_address[:2]
+        base_url = f"http://{host}:{port}"
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            meta_json, _ = _http_json("GET", f"{base_url}/api/meta")
+            sess_res, _ = _http_json(
+                "POST",
+                f"{base_url}/api/ind/sessions",
+                {
+                    "condition": "diagnostic_pair",
+                    "retrieval_mode": "eg2_lora_xmodal",
+                    "use_feedback_rerank": False,
+                },
+            )
+            sid = sess_res["session"]["session_id"]
+
+            # Warmup single query (loads LoRA model once into MPS memory cleanly before measuring steady latencies)
+            _ = _http_json(
+                "POST",
+                f"{base_url}/api/ind/sessions/{sid}/search",
+                {"raw_brief": cards[rep_sid_by_cid[te[0]]].affective_text, "top": 20, "use_feedback_rerank": False},
+            )
+
+            # A. Zero-leak Live HTTP Cross-Modal Evaluation across 36 unseen test clusters (full 182 pool)
+            def _eval_http_queries(short_only: bool) -> dict[str, Any]:
+                hits_1 = 0
+                hits_5 = 0
+                hits_10 = 0
+                hits_20 = 0
+                rr20_list: list[float] = []
+                lat_list: list[float] = []
+                for q_c in te:
+                    txt = cards[rep_sid_by_cid[q_c]].affective_text
+                    if short_only:
+                        txt = txt.split(".", 1)[0].strip() or txt
+                    res, lat_ms = _http_json(
+                        "POST",
+                        f"{base_url}/api/ind/sessions/{sid}/search",
+                        {"raw_brief": txt, "top": 20, "use_feedback_rerank": False, "clear_reference_image": True},
+                    )
+                    lat_list.append(lat_ms)
+                    cands = res["search"]["candidates"]
+                    ranked_cids = [
+                        (cards[str(c["specimen_id"])].physical_cluster_id or str(c["specimen_id"]))
+                        for c in cands
+                    ]
+                    pos = next((i for i, cid in enumerate(ranked_cids, 1) if cid == q_c), None)
+                    if pos is not None:
+                        if pos <= 1:
+                            hits_1 += 1
+                        if pos <= 5:
+                            hits_5 += 1
+                        if pos <= 10:
+                            hits_10 += 1
+                        if pos <= 20:
+                            hits_20 += 1
+                        rr20_list.append(1.0 / pos)
+                    else:
+                        rr20_list.append(0.0)
+                n_q = max(1, len(te))
+                return {
+                    "queries": len(te),
+                    "pool_size": len(all_cids),
+                    "recall1": round(hits_1 / n_q, 4),
+                    "recall5": round(hits_5 / n_q, 4),
+                    "recall10": round(hits_10 / n_q, 4),
+                    "recall20": round(hits_20 / n_q, 4),
+                    "mrr20": round(sum(rr20_list) / n_q, 4),
+                    "latency_ms_p50": _pctl(lat_list, 0.50),
+                    "latency_ms_p95": _pctl(lat_list, 0.95),
+                }
+
+            xmodal_full_http = _eval_http_queries(short_only=False)
+            xmodal_short_http = _eval_http_queries(short_only=True)
+
+            # B. Live HTTP Composed Photo + Modification (20 unique-target pairs)
+            va_set = {c for c in all_cids if spec_map.get(rep_sid_by_cid[c], "train") == "val"}
+            te_set = set(te)
+            cir_cands: list[tuple[float, str, str, str]] = []
+            for src_c in all_cids:
+                p_src = profiles_by_cid[src_c]
+                if not p_src.material_family:
+                    continue
+                shared_lbl = p_src.material_family.split("(", 1)[0].strip()
+                for tgt_c in all_cids:
+                    if tgt_c == src_c or profiles_by_cid[tgt_c].material_family != p_src.material_family:
+                        continue
+                    p_tgt = profiles_by_cid[tgt_c]
+                    diff_raw = []
+                    if p_tgt.appearance and p_tgt.appearance != p_src.appearance:
+                        diff_raw.append(p_tgt.appearance)
+                    if p_tgt.color_type and p_tgt.color_type != p_src.color_type:
+                        diff_raw.append(p_tgt.color_type)
+                    diff_ko = _translate_tags_ko(diff_raw)
+                    if not diff_ko:
+                        continue
+                    sc = (1.0 if p_tgt.appearance and p_tgt.appearance != p_src.appearance else 0.5) + (
+                        0.4 if tgt_c in te_set else (0.2 if tgt_c in va_set else 0.0)
+                    )
+                    cir_cands.append((sc, src_c, tgt_c, f"이 사진의 {shared_lbl} 느낌을 {', '.join(diff_ko)} 방향으로 바꿔줘"))
+            cir_cands.sort(key=lambda item: (-item[0], item[1], item[2]))
+            cir20: list[tuple[str, str, str]] = []
+            us, ut = set(), set()
+            for _, s_c, t_c, m_txt in cir_cands:
+                if s_c in us or t_c in ut:
+                    continue
+                us.add(s_c); ut.add(t_c)
+                cir20.append((s_c, t_c, m_txt))
+                if len(cir20) >= 20:
+                    break
+
+            c_r10 = 0
+            c_r20 = 0
+            c_rr20: list[float] = []
+            c_lat: list[float] = []
+            c_active_cnt = 0
+            c_vis_added: list[int] = []
+            for s_c, t_c, m_txt in cir20:
+                ref_bytes = read_image_bytes(resolved_wb, cards[rep_sid_by_cid[s_c]].image_ref.target)  # type: ignore[union-attr]
+                b64 = _to_ref_b64(ref_bytes)
+                res, lat_ms = _http_json(
+                    "POST",
+                    f"{base_url}/api/ind/sessions/{sid}/search",
+                    {"raw_brief": m_txt, "top": 20, "use_feedback_rerank": False, "reference_image_b64": b64},
+                )
+                c_lat.append(lat_ms)
+                sr = res["search"]
+                if sr.get("composed_active"):
+                    c_active_cnt += 1
+                c_vis_added.append(int((sr.get("union_sources") or {}).get("visual_only_added", 0)))
+                ranked_cids = [
+                    (cards[str(c["specimen_id"])].physical_cluster_id or str(c["specimen_id"]))
+                    for c in sr["candidates"]
+                ]
+                pos = next((i for i, cid in enumerate(ranked_cids, 1) if cid == t_c), None)
+                if pos is not None:
+                    if pos <= 10:
+                        c_r10 += 1
+                    if pos <= 20:
+                        c_r20 += 1
+                    c_rr20.append(1.0 / pos)
+                else:
+                    c_rr20.append(0.0)
+
+            # C. Multi-turn Reference-Photo Persistence + Clear + Explicit Property Filter Check
+            s_pers, _ = _http_json(
+                "POST",
+                f"{base_url}/api/ind/sessions",
+                {"condition": "diagnostic_pair", "retrieval_mode": "eg2_lora_xmodal", "use_feedback_rerank": False},
+            )
+            psid = s_pers["session"]["session_id"]
+            sample_img = read_image_bytes(resolved_wb, cards[rep_sid_by_cid[te[0]]].image_ref.target)  # type: ignore[union-attr]
+            sample_b64 = _to_ref_b64(sample_img)
+            step1, _ = _http_json(
+                "POST",
+                f"{base_url}/api/ind/sessions/{psid}/search",
+                {
+                    "raw_brief": "차분한 무광 플라스틱",
+                    "property_filters": {"material_family": "플라스틱(Plastics)", "gloss_level": "matte"},
+                    "reference_image_b64": sample_b64,
+                    "top": 10,
+                },
+            )
+            step2, _ = _http_json(
+                "POST",
+                f"{base_url}/api/ind/sessions/{psid}/action",
+                {"action": "set_keep_facet", "facet": "색상유형", "value": "Solid"},
+            )
+            step3, _ = _http_json(
+                "POST",
+                f"{base_url}/api/ind/sessions/{psid}/search",
+                {"raw_brief": "차분한 무광 플라스틱", "clear_reference_image": True, "top": 10},
+            )
+            prop_clean_ok = all(
+                ((c.get("property_compatibility") or {}).get("status") != "violated")
+                for c in step1["search"]["candidates"][:5]
+            )
+            persistence_check = {
+                "step1_ref_persisted": bool(step1["search"].get("has_persisted_reference_image")),
+                "step2_facet_action_kept_ref": bool((step2.get("search") or {}).get("has_persisted_reference_image")),
+                "step3_clear_ref_worked": not bool(step3["search"].get("has_persisted_reference_image")),
+                "explicit_property_filter_top5_zero_violations": bool(prop_clean_ok),
+            }
+
+            report = {
+                "mode": "stage5_webapp_live_http_e2e_eval",
+                "wall_clock_seconds": round(time.perf_counter() - t0, 2),
+                "server_meta": {
+                    "lora_weights_active": meta_json.get("lora_weights_active"),
+                    "active_lora_label": meta_json.get("active_lora_label"),
+                    "active_visual_label": meta_json.get("active_visual_label"),
+                    "composed_search_ready": meta_json.get("composed_search_ready"),
+                    "retrieval_modes": meta_json.get("retrieval_modes"),
+                },
+                "live_http_cross_modal_full_query": xmodal_full_http,
+                "live_http_cross_modal_short_query": xmodal_short_http,
+                "live_http_composed_photo_edit": {
+                    "pairs": len(cir20),
+                    "composed_active_rate": round(c_active_cnt / max(1, len(cir20)), 4),
+                    "mean_visual_only_union_added": round(sum(c_vis_added) / max(1, len(cir20)), 2),
+                    "recall10": round(c_r10 / max(1, len(cir20)), 4),
+                    "recall20": round(c_r20 / max(1, len(cir20)), 4),
+                    "mrr20": round(sum(c_rr20) / max(1, len(cir20)), 4),
+                    "latency_ms_p50": _pctl(c_lat, 0.50),
+                    "latency_ms_p95": _pctl(c_lat, 0.95),
+                },
+                "multi_turn_persistence_and_filter_check": persistence_check,
+            }
+            if out_path is not None:
+                _save_outside_json(out_path, report)
+            return report
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1438,6 +1722,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     p3.add_argument("--device", default="auto")
     p3.add_argument("--out-m0-m7", type=Path, default=DEFAULT_RESULTS_V2 / "stage4-m0-m7-ablation.json")
     p3.add_argument("--out-cir", type=Path, default=DEFAULT_RESULTS_V2 / "stage4-composed-cir.json")
+
+    p4 = sub.add_parser("webapp-e2e", help="Stage 5: Live HTTP Web Studio E2E evaluation with LoRA weights")
+    p4.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG)
+    p4.add_argument("--workbook", type=Path)
+    p4.add_argument("--cache-dir", type=Path, default=DEFAULT_CACHE_DIR)
+    p4.add_argument("--device", default="auto")
+    p4.add_argument("--out", type=Path, default=DEFAULT_RESULTS_V2 / "stage5-webapp-e2e-eval.json")
 
     args = parser.parse_args(argv)
     if args.command == "modality-loss":
@@ -1486,6 +1777,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 indent=2,
             )
         )
+        return 0
+    if args.command == "webapp-e2e":
+        rep = run_webapp_e2e_eval(
+            catalog_dir=args.catalog,
+            workbook_path=args.workbook,
+            cache_dir=args.cache_dir,
+            device=args.device,
+            out_path=args.out,
+        )
+        print(json.dumps(rep, ensure_ascii=False, indent=2))
         return 0
     return 1
 

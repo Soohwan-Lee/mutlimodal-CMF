@@ -4,6 +4,11 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from cmf.evidence import EvidenceCard
+from cmf.properties import (
+    SpecimenPropertyProfile,
+    detect_cross_modal_conflicts,
+    extract_specimen_properties,
+)
 
 
 def _facet_brief(card_dict: Mapping[str, Any]) -> str:
@@ -23,6 +28,7 @@ def build_multimodal_rag_grounding(
     visual_summary: Mapping[str, Any] | None = None,
     visual_hits: Sequence[tuple[str, float]] = (),
     cards: Mapping[str, EvidenceCard] | None = None,
+    property_profiles: Mapping[str, SpecimenPropertyProfile] | None = None,
 ) -> dict[str, Any]:
     """Build strictly specimen-cited RAG synthesis without fabricating unobserved attributes."""
     reps = list(search_payload.get("representatives", ()))[:3]
@@ -32,6 +38,8 @@ def build_multimodal_rag_grounding(
 
     cited: list[dict[str, Any]] = []
     missing_warnings: list[str] = []
+    property_citations: list[str] = []
+    conflict_alerts: list[str] = []
     visual_map = {str(sid): round(float(score), 4) for sid, score in visual_hits}
 
     rep_citations: list[str] = []
@@ -40,6 +48,32 @@ def build_multimodal_rag_grounding(
         card = cand.get("card") or {}
         f_brief = _facet_brief(card)
         vis_sim = visual_map.get(sid)
+        ev_card = cards.get(sid) if cards else None
+        prof = (
+            property_profiles.get(sid)
+            if property_profiles
+            else (extract_specimen_properties(ev_card) if ev_card is not None else None)
+        )
+        prop_tags: list[dict[str, Any]] = []
+        conflicts: list[dict[str, str]] = []
+        if prof is not None:
+            for key, meas in prof.measurements.items():
+                prop_tags.append(
+                    {
+                        "name": key,
+                        "raw_label": meas.raw_label or (f"{meas.value_min:g}{meas.unit}" if meas.value_min is not None else meas.band),
+                        "provenance_tier": meas.tier,
+                        "tier_code": "C" if meas.tier == "C_CATALOG_NARRATIVE" else meas.tier[0],
+                    }
+                )
+            if len(prop_tags) > 0:
+                summary_p = ", ".join(f"{t['name']}={t['raw_label']}[{t['tier_code']}]" for t in prop_tags[:2])
+                property_citations.append(f"[{sid}] {summary_p} (카탈로그 서술 C등급)")
+            if ev_card is not None:
+                conflicts = [c for c in detect_cross_modal_conflicts(ev_card, prof) if c.get("code") != "narrative_c_no_lab_tier_a"]
+                for cf in conflicts[:2]:
+                    conflict_alerts.append(f"[{sid}] {cf['title']}: {cf['detail']}")
+
         cited.append(
             {
                 "specimen_id": sid,
@@ -48,6 +82,9 @@ def build_multimodal_rag_grounding(
                 "facets_summary": f_brief,
                 "visual_similarity": vis_sim,
                 "input_join_status": card.get("input_join_status", ""),
+                "provenance_tier": prof.highest_provenance_tier if prof else "D_PERCEIVED_AFFECTIVE",
+                "property_snippets": prop_tags[:3],
+                "cross_modal_conflicts": conflicts,
             }
         )
         vis_note = f", 시각유사 {vis_sim:.2f}" if vis_sim is not None else ""
@@ -126,4 +163,6 @@ def build_multimodal_rag_grounding(
         "visual_match_notes": visual_match_notes,
         "negation_exclusions": negation_exclusions,
         "missing_modality_warnings": missing_warnings,
+        "property_citations": property_citations,
+        "conflict_alerts": conflict_alerts,
     }

@@ -193,6 +193,8 @@
     rrf_metadata: "원문 + 검증속성 RRF",
     expanded: "자동 확장 (대조 실험)",
     rrf_all: "전체 RRF (외부 랭커 포함)",
+    eg2_lora_v2: "EmbeddingGemma 2 LoRA v2",
+    eg2_lora_xmodal: "EG2 LoRA 다중뷰 교차모달",
   };
   const modeLabel = (m) => MODE_LABEL[m] || `외부 랭커 · ${m}`;
   const CHOICES = [
@@ -382,7 +384,9 @@
       $("#telemetry"),
       item(String(meta.catalog_specimens), `시편${clusterSuffix}`),
       item(String(meta.verified_photos), "사진"),
-      meta.visual_search_ready ? item("ON", "시각 검색", "64-d CMF 시각 인덱스") : null,
+      meta.visual_search_ready ? item("ON", "시각 검색", String(meta.active_visual_label || "CMF 시각 인덱스")) : null,
+      meta.lora_weights_active ? item("LoRA v2", "파인튜닝", String(meta.active_lora_label || "")) : null,
+      meta.composed_search_ready ? item("ON", "복합 검색", "사진+수정텍스트 결합(<|image|> + text)") : null,
       meta.semantic_encoder_model ? item("ON", "의미 엔진", String(meta.semantic_encoder_model)) : null
     );
 
@@ -468,7 +472,39 @@
     transferReason: {},
     refPhotoUrl: null,
     refPhotoB64: null,
+    propFilters: { material_family: "", gloss_level: "", hardness_level: "" },
+    serverHasRef: false,
+    clearServerRefPending: false,
   };
+
+  function hasActivePropFilters() {
+    return Object.values(A.propFilters || {}).some((v) => Boolean(String(v || "").trim()));
+  }
+
+  function activePropFiltersPayload() {
+    const out = {};
+    for (const [k, v] of Object.entries(A.propFilters || {})) {
+      if (String(v || "").trim()) out[k] = String(v).trim();
+    }
+    return out;
+  }
+
+  function syncRefBannerUI() {
+    const banner = $("#ind-ref-banner");
+    const txt = $("#ind-ref-banner-text");
+    if (!banner) return;
+    const show = Boolean(A.serverHasRef || A.refPhotoB64);
+    banner.hidden = !show;
+    if (txt) {
+      if (A.search && A.search.composed_active) {
+        txt.textContent = "복합 멀티모달 검색 활성 (<|image|> + 텍스트 수정) · 세션 참조 사진이 필터/패싯 변경 후에도 유지됩니다.";
+      } else if (A.serverHasRef) {
+        txt.textContent = "세션에 참조 사진이 유지되고 있습니다 · 사진 질감 유지 + 텍스트 수정 조건을 추가하거나 '참조 사진 해제'를 누르세요.";
+      } else {
+        txt.textContent = "로컬 참조 사진 선택됨 · 검색 실행 시 세션에 유지되어 필터 변경에도 이어집니다.";
+      }
+    }
+  }
 
   const indCondition = () => ($('input[name="ind-condition"]:checked') || {}).value || "diagnostic_pair";
 
@@ -575,7 +611,11 @@
       cardReasons: {},
       transferRole: {},
       transferReason: {},
+      propFilters: { material_family: "", gloss_level: "", hardness_level: "" },
+      serverHasRef: false,
+      clearServerRefPending: false,
     });
+    syncRefBannerUI();
   }
 
   function applyIndView(view, { keepSearch = false } = {}) {
@@ -593,6 +633,18 @@
         rememberCards((view.search[key] || []).map((c) => c.card));
       }
     }
+    A.serverHasRef = Boolean(
+      (view.session && view.session.has_reference_image) || (view.search && view.search.has_persisted_reference_image)
+    );
+    const spf = (view.session && view.session.property_filters) || null;
+    if (spf && typeof spf === "object") {
+      A.propFilters = {
+        material_family: spf.material_family || "",
+        gloss_level: spf.gloss_level || "",
+        hardness_level: spf.hardness_level || "",
+      };
+    }
+    syncRefBannerUI();
     if (A.pairCursor >= A.pairs.length) A.pairCursor = 0;
     renderInd();
   }
@@ -637,8 +689,9 @@
   async function runIndSearch() {
     const raw = $("#ind-raw-brief").value.trim();
     const cfg = snapshotCfg();
-    if (!raw && !cfg.keep_terms.length) {
-      toast("원문 브리프나 유지 키워드를 입력하세요.", "error");
+    const propPayload = activePropFiltersPayload();
+    if (!raw && !cfg.keep_terms.length && !A.refPhotoB64 && !A.serverHasRef && !hasActivePropFilters()) {
+      toast("원문 브리프, 유지 키워드, 참고 사진 또는 물성 필터 중 하나 이상을 입력하세요.", "error");
       $("#ind-raw-brief").focus();
       return;
     }
@@ -656,13 +709,19 @@
           unsure_notes: cfg.unsure_notes,
           keep_facets: cfg.keep_facets,
           avoid_facets: cfg.avoid_facets,
+          property_filters: propPayload,
           condition: indCondition(),
           retrieval_mode: $("#ind-mode").value,
           use_feedback_rerank: $("#ind-rerank").checked,
           top: 12,
-          ...(A.refPhotoB64 ? { reference_image_b64: A.refPhotoB64 } : {}),
+          ...(A.clearServerRefPending
+            ? { clear_reference_image: true }
+            : A.refPhotoB64
+            ? { reference_image_b64: A.refPhotoB64 }
+            : {}),
         },
       });
+      A.clearServerRefPending = false;
       A.freeSel = [];
       A.catFilter = "all";
       A.pairCursor = 0;
@@ -1224,6 +1283,19 @@
       : null;
 
     const cls = ["article.spec", pinned && "is-pinned", rejected && "is-rejected", selIdx >= 0 && "is-selected"].filter(Boolean).join(".");
+    const propMeas = (candidate.property_profile && candidate.property_profile.measurements) || {};
+    const propEntries = Object.entries(propMeas);
+    const propBadgeText = propEntries.length
+      ? (() => {
+          const [pk, pv] = propEntries[0];
+          const lbl = pv.raw_label || (pv.value_min !== null && pv.value_min !== undefined ? `${pv.value_min}${pv.unit || ""}` : pv.band);
+          return `[추정·C] ${pk.replace("_um", "").replace("_gu", "").replace("_", " ")} ${lbl}`;
+        })()
+      : null;
+    const conflicts = candidate.cross_modal_conflicts || [];
+    const uSources = candidate.union_sources || [];
+    const hasVisualUnion = uSources.includes("visual") && !uSources.includes("text");
+    const hasComposed = uSources.includes("composed");
     return h(
       cls,
       { data: { sid } },
@@ -1240,6 +1312,10 @@
           "div.spec__badges",
           card.input_join_status !== "verified_code_match" ? joinBadge(card) : null,
           constraintBadge(candidate.constraint_check),
+          hasComposed ? badge("복합 매칭", "sage", true) : null,
+          hasVisualUnion ? badge("시각 합집합", "slate", true) : null,
+          propBadgeText ? badge(propBadgeText, "amber", true) : null,
+          conflicts.length ? badge(`교차모달 주의 ${conflicts.length}`, "ochre", true) : null,
           (candidate.matched_terms || []).length ? badge(`일치 ${candidate.matched_terms.slice(0, 2).join(", ")}`, "slate", true) : null
         ),
         h("p.spec__text", { title: card.affective_text || "" }, card.affective_text || ""),
@@ -1308,9 +1384,15 @@
       const cntEl = $(`[data-cat-count="${cat}"]`, btn);
       if (cntEl) cntEl.textContent = String(catCounts[cat] ?? 0);
     });
+    $$("#ind-prop-pills [data-action='prop-filter']").forEach((btn) => {
+      const pk = btn.dataset.propKey || "";
+      const pv = btn.dataset.propVal || "";
+      btn.setAttribute("aria-pressed", String(Boolean(pk && A.propFilters[pk] === pv)));
+    });
     const matchesCat = (item) => A.catFilter === "all" || cardCategory(item) === A.catFilter;
 
     const rag = search.rag_grounding;
+    const unionInfo = search.union_sources || null;
     setKids(
       $("#ind-rag"),
       rag
@@ -1319,13 +1401,24 @@
             h(
               "div.rag-card__head",
               h("span.rag-card__title", icon("spark"), "AI 근거 인용 요약 · Multimodal RAG"),
-              search.visual_hits && search.visual_hits.length ? badge(`참고사진 시각 매칭 ${search.visual_hits.length}건`, "sage", true) : null
+              search.visual_hits && search.visual_hits.length ? badge(`참고사진 시각 매칭 ${search.visual_hits.length}건`, "sage", true) : null,
+              search.composed_active ? badge("복합 질의 활성", "sage", true) : null,
+              unionInfo && unionInfo.visual_only_added ? badge(`시각 합집합 +${unionInfo.visual_only_added}건`, "slate", true) : null
             ),
             h("p.rag-card__summary", rag.evidence_summary),
-            (rag.visual_match_notes || []).length || (rag.missing_modality_warnings || []).length
+            (rag.visual_match_notes || []).length ||
+              (rag.property_citations || []).length ||
+              (rag.conflict_alerts || []).length ||
+              (rag.missing_modality_warnings || []).length
               ? h(
                   "div.rag-card__notes",
                   (rag.visual_match_notes || []).map((line) => h("div", line)),
+                  (rag.property_citations || []).length
+                    ? h("div", `물성 근거(추정·C): ${rag.property_citations.slice(0, 2).join(" · ")}`)
+                    : null,
+                  (rag.conflict_alerts || []).length
+                    ? h("div", { style: { color: "var(--clay)" } }, `교차모달 확인: ${rag.conflict_alerts.slice(0, 2).join(" · ")}`)
+                    : null,
                   (rag.missing_modality_warnings || []).length
                     ? h("div", { style: { color: "var(--ochre)" } }, `주의: ${rag.missing_modality_warnings.slice(0, 2).join(" · ")}`)
                     : null
@@ -1339,6 +1432,7 @@
       meta,
       h("span", "질의 ", h("b", search.executed_query || "—")),
       h("span", "인덱스 ", h("b", modeLabel(search.mode))),
+      unionInfo ? h("span", "후보 합집합 ", h("b", `텍스트 ${unionInfo.text} · 시각 ${unionInfo.visual} · 복합 ${unionInfo.composed}`)) : null,
       search.latency_ms !== undefined ? h("span", h("b.mono", `${search.latency_ms} ms`)) : null,
       A.stale ? h("button.btn.btn--sm.btn--ochre", { type: "button", data: { action: "ind-search" } }, icon("refresh"), "핀 반영 재정렬") : null
     );
@@ -2917,6 +3011,36 @@
           h("blockquote.evidence__quote", card.affective_text || "(원문 없음)"),
           h("span.eyebrow", `관측 속성 · ${facets.length}`),
           facets.length ? h("table.kv", h("tbody", facets.map(([k, val]) => h("tr", h("th", k), h("td", val))))) : h("p.hint", "관측된 구조 속성이 없습니다."),
+          (() => {
+            const measEntries = Object.entries((card.property_profile && card.property_profile.measurements) || {});
+            if (!measEntries.length) return null;
+            return h(
+              "div.stack.stack--tight",
+              h("span.eyebrow", `추정 물성 서술 · [C · 실측 아님] (${measEntries.length})`),
+              h(
+                "table.kv",
+                h(
+                  "tbody",
+                  measEntries.map(([pk, pv]) =>
+                    h(
+                      "tr",
+                      h("th", `${pk} [C]`),
+                      h("td", `${pv.raw_label || pv.band || ""} — ${pv.snippet || ""}`)
+                    )
+                  )
+                )
+              )
+            );
+          })(),
+          (() => {
+            const cfs = (card.cross_modal_conflicts || []).filter((c) => c.code !== "narrative_c_no_lab_tier_a");
+            if (!cfs.length) return null;
+            return callout(
+              "clay",
+              icon("alert"),
+              h("div.stack.stack--tight", cfs.map((cf) => h("span", h("b", `${cf.title}: `), cf.detail)))
+            );
+          })(),
           missing.length || unverified.length
             ? callout(
                 "",
@@ -3033,6 +3157,16 @@
       A.catFilter = el.dataset.cat || "all";
       renderTray();
     },
+    "prop-filter": async (el) => {
+      const pk = el.dataset.propKey || "";
+      const pv = el.dataset.propVal || "";
+      if (!pk) return;
+      A.propFilters[pk] = A.propFilters[pk] === pv ? "" : pv;
+      renderTray();
+      if (A.search || $("#ind-raw-brief").value.trim() || A.refPhotoB64 || A.serverHasRef || hasActivePropFilters()) {
+        await runIndSearch();
+      }
+    },
     "ind-act": async (el) => {
       const { act, sid } = el.dataset;
       let reason = A.cardReasons[sid] || "";
@@ -3129,6 +3263,12 @@
       if (await indAction("clear_feedback")) toast("핀·반례를 비웠습니다.", "ok");
     },
     "ref-clear": () => clearRefPhoto(),
+    "ref-clear-server": async () => {
+      clearRefPhoto({ markServerClear: true });
+      if (A.sessionId && (A.search || $("#ind-raw-brief").value.trim() || hasActivePropFilters())) {
+        await runIndSearch();
+      }
+    },
 
     // Track B
     "grp-step": (el) => {
@@ -3554,6 +3694,7 @@
     if (A.refPhotoUrl) URL.revokeObjectURL(A.refPhotoUrl);
     A.refPhotoUrl = null;
     A.refPhotoB64 = null;
+    A.clearServerRefPending = false;
     const img = $("#ind-ref-img");
     const preview = $("#ind-ref-preview");
     if (file) {
@@ -3564,15 +3705,20 @@
       if (preview) preview.hidden = false;
       setKids($("#ind-ref-empty"), "사진 변경");
       $("#ind-ref-clear").hidden = false;
+      syncRefBannerUI();
     } else {
       clearRefPhoto();
     }
   }
 
-  function clearRefPhoto() {
+  function clearRefPhoto({ markServerClear = false } = {}) {
     if (A.refPhotoUrl) URL.revokeObjectURL(A.refPhotoUrl);
     A.refPhotoUrl = null;
     A.refPhotoB64 = null;
+    if (markServerClear || A.serverHasRef) {
+      A.clearServerRefPending = true;
+      A.serverHasRef = false;
+    }
     const img = $("#ind-ref-img");
     const preview = $("#ind-ref-preview");
     img.onload = null;
@@ -3582,6 +3728,7 @@
     setKids($("#ind-ref-empty"), "참고 사진");
     $("#ind-ref-clear").hidden = true;
     $("#ind-ref-photo").value = "";
+    syncRefBannerUI();
   }
 
   function bindCapsuleImageUpload() {

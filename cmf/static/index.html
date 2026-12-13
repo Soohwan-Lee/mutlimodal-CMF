@@ -113,6 +113,10 @@
               </button>
             </div>
           </div>
+          <div class="ref-banner" id="ind-ref-banner" hidden>
+            <span id="ind-ref-banner-text">세션에 참조 사진이 유지되고 있습니다 · 사진 질감 유지 + 텍스트 수정 조건(예: 더 따뜻하고 무광으로)을 입력할 수 있습니다.</span>
+            <button type="button" class="btn btn--sm" data-action="ref-clear-server">참조 사진 해제</button>
+          </div>
         </div>
 
         <!-- Zero-State Starter Brief Pills -->
@@ -298,6 +302,14 @@
                 <button type="button" class="cat-pill" data-action="cat-filter" data-cat="가전" aria-pressed="false">가전<span class="tab__count" data-cat-count="가전"></span></button>
                 <button type="button" class="cat-pill" data-action="cat-filter" data-cat="뷰티" aria-pressed="false">뷰티<span class="tab__count" data-cat-count="뷰티"></span></button>
                 <button type="button" class="cat-pill" data-action="cat-filter" data-cat="생활" aria-pressed="false">생활<span class="tab__count" data-cat-count="생활"></span></button>
+              </div>
+              <div class="prop-pills" id="ind-prop-pills" role="group" aria-label="추정 물성 빠른 필터">
+                <span class="prop-pills__label" title="카탈로그 서술(C등급) 기반 보조 필터 · 실측 아님">물성·마감(C):</span>
+                <button type="button" class="prop-pill" data-action="prop-filter" data-prop-key="gloss_level" data-prop-val="matte" aria-pressed="false">무광</button>
+                <button type="button" class="prop-pill" data-action="prop-filter" data-prop-key="gloss_level" data-prop-val="glossy" aria-pressed="false">유광</button>
+                <button type="button" class="prop-pill" data-action="prop-filter" data-prop-key="material_family" data-prop-val="플라스틱(Plastics)" aria-pressed="false">플라스틱</button>
+                <button type="button" class="prop-pill" data-action="prop-filter" data-prop-key="material_family" data-prop-val="금속(Metals)" aria-pressed="false">금속</button>
+                <button type="button" class="prop-pill" data-action="prop-filter" data-prop-key="hardness_level" data-prop-val="hard" aria-pressed="false">고경도·내마모</button>
               </div>
             </div>
             <div class="tray-meta" id="ind-tray-meta" hidden></div>

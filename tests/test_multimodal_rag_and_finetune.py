@@ -410,6 +410,43 @@ class MultimodalRagAndFinetuneTests(unittest.TestCase):
         self.assertIsNotNone(audit["cross_modal_text_to_photo"])
         self.assertIn("256", audit["cross_modal_text_to_photo"]["by_dim"])
 
+    def test_rag_grounding_emits_tier_c_properties_and_conflicts(self):
+        from cmf.adapters.multimodal import EmbeddingGemma2Backend
+        from cmf.evidence import EvidenceCard
+        from cmf.properties import extract_specimen_properties
+        from cmf.rag import build_multimodal_rag_grounding
+
+        metal_warm = EvidenceCard(
+            specimen_id="가전:099",
+            category="가전",
+            sequence="099",
+            name="온감 금속 샘플",
+            code="M-099",
+            affective_text="따뜻하고 포근한 무광 감성의 알루미늄 샘플",
+            source_file="demo.csv",
+            source_row=1,
+            catalog_facets={"소재 기술": "광택도는 60° 기준 85 이상 수준임. 연필 경도 2H 정도."},
+            input_join_status="verified_code_match",
+            input_facets={"소재1": "금속(Metals) > 알루미늄", "외관느낌": "Rubber-like"},
+            missing_fields=(),
+            observation_modes=("affective",),
+            unverified_modalities=(),
+        )
+        prof = extract_specimen_properties(metal_warm)
+        rag = build_multimodal_rag_grounding(
+            "따뜻한 무광",
+            {"representatives": [{"specimen_id": "가전:099", "score": 1.0, "card": metal_warm.to_public_dict()}]},
+            cards={"가전:099": metal_warm},
+            property_profiles={"가전:099": prof},
+        )
+        self.assertTrue(any("[C]" in line for line in rag["property_citations"]))
+        self.assertTrue(any("온감 감성" in line or "고광택" in line for line in rag["conflict_alerts"]))
+        self.assertEqual(rag["cited_specimens"][0]["provenance_tier"], "C_CATALOG_NARRATIVE")
+
+        be = EmbeddingGemma2Backend(load_vision=False)
+        with self.assertRaises(ValueError):
+            be.encode_composed(b"fake", "따뜻한")
+
 
 if __name__ == "__main__":
     unittest.main()

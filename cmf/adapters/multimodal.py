@@ -516,6 +516,7 @@ class EmbeddingGemma2Backend:
         batch_size: int = 32,
         max_length: int = 512,
         doc_title: str = "CMF Specimen",
+        lora_path: Path | None = None,
     ) -> None:
         self.model_id = model_id
         self.requested_device = device
@@ -525,6 +526,7 @@ class EmbeddingGemma2Backend:
         self.batch_size = max(1, int(batch_size))
         self.max_length = max(32, int(max_length))
         self.doc_title = doc_title.strip() or "none"
+        self.lora_path: Path | None = lora_path.expanduser() if lora_path is not None else None
         self._model: Any = None
         self._processor: Any = None
         self._device: str = "cpu"
@@ -555,10 +557,20 @@ class EmbeddingGemma2Backend:
 
         # EmbeddingGemma 2 explicitly requires bfloat16 or float32 (never float16).
         dtype = torch.bfloat16 if device in ("mps", "cuda") else torch.float32
+        keep_vision = bool(self.load_vision)
+        if self.lora_path is not None:
+            if not self.lora_path.is_file():
+                raise FileNotFoundError(f"LoRA checkpoint not found: {self.lora_path}")
+            raw_ckpt = torch.load(str(self.lora_path), map_location="cpu", weights_only=True)
+            sd = raw_ckpt.get("state_dict", raw_ckpt) if isinstance(raw_ckpt, Mapping) else {}
+            if any("vision" in str(k) for k in sd):
+                keep_vision = True
+                self.load_vision = True
+
         config_kwargs: dict[str, Any] = {}
         if not self.load_audio:
             config_kwargs["audio_config"] = None
-        if not self.load_vision:
+        if not keep_vision:
             config_kwargs["vision_config"] = None
 
         try:
@@ -585,6 +597,10 @@ class EmbeddingGemma2Backend:
                     torch_dtype=dtype,
                     local_files_only=self.local_files_only,
                 )
+            if self.lora_path is not None:
+                from cmf.adapters.finetune import load_lora_checkpoint
+
+                load_lora_checkpoint(auto_model, torch, self.lora_path, dropout=0.0, trainable=False)
             auto_model.to(device)
             auto_model.eval()
         except Exception as exc:
@@ -670,6 +686,8 @@ class EmbeddingGemma2Backend:
         torch = self._torch
         img_tok = getattr(self._processor, "image_token", "<|image|>")
         step = max(1, int(batch_size))
+        if self._device == "mps":
+            step = min(step, 4)
         out_vecs: list[list[float]] = []
         for start in range(0, len(images_and_captions), step):
             chunk = images_and_captions[start : start + step]
@@ -694,10 +712,48 @@ class EmbeddingGemma2Backend:
             with torch.no_grad():
                 outputs = self._model(**inputs)
             out_vecs.extend(self._pool_output(outputs, inputs))
+            del inputs, outputs
+            if self._device == "mps" and hasattr(torch, "mps") and hasattr(torch.mps, "empty_cache"):
+                torch.mps.empty_cache()
         return out_vecs
 
     def encode_image_bytes(self, image_bytes: bytes, caption: str = "") -> list[float]:
         return self.encode_images([(image_bytes, caption)], batch_size=1)[0]
+
+    def encode_composed(self, image_bytes: bytes, text: str) -> list[float]:
+        """Encode an interleaved reference image + modification query (<|image|> text) cleanly."""
+        if not self.load_vision:
+            raise ValueError("Vision encoder was disabled (load_vision=False).")
+        self._ensure_loaded()
+        try:
+            from PIL import Image  # type: ignore[import-not-found]
+        except ImportError as exc:
+            raise RuntimeError("Pillow (PIL) is required for composed image encoding.") from exc
+        torch = self._torch
+        img_tok = getattr(self._processor, "image_token", "<|image|>")
+        clean_t = str(text or "").strip()
+        prompt = (
+            f"task: search result | query: {img_tok} {clean_t}"
+            if clean_t
+            else f"task: search result | query: {img_tok}"
+        )
+        pil_img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        inputs = self._processor(
+            text=[prompt],
+            images=[[pil_img]],
+            padding=True,
+            truncation=True,
+            max_length=max(768, self.max_length),
+            return_tensors="pt",
+        )
+        inputs = {k: v.to(self._device) for k, v in inputs.items()}
+        with torch.no_grad():
+            outputs = self._model(**inputs)
+        vec = self._pool_output(outputs, inputs)[0]
+        del inputs, outputs
+        if self._device == "mps" and hasattr(torch, "mps") and hasattr(torch.mps, "empty_cache"):
+            torch.mps.empty_cache()
+        return vec
 
 
 class TransformersEmbeddingBackend:
@@ -930,6 +986,8 @@ def build_index_from_catalog(
     local_files_only: bool = False,
     batch_size: int = 32,
     device: str = "auto",
+    lora_path: Path | None = None,
+    max_length: int = 512,
 ) -> CachedEmbeddingIndex:
     """Encode 2025 CMF catalog specimens into a CachedEmbeddingIndex."""
     if modality not in SUPPORTED_MODALITIES:
@@ -984,12 +1042,14 @@ def build_index_from_catalog(
             vectors[sid] = visual.encode_image_bytes(img_bytes)
     elif backend_name == "embeddinggemma2":
         gemma = EmbeddingGemma2Backend(
-            model_id=model,
+            model_id=model.removeprefix("hf:").split("+", 1)[0].strip(),
             device=device,
             load_vision=(modality in ("image", "multimodal")),
             load_audio=False,
             local_files_only=local_files_only,
             batch_size=batch_size,
+            max_length=max_length,
+            lora_path=lora_path,
         )
         sids = sorted(cards)
         if modality == "text":
@@ -1515,6 +1575,7 @@ def _default_query_encoder(
     backend: str = "",
     device: str = "auto",
     local_files_only: bool = True,
+    lora_path: Path | None = None,
 ) -> QueryEncoder:
     if ollama_model and ollama_model.strip():
         return OllamaEmbeddingBackend(model=ollama_model.strip())
@@ -1533,13 +1594,15 @@ def _default_query_encoder(
         )
     lowered = model_id.casefold()
     if "embeddinggemma" in lowered or lowered.startswith("hf:"):
-        clean_id = model_id.removeprefix("hf:")
+        clean_id = model_id.removeprefix("hf:").split("+", 1)[0].strip()
         return EmbeddingGemma2Backend(
             model_id=clean_id,
             device=device,
             load_vision=True,
             load_audio=False,
             local_files_only=local_files_only,
+            max_length=512,
+            lora_path=lora_path,
         )
     return OllamaEmbeddingBackend(model=model_id)
 
@@ -1554,6 +1617,7 @@ def register_cached_ranker_details(
     encoder: QueryEncoder | None = None,
     device: str = "auto",
     local_files_only: bool = True,
+    lora_path: Path | None = None,
 ) -> tuple[str, CachedEmbeddingIndex, QueryEncoder]:
     """Load an outside-repo CachedEmbeddingIndex, register it, and return (name, index, encoder)."""
     name, cache_path = parse_cache_spec(spec)
@@ -1567,6 +1631,7 @@ def register_cached_ranker_details(
                 backend=index.backend,
                 device=device,
                 local_files_only=local_files_only,
+                lora_path=lora_path,
             )
             if isinstance(encoder, OllamaEmbeddingBackend):
                 encoder = OllamaEmbeddingBackend(model=index.model_id, base_url=ollama_url)
@@ -1585,6 +1650,7 @@ def register_cached_ranker(
     encoder: QueryEncoder | None = None,
     device: str = "auto",
     local_files_only: bool = True,
+    lora_path: Path | None = None,
 ) -> str:
     """Load an outside-repo CachedEmbeddingIndex and register it on `CMFSearchEngine`."""
     name, _, _ = register_cached_ranker_details(
@@ -1596,6 +1662,7 @@ def register_cached_ranker(
         encoder=encoder,
         device=device,
         local_files_only=local_files_only,
+        lora_path=lora_path,
     )
     return name
 
@@ -1617,6 +1684,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     idx_p.add_argument("--include-metadata", action="store_true")
     idx_p.add_argument("--local-files-only", action="store_true")
     idx_p.add_argument("--batch-size", type=int, default=32)
+    idx_p.add_argument("--max-length", type=int, default=512)
+    idx_p.add_argument("--lora-weights", type=Path)
     idx_p.add_argument("--device", default="auto", choices=("auto", "cpu", "mps", "cuda"))
     idx_p.add_argument("--out", type=Path, required=True, help="Output cache JSON outside repo")
 
@@ -1676,6 +1745,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 local_files_only=args.local_files_only,
                 batch_size=args.batch_size,
                 device=args.device,
+                lora_path=args.lora_weights,
+                max_length=args.max_length,
             )
             saved = index.save(args.out)
             print(

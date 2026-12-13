@@ -2,8 +2,9 @@
 
 import argparse
 import base64
+from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from hashlib import sha256
 from http import HTTPStatus
@@ -30,8 +31,20 @@ from cmf.adapters.multimodal import (
 )
 from cmf.committee import build_committee_summary
 from cmf.evidence import EvidenceCard, discover_default_workbook, load_evidence_cards
+from cmf.properties import (
+    SpecimenPropertyProfile,
+    detect_cross_modal_conflicts,
+    extract_specimen_properties,
+    parse_property_query,
+    score_property_compatibility,
+)
 from cmf.rag import build_multimodal_rag_grounding
-from cmf.retrieval import CMFSearchEngine, reciprocal_rank_fusion, select_diagnostic_pairs
+from cmf.retrieval import (
+    CMFSearchEngine,
+    evaluate_constraints,
+    reciprocal_rank_fusion,
+    select_diagnostic_pairs,
+)
 from cmf.sessions import (
     DEFAULT_SESSIONS_DIR,
     SessionStore,
@@ -104,6 +117,12 @@ class StudioContext:
     physical_clusters: int = 0
     visual_index: CachedEmbeddingIndex | None = None
     visual_backend: Any = None
+    lora_weights: Path | None = None
+    active_lora_label: str = ""
+    active_visual_label: str = ""
+    property_profiles: Mapping[str, SpecimenPropertyProfile] = field(default_factory=dict)
+    session_ref_images: dict[str, bytes] = field(default_factory=dict)
+    composed_backend: Any = None
 
     def ind_view(
         self,
@@ -286,35 +305,92 @@ def build_context(
     device: str = "auto",
     matryoshka_dim: int | None = None,
     study_lock: bool = False,
+    lora_weights: Path | None = None,
 ) -> StudioContext:
     cards = load_evidence_cards(catalog_dir.expanduser(), workbook_path=workbook_path)
+    property_profiles = {sid: extract_specimen_properties(card) for sid, card in cards.items()}
     engine = CMFSearchEngine(cards)
     primary_cache_encoder: Any = None
     primary_cache_model = ""
+    resolved_lora: Path | None = lora_weights.expanduser() if lora_weights is not None else None
+    active_lora_label = ""
+    shared_eg2_lora_backend: Any = None
+    has_torch = importlib.util.find_spec("torch") is not None
+    has_pil = importlib.util.find_spec("PIL") is not None
+    has_np = importlib.util.find_spec("numpy") is not None
+
+    if resolved_lora is not None:
+        if not resolved_lora.is_file():
+            raise FileNotFoundError(f"LoRA checkpoint not found: {resolved_lora}")
+        active_lora_label = resolved_lora.name
+        if has_torch and has_pil:
+            shared_eg2_lora_backend = EmbeddingGemma2Backend(
+                model_id="google/embeddinggemma-2",
+                device=device,
+                load_vision=True,
+                load_audio=False,
+                local_files_only=True,
+                max_length=512,
+                lora_path=resolved_lora,
+            )
+
     for spec in embedding_caches:
-        _, idx, enc = register_cached_ranker_details(
+        r_name, idx, enc = register_cached_ranker_details(
             engine,
             spec,
             ollama_model=ollama_model,
             matryoshka_dim=matryoshka_dim,
+            encoder=(
+                shared_eg2_lora_backend
+                if (shared_eg2_lora_backend is not None and "embeddinggemma" in spec.casefold())
+                else None
+            ),
             device=device,
+            lora_path=resolved_lora if "embeddinggemma" in spec.casefold() else None,
         )
+        del r_name
         if primary_cache_encoder is None and callable(getattr(enc, "encode_texts", None)):
             primary_cache_encoder = enc
             primary_cache_model = idx.model_id
 
+    if resolved_lora is not None and "eg2_lora_v2" not in engine.available_modes():
+        candidate_lora_caches = (
+            DEFAULT_EMBEDDING_CACHE_DIR / "catalog-eg2-lora-v2-text-best-text.json",
+            DEFAULT_EMBEDDING_CACHE_DIR / "catalog-eg2-multiview-image.json",
+            DEFAULT_EMBEDDING_CACHE_DIR / "catalog-eg2-lora-v2-multimodal.json",
+        )
+        for cand_cache in candidate_lora_caches:
+            if cand_cache.is_file() and has_torch:
+                _, idx, enc = register_cached_ranker_details(
+                    engine,
+                    f"eg2_lora_v2={cand_cache}",
+                    matryoshka_dim=matryoshka_dim,
+                    encoder=shared_eg2_lora_backend,
+                    device=device,
+                    lora_path=resolved_lora,
+                )
+                if primary_cache_encoder is None and callable(getattr(enc, "encode_texts", None)):
+                    primary_cache_encoder = enc
+                    primary_cache_model = f"{idx.model_id} ({active_lora_label})"
+                break
+
     visual_index: CachedEmbeddingIndex | None = None
     visual_backend: Any = None
-    candidate_vis = visual_cache or (DEFAULT_EMBEDDING_CACHE_DIR / "catalog-visual-cmf-image.json")
+    active_visual_label = ""
+    if visual_cache is not None:
+        candidate_vis = visual_cache
+    elif resolved_lora is not None and has_torch and has_pil and (DEFAULT_EMBEDDING_CACHE_DIR / "catalog-eg2-multiview-image.json").is_file():
+        candidate_vis = DEFAULT_EMBEDDING_CACHE_DIR / "catalog-eg2-multiview-image.json"
+    else:
+        candidate_vis = DEFAULT_EMBEDDING_CACHE_DIR / "catalog-visual-cmf-image.json"
     try:
         if candidate_vis.expanduser().is_file():
             loaded_vis = CachedEmbeddingIndex.load(candidate_vis)
-            has_pil = importlib.util.find_spec("PIL") is not None
-            has_np = importlib.util.find_spec("numpy") is not None
             descriptor = CMFVisualFeatureBackend() if (has_pil and has_np) else None
             if loaded_vis.backend == "ollama":
                 vis_model = ollama_model.strip() if (ollama_model and ollama_model.strip()) else loaded_vis.model_id
                 visual_index = loaded_vis
+                active_visual_label = vis_model
                 visual_backend = _DelegatedVisualBackend(
                     OllamaEmbeddingBackend(model=vis_model),
                     descriptor=descriptor,
@@ -323,26 +399,40 @@ def build_context(
             elif (
                 loaded_vis.backend == "embeddinggemma2"
                 and has_pil
-                and importlib.util.find_spec("torch") is not None
+                and has_torch
             ):
                 visual_index = loaded_vis
-                visual_backend = _DelegatedVisualBackend(
-                    EmbeddingGemma2Backend(
-                        model_id=loaded_vis.model_id,
+                active_visual_label = (
+                    f"EG2 multi-view + {active_lora_label}" if active_lora_label else loaded_vis.model_id
+                )
+                vis_enc = (
+                    shared_eg2_lora_backend
+                    if (
+                        shared_eg2_lora_backend is not None
+                        and ("lora-v2" in str(candidate_vis) or "text" in active_lora_label)
+                    )
+                    else EmbeddingGemma2Backend(
+                        model_id=loaded_vis.model_id.removeprefix("hf:").split("+", 1)[0].strip(),
                         device=device,
                         load_vision=True,
                         load_audio=False,
                         local_files_only=True,
-                    ),
+                        max_length=512,
+                    )
+                )
+                visual_backend = _DelegatedVisualBackend(
+                    vis_enc,
                     descriptor=descriptor,
-                    model_label=loaded_vis.model_id,
+                    model_label=active_visual_label,
                 )
             elif has_pil and has_np:
                 visual_index = loaded_vis
                 visual_backend = descriptor
+                active_visual_label = loaded_vis.model_id or "cmf-visual-64d"
     except (OSError, ValueError, RuntimeError):
         visual_index = None
         visual_backend = None
+        active_visual_label = ""
 
     semantic_backend: Any = None
     semantic_model = ""
@@ -382,6 +472,11 @@ def build_context(
         physical_clusters=physical_clusters,
         visual_index=visual_index,
         visual_backend=visual_backend,
+        lora_weights=resolved_lora,
+        active_lora_label=active_lora_label,
+        active_visual_label=active_visual_label,
+        property_profiles=property_profiles,
+        composed_backend=shared_eg2_lora_backend,
     )
 
 
@@ -519,7 +614,11 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                 if card is None:
                     self._send_error_json(HTTPStatus.NOT_FOUND, f"Unknown specimen: {sid}")
                     return
-                self._send_json(HTTPStatus.OK, card.to_public_dict())
+                pub = card.to_public_dict()
+                prof = self.context.property_profiles.get(sid) or extract_specimen_properties(card)
+                pub["property_profile"] = prof.to_dict()
+                pub["cross_modal_conflicts"] = detect_cross_modal_conflicts(card, prof)
+                self._send_json(HTTPStatus.OK, pub)
                 return
             if path.startswith("/api/image/"):
                 sid = unquote(path[len("/api/image/"):])
@@ -613,6 +712,12 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                 "semantic_encoder_model": self.context.semantic_encoder_model,
                 "visual_search_ready": bool(
                     self.context.visual_index is not None and self.context.visual_backend is not None
+                ),
+                "lora_weights_active": bool(self.context.active_lora_label),
+                "active_lora_label": self.context.active_lora_label,
+                "active_visual_label": self.context.active_visual_label,
+                "composed_search_ready": bool(
+                    self.context.composed_backend is not None and self.context.visual_index is not None
                 ),
                 "retrieval_modes": list(self.context.engine.available_modes()),
                 "ind_conditions": [
@@ -709,10 +814,15 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
         reference_image_bytes: bytes | None = None,
     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         t0 = time.perf_counter()
+        raw_brief = str(session.get("raw_brief", "")).strip()
+        prop_filters = session.get("property_filters") if isinstance(session.get("property_filters"), dict) else None
+        q_prop_spec = parse_property_query(raw_brief, explicit_filters=prop_filters)
+        pool_k = max(top, 30)
+
         resp = self.context.engine.search(
-            str(session.get("raw_brief", "")),
+            raw_brief,
             mode=str(session.get("retrieval_mode", "raw")),
-            top=top,
+            top=pool_k,
             keep_terms=session.get("keep_terms", ()),
             avoid_terms=session.get("avoid_terms", ()),
             keep_facets=session.get("keep_facets", {}),
@@ -724,60 +834,190 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
         )
         payload = resp.to_dict()
 
+        def _dedupe_cluster_hits(raw_hits: Sequence[tuple[str, float]], limit: int = 25) -> list[tuple[str, float]]:
+            deduped: list[tuple[str, float]] = []
+            seen_c: set[str] = set()
+            for h_sid, h_score in raw_hits:
+                h_card = self.context.cards.get(h_sid)
+                h_cid = (h_card.physical_cluster_id or h_sid) if h_card else h_sid
+                if h_cid in seen_c:
+                    continue
+                seen_c.add(h_cid)
+                deduped.append((str(h_sid), float(h_score)))
+                if len(deduped) >= limit:
+                    break
+            return deduped
+
         visual_summary: dict[str, Any] | None = None
         visual_hits: list[tuple[str, float]] = []
+        composed_hits: list[tuple[str, float]] = []
         if reference_image_bytes is not None and self.context.visual_backend is not None:
             visual_summary = self.context.visual_backend.describe_image_bytes(reference_image_bytes)
             if self.context.visual_index is not None:
                 q_vis = self.context.visual_backend.encode_image_bytes(reference_image_bytes)
-                raw_vis = self.context.visual_index.rank_vector(q_vis)
-                # Keep one hit per physical cluster while preserving top visual matches
-                seen_c: set[str] = set()
-                for sid, sim in raw_vis:
-                    card = self.context.cards.get(sid)
-                    cid = (card.physical_cluster_id or sid) if card else sid
-                    if cid in seen_c:
-                        continue
-                    seen_c.add(cid)
-                    visual_hits.append((sid, sim))
-                    if len(visual_hits) >= 25:
-                        break
+                visual_hits = _dedupe_cluster_hits(self.context.visual_index.rank_vector(q_vis), limit=25)
+                if self.context.composed_backend is not None and raw_brief:
+                    try:
+                        q_comp = self.context.composed_backend.encode_composed(reference_image_bytes, raw_brief)
+                        composed_hits = _dedupe_cluster_hits(self.context.visual_index.rank_vector(q_comp), limit=25)
+                    except (OSError, ValueError, RuntimeError):
+                        composed_hits = []
 
-                # Fuse current text candidates with visual similarity while never promoting violated reps
-                text_list = [
-                    (str(c["specimen_id"]), float(c["score"]))
-                    for c in payload["candidates"]
-                ]
-                if text_list and visual_hits:
-                    fused_scores = dict(
-                        reciprocal_rank_fusion({"text": text_list, "visual": visual_hits}, k=60)
-                    )
-                    by_sid = {str(c["specimen_id"]): c for c in payload["candidates"]}
-                    # Re-rank clean (non-violated) candidates by fused score; keep violated demoted
-                    clean_cands = [
-                        c for c in payload["candidates"]
-                        if (c.get("constraint_check") or {}).get("status") != "violated"
-                    ]
-                    viol_cands = [
-                        c for c in payload["candidates"]
-                        if (c.get("constraint_check") or {}).get("status") == "violated"
-                    ]
-                    clean_cands.sort(
-                        key=lambda c: (
-                            -fused_scores.get(str(c["specimen_id"]), 0.0),
-                            int(c["rank"]),
-                        )
-                    )
-                    ordered = clean_cands + viol_cands
-                    for idx, cand in enumerate(ordered, 1):
-                        cand["rank"] = idx
-                        cand["multimodal_rrf_score"] = round(
-                            fused_scores.get(str(cand["specimen_id"]), 0.0), 6
-                        )
-                    payload["candidates"] = ordered
-                    payload["representatives"] = [
-                        c for c in clean_cands if c.get("specimen_id") in by_sid
-                    ][:5]
+        property_hits: list[tuple[str, float]] = []
+        if q_prop_spec.get("has_constraints") and prop_filters:
+            raw_prop_hits: list[tuple[str, float]] = []
+            for p_sid, p_prof in self.context.property_profiles.items():
+                comp_res = score_property_compatibility(q_prop_spec, p_prof)
+                if comp_res["status"] != "violated":
+                    raw_prop_hits.append((p_sid, float(comp_res["score"])))
+            raw_prop_hits.sort(key=lambda item: (-item[1], item[0]))
+            property_hits = _dedupe_cluster_hits(raw_prop_hits, limit=25)
+
+        by_sid: dict[str, dict[str, Any]] = {
+            str(c["specimen_id"]): c for c in payload.get("candidates", ())
+        }
+        represented_clusters: set[str] = {
+            (self.context.cards[sid].physical_cluster_id or sid)
+            for sid in by_sid
+            if sid in self.context.cards
+        }
+        text_list: list[tuple[str, float]] = [
+            (str(c["specimen_id"]), float(c.get("score", 0.0))) for c in payload.get("candidates", ())
+        ]
+        avoid_merged = list(
+            dict.fromkeys(
+                [*(str(t).strip() for t in session.get("avoid_terms", ()) if str(t).strip()), *payload.get("detected_negations", ())]
+            )
+        )
+
+        # Union in visual / composed / property hits even if omitted from text top-K.
+        visual_only_added = 0
+        for src_label, stream in (("composed", composed_hits), ("visual", visual_hits), ("property", property_hits)):
+            for u_sid, u_score in stream:
+                u_card = self.context.cards.get(u_sid)
+                if u_card is None:
+                    continue
+                u_cid = u_card.physical_cluster_id or u_sid
+                if u_sid in by_sid:
+                    sources_list = by_sid[u_sid].setdefault("union_sources", ["text"])
+                    if src_label not in sources_list:
+                        sources_list.append(src_label)
+                    continue
+                if u_cid in represented_clusters:
+                    continue
+                represented_clusters.add(u_cid)
+                check = evaluate_constraints(
+                    u_card,
+                    keep_facets=session.get("keep_facets"),
+                    avoid_facets=session.get("avoid_facets"),
+                    avoid_terms=avoid_merged,
+                )
+                by_sid[u_sid] = {
+                    "specimen_id": u_sid,
+                    "rank": 999,
+                    "score": round(float(u_score), 6),
+                    "base_score": round(float(u_score), 6),
+                    "matched_terms": [],
+                    "constraint_check": check.to_dict(),
+                    "card": u_card.to_public_dict(),
+                    "union_sources": [src_label],
+                }
+                if src_label in ("visual", "composed"):
+                    visual_only_added += 1
+
+        for c in by_sid.values():
+            c.setdefault("union_sources", ["text"])
+
+        # Weighted RRF over active retrieval streams
+        rrf_scores: dict[str, float] = defaultdict(float)
+        stream_weights: list[tuple[float, Sequence[tuple[str, float]]]] = []
+        if text_list:
+            stream_weights.append((1.0, text_list))
+        if composed_hits:
+            stream_weights.append((0.90, composed_hits))
+        if visual_hits:
+            stream_weights.append((0.75, visual_hits))
+        if property_hits:
+            stream_weights.append((0.35, property_hits))
+        for wt, ranking in stream_weights:
+            for r_idx, (r_sid, _) in enumerate(ranking, start=1):
+                if r_sid in by_sid:
+                    rrf_scores[r_sid] += wt / float(60 + r_idx)
+
+        explicit_filter_active = bool(prop_filters)
+        clean_cands: list[dict[str, Any]] = []
+        viol_cands: list[dict[str, Any]] = []
+        for sid, cand in by_sid.items():
+            card = self.context.cards.get(sid)
+            prof = self.context.property_profiles.get(sid) or (
+                extract_specimen_properties(card) if card is not None else None
+            )
+            comp_res = score_property_compatibility(q_prop_spec, prof) if prof is not None else {
+                "score": 0.5,
+                "status": "unconstrained",
+                "matched": [],
+                "violated": [],
+                "unverified": [],
+                "provenance_tiers": [],
+            }
+            conflicts = (
+                [cf for cf in detect_cross_modal_conflicts(card, prof) if cf.get("code") != "narrative_c_no_lab_tier_a"]
+                if (card is not None and prof is not None)
+                else []
+            )
+            cand["property_profile"] = prof.to_dict() if prof is not None else None
+            cand["property_compatibility"] = comp_res
+            cand["cross_modal_conflicts"] = conflicts
+
+            base_fusion = rrf_scores.get(sid, 0.0)
+            if not stream_weights:
+                base_fusion = float(cand.get("score", 0.0))
+            prop_delta = (
+                (0.012 * (float(comp_res["score"]) - 0.5))
+                if explicit_filter_active
+                else (0.0005 * (float(comp_res["score"]) - 0.5))
+            )
+            fused_val = base_fusion + prop_delta
+            cand["multimodal_rrf_score"] = round(fused_val, 6)
+
+            is_text_viol = (cand.get("constraint_check") or {}).get("status") == "violated"
+            is_prop_viol = explicit_filter_active and comp_res.get("status") == "violated"
+            if is_text_viol or is_prop_viol:
+                viol_cands.append(cand)
+            else:
+                clean_cands.append(cand)
+
+        if len(stream_weights) > 1 or explicit_filter_active or (reference_image_bytes is not None):
+            clean_cands.sort(key=lambda c: (-float(c.get("multimodal_rrf_score", 0.0)), int(c.get("rank", 999)), str(c["specimen_id"])))
+            viol_cands.sort(key=lambda c: (-float(c.get("multimodal_rrf_score", 0.0)), int(c.get("rank", 999)), str(c["specimen_id"])))
+        else:
+            clean_cands.sort(key=lambda c: (int(c.get("rank", 999)), str(c["specimen_id"])))
+            viol_cands.sort(key=lambda c: (int(c.get("rank", 999)), str(c["specimen_id"])))
+
+        ordered = (clean_cands + viol_cands)[:top]
+        for idx, cand in enumerate(ordered, 1):
+            cand["rank"] = idx
+        payload["candidates"] = ordered
+        payload["representatives"] = [c for c in ordered if c in clean_cands][:5]
+        if viol_cands and not payload.get("near_counterexamples"):
+            payload["near_counterexamples"] = [c for c in ordered if c in viol_cands][:3]
+        payload["has_persisted_reference_image"] = bool(reference_image_bytes is not None)
+        payload["composed_active"] = bool(composed_hits)
+        payload["union_sources"] = {
+            "text": len(text_list),
+            "visual": len(visual_hits),
+            "composed": len(composed_hits),
+            "property": len(property_hits),
+            "union_total": len(by_sid),
+            "returned": len(ordered),
+            "visual_only_added": visual_only_added,
+        }
+        payload["engine_runtime_info"] = {
+            "semantic_model": self.context.semantic_encoder_model,
+            "lora_weights": self.context.active_lora_label,
+            "visual_backend": self.context.active_visual_label,
+            "composed_ready": bool(self.context.composed_backend is not None),
+        }
 
         candidate_ids = [str(item["specimen_id"]) for item in payload["candidates"]]
         session["last_search_candidate_ids"] = candidate_ids
@@ -792,12 +1032,18 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                 {"specimen_id": sid, "visual_similarity": round(score, 4)}
                 for sid, score in visual_hits[:5]
             ]
+        if composed_hits:
+            payload["composed_hits"] = [
+                {"specimen_id": sid, "composed_similarity": round(score, 4)}
+                for sid, score in composed_hits[:5]
+            ]
         payload["rag_grounding"] = build_multimodal_rag_grounding(
-            str(session.get("raw_brief", "")),
+            raw_brief,
             payload,
             visual_summary=visual_summary,
             visual_hits=visual_hits,
             cards=self.context.cards,
+            property_profiles=self.context.property_profiles,
         )
         payload["latency_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
         return payload, [p.to_dict() for p in pairs]
@@ -911,8 +1157,31 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                     session["condition"] = str(body["condition"])
                 if "use_feedback_rerank" in body:
                     session["use_feedback_rerank"] = bool(body["use_feedback_rerank"])
+                if "property_filters" in body:
+                    pf = body.get("property_filters")
+                    if isinstance(pf, dict):
+                        cleaned_pf = {
+                            str(k): (list(v) if isinstance(v, list) else str(v).strip())
+                            for k, v in pf.items()
+                            if (isinstance(v, list) and v) or (not isinstance(v, list) and str(v or "").strip())
+                        }
+                        if cleaned_pf:
+                            session["property_filters"] = cleaned_pf
+                        else:
+                            session.pop("property_filters", None)
+                    else:
+                        session.pop("property_filters", None)
                 top = max(1, min(30, int(body.get("top", 12))))
-                ref_bytes = self._decode_reference_image(body.get("reference_image_b64"))
+                if body.get("clear_reference_image"):
+                    self.context.session_ref_images.pop(sid, None)
+                    session["has_reference_image"] = False
+                    ref_bytes = None
+                else:
+                    decoded_ref = self._decode_reference_image(body.get("reference_image_b64"))
+                    if decoded_ref is not None:
+                        self.context.session_ref_images[sid] = decoded_ref
+                    ref_bytes = self.context.session_ref_images.get(sid)
+                    session["has_reference_image"] = bool(ref_bytes is not None)
                 search_dict, pairs = self._run_ind_search(
                     session, top=top, reference_image_bytes=ref_bytes
                 )
@@ -957,10 +1226,15 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                 )
                 search_dict = None
                 pairs = None
-                if action in ("apply_pair_facet", "set_keep_facet", "set_avoid_facet") and (
-                    str(session.get("raw_brief", "")).strip() or session.get("keep_terms")
+                if action in ("apply_pair_facet", "set_keep_facet", "set_avoid_facet", "pin", "unpin", "reject", "unreject") and (
+                    str(session.get("raw_brief", "")).strip()
+                    or session.get("keep_terms")
+                    or (sid in self.context.session_ref_images)
                 ):
-                    search_dict, pairs = self._run_ind_search(session)
+                    if action in ("apply_pair_facet", "set_keep_facet", "set_avoid_facet"):
+                        search_dict, pairs = self._run_ind_search(
+                            session, reference_image_bytes=self.context.session_ref_images.get(sid)
+                        )
                 self.context.store.save_state("ind", session)
                 self.context.store.append_event(
                     session_id=sid,
@@ -1001,8 +1275,10 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                 )
                 search_dict = None
                 next_pairs = None
-                if str(session.get("raw_brief", "")).strip() or session.get("keep_terms"):
-                    search_dict, next_pairs = self._run_ind_search(session)
+                if str(session.get("raw_brief", "")).strip() or session.get("keep_terms") or (sid in self.context.session_ref_images):
+                    search_dict, next_pairs = self._run_ind_search(
+                        session, reference_image_bytes=self.context.session_ref_images.get(sid)
+                    )
                 self.context.store.save_state("ind", session)
                 self.context.store.append_event(
                     session_id=sid,
@@ -1445,6 +1721,7 @@ def create_server(
     device: str = "auto",
     matryoshka_dim: int | None = None,
     study_lock: bool = False,
+    lora_weights: Path | None = None,
 ) -> tuple[ThreadingHTTPServer, StudioContext]:
     resolved_catalog = catalog_dir.expanduser()
     resolved_wb = (
@@ -1463,6 +1740,7 @@ def create_server(
         device=device,
         matryoshka_dim=matryoshka_dim,
         study_lock=study_lock,
+        lora_weights=lora_weights,
     )
     handler = partial(CMFRequestHandler, context=context)
     server = _QuietThreadingHTTPServer((host, port), handler)
@@ -1499,6 +1777,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--matryoshka-dim", type=int, help="Optional Matryoshka truncation dim")
     parser.add_argument(
+        "--lora-weights",
+        type=Path,
+        help="Optional EG2 LoRA checkpoint (.pt) for live semantic & interleaved composed image+text search",
+    )
+    parser.add_argument(
         "--study-lock",
         action="store_true",
         help="Lock experiment condition and retrieval mode across sessions during pilot runs",
@@ -1523,6 +1806,7 @@ def main(argv: list[str] | None = None) -> int:
             device=args.device,
             matryoshka_dim=args.matryoshka_dim,
             study_lock=args.study_lock,
+            lora_weights=args.lora_weights,
         )
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"{exc}\n")
