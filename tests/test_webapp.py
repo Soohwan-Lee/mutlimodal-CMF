@@ -556,5 +556,168 @@ class WebAppTests(unittest.TestCase):
         self.assertNotRegex(index_html, r"\bon[a-z]+\s*=")
 
 
+class Stage6HoldoutWebAppTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        root = Path(self.temp_dir.name)
+        self.catalog_dir = root / "catalog"
+        self.sessions_dir = root / "sessions"
+        self.catalog_dir.mkdir(parents=True, exist_ok=True)
+        self.sessions_dir.mkdir(parents=True, exist_ok=True)
+
+        rows_by_cat = {
+            "가전": [
+                ("1", "가전시편1", "CD-TWIN", "유니크트윈질감 따뜻한 무광 금속", "무광", "금속", "Solid"),
+                ("2", "가전시편2", "CD-G2", "차분한 유광 금속 표면", "유광", "금속", "Solid"),
+                ("3", "가전시편3", "CD-G3", "보송한 반광 고무 감촉", "반광", "고무", "Solid"),
+                ("4", "가전시편4", "CD-G4", "매트한 세라믹 질감", "무광", "세라믹", "Solid"),
+            ],
+            "뷰티": [
+                ("1", "뷰티시편1", "CD-B1", "차가운 유광 유리 느낌", "유광", "유리", "Clear"),
+                ("2", "뷰티시편2", "CD-B2", "은은한 펄 반광 케이스", "반광", "플라스틱", "Pearl"),
+                ("3", "뷰티시편3", "CD-B3", "부드러운 실리콘 무광", "무광", "실리콘", "Solid"),
+                ("4", "뷰티시편4", "CD-TWIN", "유니크트윈질감 뷰티 복제 시편", "무광", "금속", "Solid"),
+            ],
+            "생활": [
+                ("1", "생활시편1", "CD-L1", "포근한 패브릭 직물 표면", "무광", "직물", "Solid"),
+                ("2", "생활시편2", "CD-L2", "자연스러운 우드결 반광", "반광", "목재", "Wood"),
+                ("3", "생활시편3", "CD-L3", "단단한 아노다이징 금속", "반광", "금속", "Solid"),
+                ("4", "생활시편4", "CD-L4", "담백한 스톤 무광 마감", "무광", "석재", "Solid"),
+            ],
+        }
+        import csv
+
+        for cat, rows in rows_by_cat.items():
+            path = self.catalog_dir / f"demo - {cat}.csv"
+            with path.open("w", encoding="utf-8-sig", newline="") as handle:
+                writer = csv.writer(handle)
+                writer.writerow(["구분", "샘플명", "샘플 코드명", "감성 언어", "외관느낌", "소재유형", "색상유형"])
+                for seq, name, code, text, fin, mat, col in rows:
+                    writer.writerow([seq, name, code, text, fin, mat, col])
+
+        with (self.catalog_dir / "demo - INPUT.csv").open("w", encoding="utf-8-sig", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(["구분", "샘플명 국문", "샘플고유코드", "소재유형", "외관느낌", "색상유형"])
+            for cat, rows in rows_by_cat.items():
+                writer.writerow([cat, "", "", "", "", ""])
+                for seq, name, code, _txt, fin, mat, col in rows:
+                    writer.writerow([seq, name, code, mat, fin, col])
+
+        from cmf.webapp import create_server
+
+        self.server, self.context = create_server(
+            host="127.0.0.1",
+            port=0,
+            catalog_dir=self.catalog_dir,
+            use_workbook=False,
+            sessions_dir=self.sessions_dir,
+            study_lock=True,
+        )
+        import urllib.request as urllib_request
+
+        self.base_url = f"http://127.0.0.1:{self.server.server_port}"
+        self.opener = urllib_request.build_opener(urllib_request.ProxyHandler({}))
+        self._urllib_request = urllib_request
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=3)
+        self.temp_dir.cleanup()
+
+    def _req(self, path: str, *, method: str = "GET", body: dict | None = None):
+        data = None if body is None else json.dumps(body).encode("utf-8")
+        headers = {"Content-Type": "application/json"} if data is not None else {}
+        req = self._urllib_request.Request(
+            f"{self.base_url}{path}", data=data, method=method, headers=headers
+        )
+        with self.opener.open(req) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+
+    def test_study_lock_blocks_reserved_holdout_and_isolates_twins_on_transfer(self):
+        status, ind_payload = self._req(
+            "/api/ind/sessions",
+            method="POST",
+            body={"condition": "diagnostic_pair", "raw_brief": "유니크트윈질감 차분한 무광"},
+        )
+        self.assertEqual(status, 201)
+        ind = ind_payload["session"]
+        sid = ind["session_id"]
+        reserved = set(ind["reserved_transfer_cluster_ids"])
+        self.assertEqual(len(reserved), 3)
+
+        twin_cid = self.context.cards["가전:1"].physical_cluster_id
+        self.assertEqual(twin_cid, self.context.cards["뷰티:4"].physical_cluster_id)
+
+        _, search_payload = self._req(
+            f"/api/ind/sessions/{sid}/search",
+            method="POST",
+            body={"query": "유니크트윈질감 따뜻한 무광 금속", "top_k": 5},
+        )
+        search_res = search_payload["search"]
+        for group_key in ("candidates", "representatives", "near_counterexamples"):
+            for item in search_res.get(group_key, ()):
+                cid = self.context.cards[item["specimen_id"]].physical_cluster_id
+                self.assertNotIn(cid, reserved)
+
+        _, refreshed = self._req(f"/api/ind/sessions/{sid}")
+        exposed_before_transfer = set(refreshed["session"]["exposed_cluster_ids"])
+        self.assertGreaterEqual(len(exposed_before_transfer), 1)
+        if twin_cid not in reserved:
+            self.assertIn(twin_cid, exposed_before_transfer)
+
+        _, after_transfer = self._req(
+            f"/api/ind/sessions/{sid}/transfer",
+            method="POST",
+            body={"action": "generate", "count": 2},
+        )
+        ind_trials = after_transfer["session"]["transfer_trials"]
+        self.assertGreaterEqual(len(ind_trials), 1)
+        for trial in ind_trials:
+            for end in ("first_id", "second_id"):
+                cid = self.context.cards[trial[end]].physical_cluster_id
+                self.assertNotIn(cid, exposed_before_transfer)
+
+        # Group flow: submit + reveal + transfer excludes submitted/revealed & twin clusters
+        _, grp = self._req(
+            "/api/grp/sessions",
+            method="POST",
+            body={
+                "project_brief": "유니크트윈질감 금속 기준",
+                "members": [
+                    {"member_id": "M1", "role": "CMF"},
+                    {"member_id": "M2", "role": "ID"},
+                ],
+            },
+        )
+        gid = grp["session_id"]
+        self._req(
+            f"/api/grp/sessions/{gid}/submit",
+            method="POST",
+            body={"member_id": "M1", "brief_text": "금속", "project_fit_picks": ["가전:1"]},
+        )
+        self._req(
+            f"/api/grp/sessions/{gid}/submit",
+            method="POST",
+            body={"member_id": "M2", "brief_text": "직물", "project_fit_picks": ["생활:1"]},
+        )
+        _, grp_revealed = self._req(f"/api/grp/sessions/{gid}/reveal", method="POST", body={})
+        grp_exposed = set(grp_revealed["exposed_cluster_ids"])
+        self.assertIn(twin_cid, grp_exposed)
+
+        _, grp_transfer = self._req(
+            f"/api/grp/sessions/{gid}/transfer",
+            method="POST",
+            body={"action": "generate", "count": 3},
+        )
+        self.assertGreaterEqual(len(grp_transfer["transfer_trials"]), 1)
+        for trial in grp_transfer["transfer_trials"]:
+            spec_id = trial["specimen_id"]
+            self.assertNotIn(spec_id, {"가전:1", "뷰티:4", "생활:1"})
+            self.assertNotIn(self.context.cards[spec_id].physical_cluster_id, grp_exposed)
+
+
 if __name__ == "__main__":
     unittest.main()

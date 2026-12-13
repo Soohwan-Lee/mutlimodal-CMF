@@ -19,10 +19,12 @@ from cmf.sessions import (
     export_brief_markdown,
     export_decision_record_markdown,
     record_grp_transfer_judgment,
+    record_exposed_clusters,
     record_ind_pair_judgment,
     record_ind_transfer_choice,
     reveal_grp_session,
     reveal_grp_transfer,
+    select_reserved_transfer_clusters,
     serialize_grp_for_viewer,
     submit_grp_member,
     undo_ind_session,
@@ -393,6 +395,135 @@ class SessionTests(unittest.TestCase):
         audited = serialize_grp_for_viewer(grp, scoped_cards, auth_role="member", viewer_id="M1")
         self.assertEqual(audited["transfer_trials"][0]["auto_constraint_audit"]["status"], "violated")
         self.assertEqual(audited["transfer_metrics"]["auto_violation_count"], 1)
+
+
+    def test_stage6_transfer_holdout_isolation_and_exhaustion(self):
+        cards = {
+            "가전:1": EvidenceCard(
+                specimen_id="가전:1",
+                category="가전",
+                sequence="1",
+                name="가전-1",
+                code="CD-TWIN",
+                affective_text="차분한 무광 금속",
+                source_file="demo - 가전.csv",
+                source_row=2,
+                catalog_facets={},
+                input_join_status="verified_code_match",
+                input_facets={"소재유형": "금속", "외관느낌": "무광", "색상유형": "Solid"},
+                missing_fields=(),
+                observation_modes=("catalog_text",),
+                unverified_modalities=UNVERIFIED_MODALITIES,
+                physical_cluster_id="CL-TWIN",
+            ),
+            "뷰티:4": EvidenceCard(
+                specimen_id="뷰티:4",
+                category="뷰티",
+                sequence="4",
+                name="뷰티-4",
+                code="CD-TWIN",
+                affective_text="차분한 무광 금속 쌍둥이",
+                source_file="demo - 뷰티.csv",
+                source_row=5,
+                catalog_facets={},
+                input_join_status="verified_code_match",
+                input_facets={"소재유형": "금속", "외관느낌": "무광", "색상유형": "Solid"},
+                missing_fields=(),
+                observation_modes=("catalog_text",),
+                unverified_modalities=UNVERIFIED_MODALITIES,
+                physical_cluster_id="CL-TWIN",
+            ),
+        }
+        specs = [
+            ("가전:2", "가전", "2", "따뜻한 유광 플라스틱", "플라스틱", "유광"),
+            ("가전:3", "가전", "3", "부드러운 반광 고무", "고무", "반광"),
+            ("가전:4", "가전", "4", "매트한 세라믹 느낌", "세라믹", "무광"),
+            ("뷰티:1", "뷰티", "1", "맑고 차가운 유리", "유리", "유광"),
+            ("뷰티:2", "뷰티", "2", "은은한 진주 펄감", "플라스틱", "반광"),
+            ("뷰티:3", "뷰티", "3", "보송한 실리콘 마감", "실리콘", "무광"),
+            ("생활:1", "생활", "1", "포근한 패브릭 결", "직물", "무광"),
+            ("생활:2", "생활", "2", "자연스러운 우드 톤", "목재", "반광"),
+            ("생활:3", "생활", "3", "단단한 아노다이징", "금속", "반광"),
+            ("생활:4", "생활", "4", "깨끗한 스톤 텍스처", "석재", "무광"),
+        ]
+        for row_idx, (sid, cat, seq, txt, mat, fin) in enumerate(specs, start=2):
+            cards[sid] = EvidenceCard(
+                specimen_id=sid,
+                category=cat,
+                sequence=seq,
+                name=f"시편-{sid}",
+                code=f"CD-{sid}",
+                affective_text=txt,
+                source_file=f"demo - {cat}.csv",
+                source_row=row_idx,
+                catalog_facets={},
+                input_join_status="verified_code_match",
+                input_facets={"소재유형": mat, "외관느낌": fin, "색상유형": "Solid"},
+                missing_fields=(),
+                observation_modes=("catalog_text",),
+                unverified_modalities=UNVERIFIED_MODALITIES,
+                physical_cluster_id=sid,
+            )
+
+        reserved = select_reserved_transfer_clusters(cards, count=4, seed=2026)
+        self.assertEqual(len(reserved), 3)  # 11 unique clusters -> floor(11/3) = 3
+        reserved_cats = {cards[sid].category for sid in cards if (cards[sid].physical_cluster_id or sid) in reserved}
+        self.assertEqual(reserved_cats, {"가전", "뷰티", "생활"})
+
+        ind = create_ind_session(
+            raw_brief="차분한 무광",
+            study_locked=True,
+            reserved_transfer_cluster_ids=reserved,
+        )
+        record_exposed_clusters(ind, cards, ["가전:1"])
+        self.assertIn("CL-TWIN", ind["exposed_cluster_ids"])
+        apply_ind_action(ind, action="pin", specimen_id="가전:2")
+
+        trials_batch = create_ind_transfer_trials(ind, cards, count=3, seed=7)
+        self.assertGreaterEqual(len(trials_batch), 1)
+        forbidden = {"가전:1", "뷰티:4", "가전:2"}
+        for _ in range(5):
+            if ind["transfer_holdout_exhausted"]:
+                break
+            create_ind_transfer_trials(ind, cards, count=3, seed=7)
+
+        self.assertTrue(ind["transfer_holdout_exhausted"])
+        seen_clusters_in_trials: set[str] = set()
+        for trial in ind["transfer_trials"]:
+            for end in ("first_id", "second_id"):
+                sid = str(trial[end])
+                self.assertNotIn(sid, forbidden)
+                cid = cards[sid].physical_cluster_id or sid
+                self.assertNotEqual(cid, "CL-TWIN")
+                self.assertNotIn(cid, seen_clusters_in_trials)
+                seen_clusters_in_trials.add(cid)
+
+        # Exhausted call returns empty with no fallback to seen specimens
+        empty_more = create_ind_transfer_trials(ind, cards, count=2, seed=7)
+        self.assertEqual(empty_more, [])
+        self.assertTrue(ind["transfer_holdout_exhausted"])
+
+        # Group isolation & exhaustion
+        grp = create_grp_session(
+            project_brief="팀 공동 기준",
+            study_locked=True,
+            reserved_transfer_cluster_ids=reserved,
+        )
+        submit_grp_member(grp, member_id="M1", brief_text="차분한 금속", project_fit_picks=["가전:1"])
+        submit_grp_member(grp, member_id="M2", brief_text="부드러운 표면", project_fit_picks=["가전:3"])
+        record_exposed_clusters(grp, cards, ["가전:4"])
+
+        for _ in range(4):
+            create_grp_transfer_trials(grp, cards, count=4, seed=7)
+        self.assertTrue(grp["transfer_holdout_exhausted"])
+        grp_clusters: set[str] = set()
+        for trial in grp["transfer_trials"]:
+            sid = str(trial["specimen_id"])
+            self.assertNotIn(sid, {"가전:1", "뷰티:4", "가전:3", "가전:4"})
+            cid = cards[sid].physical_cluster_id or sid
+            self.assertNotEqual(cid, "CL-TWIN")
+            self.assertNotIn(cid, grp_clusters)
+            grp_clusters.add(cid)
 
 
 if __name__ == "__main__":

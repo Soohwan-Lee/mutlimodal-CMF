@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 352" width="720" height="352" role="img" aria-label="6-체제 위원회 견고성 시뮬레이션 및 Tier-C 물성·상충 감사">
+<title>6-체제 위원회 견고성 시뮬레이션 및 Tier-C 물성·상충 감사</title>
+<style>
+  text { font-family: 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #3c434b; font-variant-numeric: tabular-nums; }
+  .t-h { font-size: 12.5px; font-weight: 650; fill: #1d2125; letter-spacing: -0.005em; }
+  .t-b { font-size: 11px; font-weight: 500; fill: #3c434b; }
+  .t-s { font-size: 10px; font-weight: 500; fill: #6b737c; }
+  .t-xs { font-size: 9.5px; font-weight: 500; fill: #9aa1a9; }
+  .t-v { font-size: 10.5px; font-weight: 600; fill: #1d2125; }
+  .t-panel { font-size: 12px; font-weight: 650; fill: #1d2125; }
+  .t-tick { font-size: 10px; font-weight: 500; fill: #6b737c; }
+  .t-axis { font-size: 10.5px; font-weight: 500; fill: #6b737c; }
+  .grid { stroke: #eceef1; stroke-width: 1; }
+  .axis { stroke: #c3c9d0; stroke-width: 1; }
+</style>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0.8 L10 5 L0 9.2 Z" fill="#3c434b"/></marker><marker id="ah-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0.8 L10 5 L0 9.2 Z" fill="#1b4965"/></marker><marker id="ah-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0.8 L10 5 L0 9.2 Z" fill="#9aa1a9"/></marker></defs>
+<rect x="0" y="0" width="720" height="352" fill="#ffffff"/>
+<text class="t-panel" x="24.0" y="24.0">a</text>
+<text class="t-panel" x="38.0" y="24.0" style="fill:#3c434b;font-weight:500">6-체제 QBC 견고성 시뮬 (평균 τ)</text>
+<text class="t-s" x="38.0" y="44.0">182클러스터 (127/55) · 인간 실험 아님</text>
+<circle cx="29.0" cy="58.5" r="4" fill="#1b4965"/>
+<text class="t-s" x="39.0" y="62.0" style="fill:#3c434b">QBC</text>
+<circle cx="78.7" cy="58.5" r="4" fill="#a9b0b8"/>
+<text class="t-s" x="88.7" y="62.0" style="fill:#3c434b">무작위</text>
+<circle cx="139.6" cy="58.5" r="4" fill="#8f5d14"/>
+<text class="t-s" x="149.6" y="62.0" style="fill:#3c434b">단일속성</text>
+<line x1="128.0" y1="78.0" x2="128.0" y2="306.0" class="grid"/>
+<text class="t-tick" x="128.0" y="320.0" text-anchor="middle">0</text>
+<line x1="181.2" y1="78.0" x2="181.2" y2="306.0" class="grid"/>
+<text class="t-tick" x="181.2" y="320.0" text-anchor="middle">0.25</text>
+<line x1="234.4" y1="78.0" x2="234.4" y2="306.0" class="grid"/>
+<text class="t-tick" x="234.4" y="320.0" text-anchor="middle">0.5</text>
+<line x1="287.6" y1="78.0" x2="287.6" y2="306.0" class="grid"/>
+<text class="t-tick" x="287.6" y="320.0" text-anchor="middle">0.75</text>
+<text class="t-s" x="120.0" y="100.0" text-anchor="end" style="fill:#3c434b">모델 내 페르소나</text>
+<line x1="128.0" y1="96.0" x2="294.0" y2="96.0" stroke="#eceef1" stroke-width="1"/>
+<line x1="242.5" y1="96.0" x2="273.1" y2="96.0" stroke="#c3c9d0" stroke-width="1.4"/>
+<circle cx="242.5" cy="96.0" r="4.2" fill="#8f5d14" stroke="#ffffff" stroke-width="0.9"/>
+<circle cx="249.1" cy="96.0" r="4.2" fill="#a9b0b8" stroke="#ffffff" stroke-width="0.9"/>
+<circle cx="273.1" cy="96.0" r="4.2" fill="#1b4965" stroke="#ffffff" stroke-width="0.9"/>
+<text class="t-v" x="304.0" y="100.0" style="fill:#1b4965;font-weight:650;font-size:9.8px">.682</text>
+<text class="t-s" x="120.0" y="138.0" text-anchor="end" style="fill:#3c434b">2-페르소나 혼합</text>
+<line x1="128.0" y1="134.0" x2="294.0" y2="134.0" stroke="#eceef1" stroke-width="1"/>
+<line x1="252.0" y1="134.0" x2="272.5" y2="134.0" stroke="#c3c9d0" stroke-width="1.4"/>
+<circle cx="257.6" cy="134.0" r="4.2" fill="#8f5d14" stroke="#ffffff" stroke-width="0.9"/>
+<circle cx="252.0" cy="134.0" r="4.2" fill="#a9b0b8" stroke="#ffffff" stroke-width="0.9"/>
+<circle cx="272.5" cy="134.0" r="4.2" fill="#1b4965" stroke="#ffffff" stroke-width="0.9"/>
+<text class="t-v" x="304.0" y="138.0" style="fill:#1b4965;font-weight:650;font-size:9.8px">.679</text>
+<text class="t-s" x="120.0" y="176.0" text-anchor="end" style="fill:#3c434b">물성 우선 충돌</text>
+<line x1="128.0" y1="172.0" x2="294.0" y2="172.0" stroke="#eceef1" stroke-width="1"/>
+<line x1="208.6" y1="172.0" x2="213.5" y2="172.0" stroke="#c3c9d0" stroke-width="1.4"/>
+<circle cx="213.5" cy="172.0" r="4.2" fill="#8f5d14" stroke="#ffffff" stroke-width="0.9"/>
+<circle cx="208.6" cy="172.0" r="4.2" fill="#a9b0b8" stroke="#ffffff" stroke-width="0.9"/>
+<circle cx="212.2" cy="172.0" r="4.2" fill="#1b4965" stroke="#ffffff" stroke-width="0.9"/>
+<text class="t-v" x="304.0" y="176.0" style="fill:#a63d24;font-weight:650;font-size:9.8px">.396</text>
+<text class="t-s" x="120.0" y="214.0" text-anchor="end" style="fill:#3c434b">중간 취향 전환</text>
+<line x1="128.0" y1="210.0" x2="294.0" y2="210.0" stroke="#eceef1" stroke-width="1"/>
+<line x1="203.9" y1="210.0" x2="205.4" y2="210.0" stroke="#c3c9d0" stroke-width="1.4"/>
+<circle cx="205.4" cy="210.0" r="4.2" fill="#8f5d14" stroke="#ffffff" stroke-width="0.9"/>
+<circle cx="204.8" cy="210.0" r="4.2" fill="#a9b0b8" stroke="#ffffff" stroke-width="0.9"/>
+<circle cx="203.9" cy="210.0" r="4.2" fill="#1b4965" stroke="#ffffff" stroke-width="0.9"/>
+<text class="t-v" x="304.0" y="214.0" style="fill:#a63d24;font-weight:650;font-size:9.8px">.357</text>
+<text class="t-s" x="120.0" y="252.0" text-anchor="end" style="fill:#3c434b">20% 클릭 노이즈</text>
+<line x1="128.0" y1="248.0" x2="294.0" y2="248.0" stroke="#eceef1" stroke-width="1"/>
+<line x1="201.2" y1="248.0" x2="232.4" y2="248.0" stroke="#c3c9d0" stroke-width="1.4"/>
+<circle cx="232.4" cy="248.0" r="4.2" fill="#8f5d14" stroke="#ffffff" stroke-width="0.9"/>
+<circle cx="211.5" cy="248.0" r="4.2" fill="#a9b0b8" stroke="#ffffff" stroke-width="0.9"/>
+<circle cx="201.2" cy="248.0" r="4.2" fill="#1b4965" stroke="#ffffff" stroke-width="0.9"/>
+<text class="t-v" x="304.0" y="252.0" style="fill:#a63d24;font-weight:650;font-size:9.8px">.344</text>
+<text class="t-s" x="120.0" y="290.0" text-anchor="end" style="fill:#3c434b">모델 밖 취향</text>
+<line x1="128.0" y1="286.0" x2="294.0" y2="286.0" stroke="#eceef1" stroke-width="1"/>
+<line x1="137.7" y1="286.0" x2="176.1" y2="286.0" stroke="#c3c9d0" stroke-width="1.4"/>
+<circle cx="137.7" cy="286.0" r="4.2" fill="#8f5d14" stroke="#ffffff" stroke-width="0.9"/>
+<circle cx="176.1" cy="286.0" r="4.2" fill="#a9b0b8" stroke="#ffffff" stroke-width="0.9"/>
+<circle cx="153.1" cy="286.0" r="4.2" fill="#1b4965" stroke="#ffffff" stroke-width="0.9"/>
+<text class="t-v" x="304.0" y="290.0" style="fill:#a63d24;font-weight:650;font-size:9.8px">.118</text>
+<line x1="128.0" y1="78.0" x2="128.0" y2="306.0" class="axis"/>
+<text class="t-s" x="24.0" y="336.0">오른쪽 수치 = QBC 평균 τ; 모델 밖은 자유검색 필요.</text>
+<line x1="356.0" y1="14.0" x2="356.0" y2="338.0" stroke="#eceef1" stroke-width="1"/>
+<text class="t-panel" x="372.0" y="24.0">b</text>
+<text class="t-panel" x="386.0" y="24.0" style="fill:#3c434b;font-weight:500">Tier-C 물성 서술 &amp; 상충 경보 (190종)</text>
+<text class="t-s" x="386.0" y="44.0" style="fill:#a63d24">111종 328건 서술 수치 · 실측 Tier-A = 0건</text>
+<text class="t-s" x="462.0" y="76.0" text-anchor="end">연필 경도</text>
+<rect x="470.0" y="66.0" width="116.5" height="13.0" rx="1.5" fill="#7f9db3"/>
+<text class="t-v" x="592.5" y="76.2" style="fill:#3c434b;font-weight:550;font-size:10.5px">92</text>
+<text class="t-s" x="462.0" y="96.0" text-anchor="end">거칠기 Ra</text>
+<rect x="470.0" y="86.0" width="98.8" height="13.0" rx="1.5" fill="#7f9db3"/>
+<text class="t-v" x="574.8" y="96.2" style="fill:#3c434b;font-weight:550;font-size:10.5px">78</text>
+<text class="t-s" x="462.0" y="116.0" text-anchor="end">내마모성</text>
+<rect x="470.0" y="106.0" width="63.3" height="13.0" rx="1.5" fill="#7f9db3"/>
+<text class="t-v" x="539.3" y="116.2" style="fill:#3c434b;font-weight:550;font-size:10.5px">50</text>
+<text class="t-s" x="462.0" y="136.0" text-anchor="end">두께 (um)</text>
+<rect x="470.0" y="126.0" width="58.3" height="13.0" rx="1.5" fill="#7f9db3"/>
+<text class="t-v" x="534.3" y="136.2" style="fill:#3c434b;font-weight:550;font-size:10.5px">46</text>
+<text class="t-s" x="462.0" y="156.0" text-anchor="end">인장강도</text>
+<rect x="470.0" y="146.0" width="39.3" height="13.0" rx="1.5" fill="#7f9db3"/>
+<text class="t-v" x="515.3" y="156.2" style="fill:#3c434b;font-weight:550;font-size:10.5px">31</text>
+<text class="t-s" x="462.0" y="176.0" text-anchor="end">광택 (GU)</text>
+<rect x="470.0" y="166.0" width="25.3" height="13.0" rx="1.5" fill="#7f9db3"/>
+<text class="t-v" x="501.3" y="176.2" style="fill:#3c434b;font-weight:550;font-size:10.5px">20</text>
+<line x1="372.0" y1="190.0" x2="696.0" y2="190.0" stroke="#d5d9de" stroke-width="1"/>
+<text class="t-s" x="372.0" y="206.0" style="fill:#1d2125;font-weight:650">교차 모달 상충 경보 (126/190종)</text>
+<text class="t-s" x="462.0" y="224.0" text-anchor="end">실측 A등급 없음</text>
+<rect x="470.0" y="214.0" width="133.0" height="13.0" rx="1.5" fill="#a63d24"/>
+<text class="t-v" x="609.0" y="224.2" style="fill:#a63d24;font-weight:550;font-size:10.5px">105</text>
+<text class="t-s" x="462.0" y="244.0" text-anchor="end">소프트표현-경질</text>
+<rect x="470.0" y="234.0" width="40.5" height="13.0" rx="1.5" fill="#a63d24"/>
+<text class="t-v" x="516.5" y="244.2" style="fill:#a63d24;font-weight:550;font-size:10.5px">32</text>
+<text class="t-s" x="462.0" y="264.0" text-anchor="end">따뜻함-금속 충돌</text>
+<rect x="470.0" y="254.0" width="15.2" height="13.0" rx="1.5" fill="#a63d24"/>
+<text class="t-v" x="491.2" y="264.2" style="fill:#a63d24;font-weight:550;font-size:10.5px">12</text>
+<text class="t-s" x="462.0" y="284.0" text-anchor="end">광택 수치 불일치</text>
+<rect x="470.0" y="274.0" width="5.1" height="13.0" rx="1.5" fill="#a63d24"/>
+<text class="t-v" x="481.1" y="284.2" style="fill:#a63d24;font-weight:550;font-size:10.5px">4</text>
+<text class="t-s" x="372.0" y="336.0">실측 전 모든 물성 수치는 [추정·C] 배지로 표시.</text>
+</svg>

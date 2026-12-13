@@ -61,6 +61,8 @@ class AnalyzeSessionsTests(unittest.TestCase):
             "뷰티:1": _card("뷰티:1", "차가운 고광택 병원 느낌", {"외관느낌": "Glossy", "소재유형": "금속"}),
             "생활:1": _card("생활:1", "따뜻하고 포근한 직물 표면", {"외관느낌": "Fabric", "소재유형": "직물"}),
             "생활:2": _card("생활:2", "담백하고 차분한 가죽", {"외관느낌": "Leather-like", "소재유형": "가죽"}),
+            "뷰티:2": _card("뷰티:2", "보송한 실리콘 튜브", {"외관느낌": "Matte", "소재유형": "실리콘"}),
+            "생활:3": _card("생활:3", "자연스러운 우드 손잡이", {"외관느낌": "Matte", "소재유형": "목재"}),
         }
         secret_brief = "SECRET_PRIVATE_BRIEF_STRING_NEVER_LEAK"
         secret_reason = "SECRET_REASON_TEXT_NEVER_LEAK"

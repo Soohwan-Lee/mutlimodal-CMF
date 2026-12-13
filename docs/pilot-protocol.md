@@ -6,14 +6,17 @@ Turnkey study protocol for running controlled local pilot sessions with `python3
 
 ## 1. Independent Query Collection (Retrieval Ablation First)
 
-Before comparing dense or multimodal rankers (frozen `EmbeddingGemma 2`, `Ollama` embeddings, `rrf_all`) against `raw` BM25:
+Before comparing dense, LoRA-adapted, or multimodal rankers (`BM25` vs `BGE-M3` vs `EmbeddingGemma 2` vs `eg2_lora_xmodal` / `Ollama`):
 
-1. Start the local studio:
+1. Start the local studio (optionally with Stage 5 LoRA & multi-view visual index):
    ```sh
    python3 -m cmf.webapp --open
    ```
-2. Open **`독립 질의 수집`** in the top bar (do not copy sentences from catalog cards; write naturally from inspected specimen photos).
-3. Record balanced positive (`relevant_ids`) and negative/confusable (`avoid_ids`) IDs; entries append to `~/Desktop/CMF-private/sessions/independent_queries.jsonl` (`0o600`).
+2. Open **`독립 질의 수집`** in the top bar (do not copy sentences from catalog cards). Collect a balanced mix across **3 required human query types**:
+   - **(1) Photo-grounded description:** natural affective/visual/tactile description written while inspecting a specimen photo.
+   - **(2) Blind design brief:** product-context design intent (target look, feel, and physical constraints) written *before* viewing target catalog specimens.
+   - **(3) Specimen-anchored edit/modification query:** starting from an anchor specimen photo, specifying desired attribute changes (e.g., *"keep this warm woodgrain texture, make gloss lower and grip warmer"* — evaluates Composed Multimodal Retrieval).
+3. Record balanced positive (`relevant_ids`), confusable negative (`avoid_ids`), and query-type notes; entries append to `~/Desktop/CMF-private/sessions/independent_queries.jsonl` (`0o600`).
 4. Run offline evaluation (`Recall@20`, `nDCG@5`, `avoid_violation@5`, `p50/p95` ms):
    ```sh
    python3 -m cmf.benchmark --queries "$HOME/Desktop/CMF-private/sessions/independent_queries.jsonl"
@@ -23,19 +26,24 @@ Before comparing dense or multimodal rankers (frozen `EmbeddingGemma 2`, `Ollama
 
 ## 2. Counterbalanced Experimental Designs
 
-### Track A · Individual Intent Studio (`Ind`, Within-Subjects 3 × 3 Latin Square)
+### Track A · Individual Intent Studio (`Ind`, 6-Sequence Balanced Williams Latin Square)
 
-Compare `diagnostic_pair` (single-facet diagnostic contrast + post-choice hypothesis gate) vs. `free_compare` vs. `list` across standardized brief scenarios `S1`, `S2`, `S3`:
+To eliminate interface order, learning, and fatigue effects across `diagnostic_pair` (single-facet diagnostic contrast + post-choice hypothesis gate), `free_compare`, and `list`, assign participants across all `3! = 6` condition permutations (`G1–G6`) paired with rotated brief scenarios (`S1`, `S2`, `S3`):
 
 | Participant Block | Session 1 | Session 2 | Session 3 |
 |---|---|---|---|
-| **Group 1 (`P1, P4, ...`)** | `S1 · diagnostic_pair` | `S2 · free_compare` | `S3 · list` |
-| **Group 2 (`P2, P5, ...`)** | `S2 · free_compare` | `S3 · list` | `S1 · diagnostic_pair` |
-| **Group 3 (`P3, P6, ...`)** | `S3 · list` | `S1 · diagnostic_pair` | `S2 · free_compare` |
+| **Block `G1` (`P1, P7, ...`)** | `S1 · diagnostic_pair` | `S2 · free_compare` | `S3 · list` |
+| **Block `G2` (`P2, P8, ...`)** | `S2 · free_compare` | `S3 · list` | `S1 · diagnostic_pair` |
+| **Block `G3` (`P3, P9, ...`)** | `S3 · list` | `S1 · diagnostic_pair` | `S2 · free_compare` |
+| **Block `G4` (`P4, P10, ...`)** | `S1 · diagnostic_pair` | `S3 · list` | `S2 · free_compare` |
+| **Block `G5` (`P5, P11, ...`)** | `S2 · list` | `S1 · free_compare` | `S3 · diagnostic_pair` |
+| **Block `G6` (`P6, P12, ...`)** | `S3 · free_compare` | `S2 · diagnostic_pair` | `S1 · list` |
 
-### Track B · Team Shared Criteria Studio (`Grp`, 3-Condition Team Study)
+- **Optional Commercial Baseline (`facet_library`):** For full ACM CHI/UIST evaluations, add a standard metadata-only faceted filter baseline (`facet_library`: material/color/finish/process dropdowns + zoomed thumbnail list without contrast scaffolding, mirroring commercial CMF databases such as *Intops hida CMF Design Library*) as a fourth counterbalanced condition or between-subjects comparator.
 
-Compare `blind_reveal_diagnostic_rules` (full pipeline) vs. `blind_reveal` vs. `shared_board` across teams of 2–4 cross-functional members (CMF / ID / PM).
+### Track B · Team Shared Criteria Studio (`Grp`, Counterbalanced 3-Condition Team Study)
+
+Compare `blind_reveal_diagnostic_rules` (full pipeline) vs. `blind_reveal` vs. `shared_board` across cross-functional teams of 2–4 members (CMF / ID / PM), counterbalancing condition order across teams (mirroring the 6-sequence Latin square for within-team sessions or stratified block randomization for between-team comparisons).
 
 ---
 
@@ -52,9 +60,11 @@ Compare `blind_reveal_diagnostic_rules` (full pipeline) vs. `blind_reveal` vs. `
 
 ## 4. Facilitator Checklist & Timing
 
-- **Pre-Session (3 min):**
+- **Pre-Session & Zero-Leakage Holdout Isolation (3 min):**
   - Run `python3 -m cmf.webapp --open --study-lock` (or pass `?track=ind&condition=diagnostic_pair&study_lock=1` per session block). Verify catalog telemetry shows `190` specimens, `190` verified photos, `172` INPUT joins, and `실험 조건 잠금`.
-  - Keep physical/tactile unverified note visible; remind participants to queue uncertain tactile checks (`실물 확인 대기열`).
+  - **Strict Transfer Holdout:** On session creation, `select_reserved_transfer_clusters()` deterministically reserves **16 category-stratified physical clusters** (`reserved_transfer_cluster_ids`) hidden from all exploration searches under `--study-lock`. Every specimen shown in search, team submission, or diagnosis reveal is recorded in `exposed_cluster_ids` via `record_exposed_clusters()`, and physical twins are excluded by `physical_cluster_id`.
+  - **No Silent Fallback:** When generating transfer trials, `create_ind_transfer_trials()` and `create_grp_transfer_trials()` strictly exclude all interacted, exposed, and twin clusters; if unseen holdout clusters run out, they set `transfer_holdout_exhausted=True` and never silently recycle seen specimens.
+  - Keep the Tier-C (`[추정·C]`) unverified physical/tactile notice visible; remind participants to queue uncertain tactile checks (`실물 확인 대기열`).
 - **Track A Core Session (15–18 min / brief):**
   1. Enter raw brief in `원문 브리프`, review auto-split negations (`부정 표현 자동 분리`), optionally attach a local-only reference photo.
   2. Complete at least **2 contrast pair judgments** with reason + `(x, y)` photo focus pins before reviewing the unlocked AI hypothesis (`승인` / `수정 저장` / `거절`), optionally applying single-facet differences directly to search filters (`이 속성 차이를 검색 필터에 적용`).

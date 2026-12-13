@@ -259,6 +259,73 @@ def _push_ind_undo(session: dict[str, object]) -> None:
         del stack[0]
 
 
+def _cluster_id(sid: str, cards: Mapping[str, EvidenceCard]) -> str:
+    card = cards.get(sid)
+    return (card.physical_cluster_id or sid) if card is not None else sid
+
+
+def select_reserved_transfer_clusters(
+    cards: Mapping[str, EvidenceCard],
+    *,
+    count: int = 16,
+    seed: int = 2026,
+) -> list[str]:
+    """Deterministically reserve a category-stratified holdout set of physical cluster IDs."""
+    by_cat: dict[str, list[str]] = defaultdict(list)
+    seen_c: set[str] = set()
+    for sid in sorted(cards):
+        card = cards[sid]
+        cid = card.physical_cluster_id or sid
+        if cid in seen_c:
+            continue
+        seen_c.add(cid)
+        by_cat[card.category or "기타"].append(cid)
+
+    total_clusters = len(seen_c)
+    target_count = min(max(0, int(count)), max(0, total_clusters // 3))
+    if target_count <= 0:
+        return []
+
+    rng = Random(seed)
+    cat_order = sorted(by_cat)
+    for cat in cat_order:
+        rng.shuffle(by_cat[cat])
+
+    selected: list[str] = []
+    idx_by_cat = {cat: 0 for cat in cat_order}
+    while len(selected) < target_count:
+        progressed = False
+        for cat in cat_order:
+            pos = idx_by_cat[cat]
+            lst = by_cat[cat]
+            if pos < len(lst):
+                selected.append(lst[pos])
+                idx_by_cat[cat] = pos + 1
+                progressed = True
+                if len(selected) >= target_count:
+                    break
+        if not progressed:
+            break
+    return selected
+
+
+def record_exposed_clusters(
+    session: dict[str, object],
+    cards: Mapping[str, EvidenceCard],
+    specimen_ids: Sequence[str],
+) -> list[str]:
+    """Record physical cluster IDs shown to participants to guarantee zero leakage into transfer trials."""
+    exposed: list[str] = list(session.get("exposed_cluster_ids", ()))  # type: ignore[arg-type]
+    seen_c = set(exposed)
+    for sid in specimen_ids:
+        cid = _cluster_id(str(sid), cards)
+        if cid not in seen_c:
+            seen_c.add(cid)
+            exposed.append(cid)
+    session["exposed_cluster_ids"] = exposed
+    return exposed
+
+
 def create_ind_session(
     *,
     condition: str = "diagnostic_pair",
@@ -266,6 +333,7 @@ def create_ind_session(
     raw_brief: str = "",
     use_feedback_rerank: bool = True,
     study_locked: bool = False,
+    reserved_transfer_cluster_ids: Sequence[str] = (),
 ) -> dict[str, object]:
     if condition not in IND_CONDITIONS:
         raise ValueError(f"Unsupported individual condition: {condition}")
@@ -292,6 +360,9 @@ def create_ind_session(
         "physical_check_queue": [],
         "pair_judgments": [],
         "transfer_trials": [],
+        "reserved_transfer_cluster_ids": list(reserved_transfer_cluster_ids),
+        "exposed_cluster_ids": [],
+        "transfer_holdout_exhausted": False,
         "reflection": {"type": "", "note": ""},
         "last_search_candidate_ids": [],
         "undo_stack": [],
@@ -586,21 +657,41 @@ def create_ind_transfer_trials(
     count: int = 4,
     seed: int = 42,
 ) -> list[dict[str, object]]:
-    """Generate unseen specimen pairs (prioritizing boundary pairs, scores hidden) for transfer checks."""
-    seen: set[str] = set(session["pinned_ids"]) | set(session["rejected_ids"])  # type: ignore[arg-type]
-    for item in session["pair_judgments"]:  # type: ignore[attr-defined]
-        seen.add(item["first_id"])
-        seen.add(item["second_id"])
+    """Generate strictly unseen cluster pairs (scores hidden) without ever recycling seen/twin specimens."""
+    seen_sids: set[str] = set(session.get("pinned_ids", ())) | set(session.get("rejected_ids", ()))  # type: ignore[arg-type]
+    for entry in session.get("physical_check_queue", ()):  # type: ignore[attr-defined]
+        seen_sids.add(str(entry["specimen_id"]))
+    for item in session.get("pair_judgments", ()):  # type: ignore[attr-defined]
+        seen_sids.add(str(item["first_id"]))
+        seen_sids.add(str(item["second_id"]))
     for trial in session.get("transfer_trials", ()):  # type: ignore[attr-defined]
-        seen.add(str(trial["first_id"]))
-        seen.add(str(trial["second_id"]))
+        seen_sids.add(str(trial["first_id"]))
+        seen_sids.add(str(trial["second_id"]))
 
-    unseen_pool = _dedup_cluster_ids(sorted(sid for sid in cards if sid not in seen), cards)
-    if len(unseen_pool) < 2:
-        unseen_pool = _dedup_cluster_ids(sorted(cards), cards)
+    excluded_clusters: set[str] = {_cluster_id(sid, cards) for sid in seen_sids}
+    for exp_cid in session.get("exposed_cluster_ids", ()):  # type: ignore[attr-defined]
+        excluded_clusters.add(str(exp_cid))
+
+    eligible_sids = [
+        sid for sid in sorted(cards) if _cluster_id(sid, cards) not in excluded_clusters
+    ]
+    reserved_set = {str(x) for x in session.get("reserved_transfer_cluster_ids", ())}  # type: ignore[attr-defined]
+    reserved_pool = _dedup_cluster_ids(
+        [sid for sid in eligible_sids if _cluster_id(sid, cards) in reserved_set], cards
+    )
+    other_pool = _dedup_cluster_ids(
+        [sid for sid in eligible_sids if _cluster_id(sid, cards) not in reserved_set], cards
+    )
 
     rng = Random(f"{session['session_id']}-{seed}-{len(session.get('transfer_trials', ()))}")
-    rng.shuffle(unseen_pool)
+    rng.shuffle(reserved_pool)
+    rng.shuffle(other_pool)
+    unseen_pool = reserved_pool + other_pool
+
+    if len(unseen_pool) < 2:
+        session["transfer_holdout_exhausted"] = True
+        session["updated_at"] = _utc_now()
+        return []
 
     # Prioritize unseen boundary pairs with single-facet isolation (hard negatives), then remaining unseen.
     boundary_candidates = select_diagnostic_pairs(
@@ -609,24 +700,30 @@ def create_ind_transfer_trials(
         max_pairs=max(count * 3, 6),
         pool_limit=min(48, len(unseen_pool)),
     )
-    used_in_batch: set[str] = set()
+    used_clusters: set[str] = set()
     selected: list[tuple[str, str, str, int]] = []
     for pair in boundary_candidates:
         if len(selected) >= count:
             break
         if not pair.differing_facets:
             continue
-        if pair.first_id in used_in_batch or pair.second_id in used_in_batch:
+        c1, c2 = _cluster_id(pair.first_id, cards), _cluster_id(pair.second_id, cards)
+        if c1 == c2 or c1 in used_clusters or c2 in used_clusters:
             continue
-        used_in_batch.add(pair.first_id)
-        used_in_batch.add(pair.second_id)
+        used_clusters.add(c1)
+        used_clusters.add(c2)
         strategy = "boundary_single_facet" if pair.single_facet_focus else "boundary_multi_facet"
         selected.append((pair.first_id, pair.second_id, strategy, len(pair.differing_facets)))
 
-    remaining = [sid for sid in unseen_pool if sid not in used_in_batch]
+    remaining = [sid for sid in unseen_pool if _cluster_id(sid, cards) not in used_clusters]
     idx = 0
     while len(selected) < count and idx + 1 < len(remaining):
-        selected.append((remaining[idx], remaining[idx + 1], "random_unseen", 0))
+        c1 = _cluster_id(remaining[idx], cards)
+        c2 = _cluster_id(remaining[idx + 1], cards)
+        if c1 != c2 and c1 not in used_clusters and c2 not in used_clusters:
+            used_clusters.add(c1)
+            used_clusters.add(c2)
+            selected.append((remaining[idx], remaining[idx + 1], "random_unseen", 0))
         idx += 2
 
     trials: list[dict[str, object]] = []
@@ -644,6 +741,7 @@ def create_ind_transfer_trials(
             }
         )
     session["transfer_trials"].extend(trials)  # type: ignore[union-attr]
+    session["transfer_holdout_exhausted"] = bool(len(trials) < count)
     session["updated_at"] = _utc_now()
     return trials
 
@@ -819,6 +917,7 @@ def create_grp_session(
     members: Sequence[Mapping[str, str]] | None = None,
     condition: str = "blind_reveal_diagnostic_rules",
     study_locked: bool = False,
+    reserved_transfer_cluster_ids: Sequence[str] = (),
 ) -> dict[str, object]:
     if condition not in GRP_CONDITIONS:
         raise ValueError(f"Unsupported group condition: {condition}")
@@ -865,6 +964,9 @@ def create_grp_session(
         "rules": [],
         "physical_check_queue": [],
         "transfer_trials": [],
+        "reserved_transfer_cluster_ids": list(reserved_transfer_cluster_ids),
+        "exposed_cluster_ids": [],
+        "transfer_holdout_exhausted": False,
         "transfer_revealed": False,
     }
 
@@ -1390,48 +1492,74 @@ def create_grp_transfer_trials(
     count: int = 4,
     seed: int = 42,
 ) -> list[dict[str, object]]:
-    seen: set[str] = set()
-    for sub in session["submissions"].values():  # type: ignore[attr-defined]
-        seen.update(sub.get("personal_picks", ()))
-        seen.update(sub.get("project_fit_picks", ()))
-    for rule in session["rules"]:  # type: ignore[attr-defined]
-        seen.update(rule.get("positive_ids", ()))
-        seen.update(rule.get("counterexample_ids", ()))
+    seen_sids: set[str] = set()
+    for sub in session.get("submissions", {}).values():  # type: ignore[attr-defined]
+        seen_sids.update(sub.get("personal_picks", ()))
+        seen_sids.update(sub.get("project_fit_picks", ()))
+    for rule in session.get("rules", ()):  # type: ignore[attr-defined]
+        seen_sids.update(rule.get("positive_ids", ()))
+        seen_sids.update(rule.get("counterexample_ids", ()))
+    for entry in session.get("physical_check_queue", ()):  # type: ignore[attr-defined]
+        seen_sids.add(str(entry["specimen_id"]))
     for existing in session.get("transfer_trials", ()):  # type: ignore[attr-defined]
-        seen.add(str(existing["specimen_id"]))
+        seen_sids.add(str(existing["specimen_id"]))
 
-    unseen_pool = _dedup_cluster_ids(sorted(sid for sid in cards if sid not in seen), cards)
+    excluded_clusters: set[str] = {_cluster_id(sid, cards) for sid in seen_sids}
+    for exp_cid in session.get("exposed_cluster_ids", ()):  # type: ignore[attr-defined]
+        excluded_clusters.add(str(exp_cid))
+
+    eligible_sids = [
+        sid for sid in sorted(cards) if _cluster_id(sid, cards) not in excluded_clusters
+    ]
+    reserved_set = {str(x) for x in session.get("reserved_transfer_cluster_ids", ())}  # type: ignore[attr-defined]
+    reserved_pool = _dedup_cluster_ids(
+        [sid for sid in eligible_sids if _cluster_id(sid, cards) in reserved_set], cards
+    )
+    other_pool = _dedup_cluster_ids(
+        [sid for sid in eligible_sids if _cluster_id(sid, cards) not in reserved_set], cards
+    )
+    unseen_pool = reserved_pool + other_pool
+
     if not unseen_pool:
-        unseen_pool = _dedup_cluster_ids(sorted(cards), cards)
+        session["transfer_holdout_exhausted"] = True
+        session["updated_at"] = _utc_now()
+        return []
 
     unseen_cards = {sid: cards[sid] for sid in unseen_pool}
     rule_eval = evaluate_rules(unseen_cards, session.get("rules", ()))  # type: ignore[arg-type]
     selected: list[tuple[str, str]] = []
-    picked_ids: set[str] = set()
+    picked_clusters: set[str] = set()
 
     for breaker in rule_eval["rule_breakers"]:
         if len(selected) >= count:
             break
         sid = str(breaker["specimen_id"])
-        if sid in unseen_cards and sid not in picked_ids:
-            picked_ids.add(sid)
+        cid = _cluster_id(sid, cards)
+        if sid in unseen_cards and cid not in picked_clusters:
+            picked_clusters.add(cid)
             selected.append((sid, "rule_breaker"))
 
     for cand in rule_eval["rule_ranked_candidates"]:
         if len(selected) >= count:
             break
         sid = str(cand["specimen_id"])
-        if sid in unseen_cards and sid not in picked_ids:
-            picked_ids.add(sid)
+        cid = _cluster_id(sid, cards)
+        if sid in unseen_cards and cid not in picked_clusters:
+            picked_clusters.add(cid)
             selected.append((sid, "rule_matched"))
 
-    remaining = [sid for sid in unseen_pool if sid not in picked_ids]
     rng = Random(f"{session['session_id']}-{seed}-{len(session.get('transfer_trials', ()))}")
-    rng.shuffle(remaining)
-    for sid in remaining:
+    rem_res = [sid for sid in reserved_pool if _cluster_id(sid, cards) not in picked_clusters]
+    rem_oth = [sid for sid in other_pool if _cluster_id(sid, cards) not in picked_clusters]
+    rng.shuffle(rem_res)
+    rng.shuffle(rem_oth)
+    for sid in rem_res + rem_oth:
         if len(selected) >= count:
             break
-        selected.append((sid, "random_unseen"))
+        cid = _cluster_id(sid, cards)
+        if cid not in picked_clusters:
+            picked_clusters.add(cid)
+            selected.append((sid, "random_unseen"))
 
     trials: list[dict[str, object]] = []
     base_idx = len(session["transfer_trials"])  # type: ignore[arg-type]
@@ -1446,6 +1574,7 @@ def create_grp_transfer_trials(
             }
         )
     session["transfer_trials"].extend(trials)  # type: ignore[union-attr]
+    session["transfer_holdout_exhausted"] = bool(len(trials) < count)
     session["updated_at"] = _utc_now()
     return trials
 
@@ -1670,9 +1799,16 @@ def serialize_grp_for_viewer(
         "alignment_trajectory": alignment_trajectory,
         "physical_check_queue": list(session.get("physical_check_queue", [])),  # type: ignore[arg-type]
         "transfer_trials": visible_trials,
+        "transfer_holdout_exhausted": bool(session.get("transfer_holdout_exhausted", False)),
         "transfer_metrics": transfer_metrics,
     }
     if auth_role == "facilitator":
+        payload["reserved_transfer_cluster_ids"] = list(
+            session.get("reserved_transfer_cluster_ids", [])  # type: ignore[arg-type]
+        )
+        payload["exposed_cluster_ids"] = list(
+            session.get("exposed_cluster_ids", [])  # type: ignore[arg-type]
+        )
         if "member_tokens" in session:
             payload["member_tokens"] = dict(session["member_tokens"])  # type: ignore[arg-type]
         if "facilitator_token" in session:

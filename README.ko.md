@@ -163,7 +163,31 @@ Apple M3 Pro (MPS, 동결 영샷, `k_rrf = 60`, 5세트 동일 가중 평균). �
 | **영샷 크로스모달** (`감성→사진`) | `182` 클러스터 (`128–768d` MRL) | 무작위 `0.55%` R@1 (`Med Rank 91.5`) | **EG2 768d `45.60%` R@1 · `73.63%` R@5 · `80.22%` R@10** | 무작위 **`83배`** (`중앙순위 2.0위`) · 256d `41.76% / 70.33%` |
 | **크로스모달 백본 LoRA** | 미지 `36`종 (`110/36/36`, `299,008`개 `0.068%`, `341.5초`) | 동결 `768d`: `55.56%` R@1 · `86.11%` R@5 · MRR `.6719` | **LoRA `768d`: `75.00%` R@1 · `94.44%` R@5 · `100.0%` R@10 · MRR `.8454`** | 부트스트랩 MRR `p=.0004`, Wilcoxon `p=.0090`; `512d` **`77.78%` R@1 / `.8630` MRR** |
 
-### 6. 어휘 모호성 감사 · 오프라인 QBC 시뮬레이션
+### 6. `261213-v2` 심층 재검증: 입력 길이·Tier-C 물성·멀티뷰·5-Fold / LOCO & 실시간 Web E2E
+
+<p align="center">
+  <img src="docs/assets/paper/fig11-pool-length-and-multiview.svg" alt="Fig. 11 후보군·입력 길이 민감도와 이미지 표현별 크로스모달 MRR" width="86%" />
+</p>
+<p align="center"><sub><b>Fig. 11.</b> 후보군(36 vs 182)·길이 복구(128→512토큰)(a) 및 6종 이미지 표현의 182풀 크로스모달 MRR(b).</sub></p>
+
+<p align="center">
+  <img src="docs/assets/paper/fig12-m0-m7-ablation-and-constraints.svg" alt="Fig. 12 누수 제거 M0–M7 182풀 절제 실험 및 명시 제약 벤치마크" width="86%" />
+</p>
+<p align="center"><sub><b>Fig. 12.</b> 색인 감성 원문 0% 기준 M0–M7 절제(a; M7은 1클릭 시뮬) 및 명시 물리/부정 제약 차단(b).</sub></p>
+
+<p align="center">
+  <img src="docs/assets/paper/fig13-kfold-seed-loco-generalization.svg" alt="Fig. 13 그룹 5-Fold CV, 다중 시드 안정성 및 카테고리 제외(LOCO) 일반화" width="86%" />
+</p>
+<p align="center"><sub><b>Fig. 13.</b> 182클러스터 5-Fold·다중 시드 분산(a) 및 카테고리 제외 교차 검증 LOCO(b · 뷰티 도메인 이동 포함).</sub></p>
+
+- **토큰 절단 및 후보군 민감도 (`fig11a`):** `182` 클러스터 감성 원문 전체(`182/182`)가 `128`토큰을 초과(중앙 `294.5`, 최대 `468`)했습니다. 실제 서비스와 같은 전체 `182`풀(`512`토큰)에서 동결 EG2는 `R@1 50.00% · MRR .6298`이지만, 다중 길이 Text LoRA v2는 **`R@1 69.44% · R@5 94.44% · MRR .7902`**를 기록했습니다.
+- **출처 태깅 물성·제약 검증 (`fig12b`, `fig14b`):** `cmf.properties`로 `111/190`종에서 **`328`건 수치**(경도 `92`·거칠기 Ra `78`·내마모 `50`·두께 `46`·인장 `31`·광택 `20`)를 추출하고, 실측 시험성적서 부재(**Tier-A `0`건**)로 전원 **`[추정·C]`** 등급 및 `126/190`종 상충 경보(실측 없음 `105`·소프트/경질 `32`·온기/금속 `12`·광택 불일치 `4`)를 표기합니다. 명시 제약(`M6`) 적용 시 `explicit_violation@5`가 **`46.88% / 47.50% → 0.00%`**로 차단됩니다(`Constraint Sat@5 100.0%`, `Compat nDCG@5 .6703`).
+- **6종 이미지 표현 및 솔직한 한계 (`fig11b`):** 전체 `182`풀 크로스모달 MRR은 `명도전용 .3342` → `전체원본 .5795` → `중앙크롭 .5925` → `배경제거 .5986` → `질감패치 .6146 (R@5 79.67%)` → **`멀티뷰 통합 .6422`**(`256d R@1 53.85% / MRR .6459`) 순으로 향상되었습니다. 단, 복제쌍은 `동일사진 100% vs 타사진 50% (n=4)`로 분해되며, 사진 `소재유형` k-NN(`82.42%`)은 최빈 기준(`84.24%`)보다 낮음을 명시합니다.
+- **누수 제거 `M0–M7` · 5-Fold · 다중 시드 · LOCO · CIR (`fig12a`, `fig13`):** 색인 원문 `0%` 조건에서 `M0_bm25_metadata` `.1099` → `M2_text_lora_v2` `.7902`, `M5_mm_mat` `.7728`, `M6_physical_tier_c` `.7774`, `M7_1click_sim` `.8839`*(시뮬)*입니다. Group 5-Fold는 MRR **`.5795±.0686 → .7185±.0360`**(`p=.0002`), 5시드 Text LoRA는 **`.7824±.0136` (`R@5 92.78%`)**를 유지합니다. LOCO에서는 `가전 (.3972→.5281, p=.0012)`·`생활 (.7121→.8010, p=.038)`이 개선되었으나 `뷰티 (.6355→.5431, p=.097)`는 도메인 이동 하락을 정직히 보였습니다. 60쌍 복합 질의(CIR)에서는 `text_only (.1562) > late_rrf (.1006) > 비학습 native composed (.0416)`입니다.
+- **Live Web Studio E2E (`--lora-weights` + Union Fusion):** 실제 HTTP 서버에서 `eg2-cmf-lora-v2-text.pt` + 멀티뷰 캐시를 직접 구동한 결과 `full_query R@5 63.89% · MRR@20 .4591` (`p50 227.8ms`), 참고사진 복합 턴에서 비전 단독 후보 평균 **`+25.45`종** 유입 및 멀티턴 상태/필터 4/4 통과를 확인했습니다(단 `CMFSearchEngine` 내 `parse_negated_clauses`가 300토큰 장문 `10/36`건을 자가 감점하는 원인을 함께 진단함).
+- **2026 최신 모델·문헌 좌표:** `google/embeddinggemma-2`를 2026 peer 모델(`SigLIP 2`, `Qwen3-VL-Embedding`, `jina-embeddings-v4`) 및 최신 CMF/촉각 연구(*Seeing Through Touch* CVPR '26, *Touch100k*, *OpenSubstance*, *Soft Contrastive Learning*)와 비교 배치했습니다.
+
+### 7. 어휘 모호성 감사 · 오프라인 QBC 6-체제 견고성 시뮬레이션
 
 <p align="center">
   <img src="docs/assets/paper/fig09-lexical-ambiguity-entropy.svg" alt="Fig. 09 추상 감성어 대 물리 지시어의 표준화 시편 엔트로피" width="86%" />
@@ -175,10 +199,16 @@ Apple M3 Pro (MPS, 동결 영샷, `k_rrf = 60`, 5세트 동일 가중 평균). �
 </p>
 <p align="center"><sub><b>Fig. 10.</b> 인간 연구가 아닌 오프라인 시뮬레이션: 3가지 쌍 선택 정책의 5클릭 Kendall τ.</sub></p>
 
-- **4,032응답 어휘 모호성 감사 (`cmf.nlp_alignment` · `342`어휘 · `BAAI/bge-m3`):** 추상 감성어일수록 여러 시편에 흩어집니다(**`질감`** `167`종 · `H_norm = .9606`, **`촉감`** `135` · `.9155`) 반면, 물리 지시어는 좁은 시편에 접지됩니다(**`오렌지`** `7` · `.3482`, **`우드`** `11` · `.4277`, **`헤어라인`** `11` · `.4254`). 이는 Track B **어휘-지시대상 브리지**의 실증 근거입니다.
-- **오프라인 QBC 가설 위원회 시뮬레이션 (`cmf.committee`):** `182` 물리 클러스터(`127학습/55평가`, `5` 잠재 페르소나, `5`클릭, 구조 속성 효용 기준)에서 `hypothesis_committee` 평균 Kendall $\tau$가 **`0.8944`**(5클릭 **`0.9998`**)로 `random_pair`(`0.8284`)·`single_facet`(`0.7835`)를 상회합니다 *(오프라인 시뮬레이션이며 인간 파일럿 검증은 추후 진행)*.
+<p align="center">
+  <img src="docs/assets/paper/fig14-committee-robustness-and-tierc.svg" alt="Fig. 14 6-체제 QBC 견고성 시뮬레이션 및 Tier-C 물성·상충 감사" width="86%" />
+</p>
+<p align="center"><sub><b>Fig. 14.</b> 오프라인 6-체제 QBC 스트레스 테스트(a · 인간 실험 아님)와 190종 Tier-C 서술 물성 vs 교차 모달 상충 경보(b).</sub></p>
 
-### 7. 실측 근거 → 설계 결정
+- **4,032응답 어휘 모호성 감사 (`cmf.nlp_alignment` · `342`어휘 · `BAAI/bge-m3`):** 추상 감성어일수록 여러 시편에 흩어집니다(**`질감`** `167`종 · `H_norm = .9606`, **`촉감`** `135` · `.9155`) 반면, 물리 지시어는 좁은 시편에 접지됩니다(**`오렌지`** `7` · `.3482`, **`우드`** `11` · `.4277`, **`헤어라인`** `11` · `.4254`). 이는 Track B **어휘-지시대상 브리지**의 실증 근거입니다.
+- **오프라인 QBC & 6-체제 견고성 시뮬레이션 (`cmf.committee`):** `182` 클러스터(`127/55`)에서 `hypothesis_committee`는 모델 내 페르소나(`τ .6819 · 쌍 정확도 98.6%`) 및 2-페르소나 혼합(`.6792 · 92.5%`)에서는 선두지만, 모델 밖 취향(`.1180` vs `무작위 .2258`)·20% 클릭 노이즈(`.3438`)·물성 우선 충돌(`.3955`)에서는 하락함을 확인해 `12%` 후방 감쇠·Undo·자유검색 탈출구의 필요성을 입증했습니다 *(오프라인 시뮬레이션; 인간 파일럿 검증은 추후 진행)*.
+- **역균형·홀드아웃 프로토콜 경화 (`docs/pilot-protocol.md`):** Track A를 **6-순서 균형 윌리엄스 라틴 방격**·선택적 상용 `facet_library` 기준선·3종 인간 질의(사진·브리프·수정)·`--study-lock` 16클러스터 사전 홀드아웃 격리(트윈/노출 재사용 0건, 고갈 시 무음 폴백 금지)로 업그레이드했습니다.
+
+### 8. 실측 근거 → 설계 결정
 
 <p align="center">
   <img src="docs/assets/research-insights-atlas.svg" alt="데이터 실측 6대 인사이트 → 시스템 설계 결정 매핑 아틀라스" width="100%" />
@@ -204,9 +234,9 @@ python3 -m cmf.webapp --open
 python -m cmf.webapp --open \
   --embedding-cache "mm=$HOME/Desktop/CMF-private/cache/embeddings/catalog-bge-m3-visual-multimodal.json"
 
-# B) 오프라인 EmbeddingGemma 2 (Apache 2.0) 격리 환경 (.venv-eg2, LoRA 및 텍스트+사진 추론)
+# B) 오프라인 EmbeddingGemma 2 (Apache 2.0) 격리 환경 + LoRA 어댑터·멀티뷰 비전 직접 연동
 HF_HUB_OFFLINE=1 "$HOME/Desktop/CMF-private/.venv-eg2/bin/python" -m cmf.webapp --open \
-  --embedding-cache "eg2=$HOME/Desktop/CMF-private/cache/embeddings/catalog-eg2-text-768.json"
+  --lora-weights "$HOME/Desktop/CMF-private/cache/embeddings/eg2-cmf-lora-v2-text.pt"
 
 # C) 일반 로컬 셸 Ollama 추론 연동 (추론 전용 · PyTorch LoRA는 HF 가중치 사용)
 ollama pull embeddinggemma-2:440m-bf16-text-vision
@@ -231,10 +261,11 @@ python3 -m cmf.webapp --study-lock --open
 | **오류 내보내기** | `python3 -m cmf.evaluation errors --scope within-set --top 25 --export-cases "$HOME/Desktop/CMF-private/results/261212/cases.csv"` | 시편별 오류 요약 및 저장소 밖 블라인드 코딩 CSV 생성 |
 | **카탈로그 벤치마크** | `python3 -m cmf.benchmark --queries "<저장소 밖>/independent_queries.jsonl"` | `Recall@20`, `nDCG@5`, `avoid_violation@5`, `p50/p95` ms 지연 |
 | **밀집·멀티모달** | `python3 -m cmf.adapters.multimodal check` · `index` · `vision-audit` · `lopo-eval` | MPS/HF/Ollama 점검, `64d` & `EG2` 인덱스 생성, 순수 비전/크로스모달 및 LOPO 비교 |
-| **NLP & QBC 시뮬** | `python3 -m cmf.nlp_alignment ambiguity-audit`<br>`python3 -m cmf.committee simulate` | 4,032응답 어휘 모호성 감사(`BGE-M3`) 및 182클러스터 QBC 가설 시뮬레이션 실행 |
+| **NLP & QBC 시뮬** | `python3 -m cmf.nlp_alignment ambiguity-audit`<br>`python3 -m cmf.committee simulate` · `robustness` | 4,032응답 어휘 모호성 감사(`BGE-M3`) 및 182클러스터 QBC·6-체제 견고성 시뮬레이션 실행 |
+| **물성 출처 감사** | `python3 -m cmf.properties audit --catalog-dir "$HOME/Desktop/CMF-private/raw/2025"` | Tier-C 서술 물성 수치 추출 및 교차 모달 상충 경보 집계 |
 | **MRL / LoRA 학습** | `python -m cmf.adapters.finetune adapt-cached --split-mode double_unseen --seeds 2025,2026,2027,2028,2029`<br>`python -m cmf.adapters.finetune lora-backbone --last-n-layers 8`<br>`python -m cmf.adapters.finetune lora-embeddinggemma2 --epochs 3` | 5시드 MRL v2(`5,000`회 부트스트랩) 및 상위층 `float32`-over-`bfloat16` 트랜스포머 백본 LoRA 학습(텍스트·크로스모달) |
 | **파일럿 집계** | `python3 -m cmf.analyze_sessions --csv-out "$HOME/Desktop/CMF-private/results/261212/pilot-summary.csv"` | Track A/B 조건별 익명 통계(`latency_ms`, 포커스 핀, Jaccard/Brier, 전이) |
-| **시각화 보고서** | `python3 -m cmf.report --svg-dir docs/assets --lang both --html "$HOME/Desktop/CMF-private/results/261213/cmf-visual-report.html"` | 국/영문 SVG 38종(종합 9쌍 + 논문용 단독 10쌍) + CSP 적용 `0o600` 오프라인 HTML 보고서 생성 |
+| **시각화 보고서** | `python3 -m cmf.report --svg-dir docs/assets --lang both --html "$HOME/Desktop/CMF-private/results/261213-v2/cmf-visual-report-v2.html"` | 국/영문 SVG 46종(종합 9쌍 + 논문용 단독 14쌍) + CSP 적용 `0o600` 오프라인 HTML 보고서 생성 |
 | **터미널 데모** | `python3 -m cmf.studio individual` · `python3 -m cmf.studio group` | CLI 검색·비교 및 오프라인 HTML 비교표 ([`STUDIO.md`](STUDIO.md)) |
 | **전체 테스트** | `python3 -m unittest discover -s tests` | stdlib 전체 테스트 실행 (+ `.venv-eg2`로 ML/LoRA 테스트 실행) |
 
@@ -262,6 +293,7 @@ mutlimodal-CMF/
 │   ├── ingest.py           # 2025 카탈로그·INPUT·선행 응답 CSV 감사
 │   ├── workbook.py         # XLSX 내장 이미지 검증, SHA-256 인덱스, 온디맨드 스트리밍
 │   ├── evidence.py         # 시편 근거 카드 (INPUT 검증 172, 물리 클러스터 182)
+│   ├── properties.py       # Tier-C 서술 물성 추출 & 교차 모달 상충 경보 감사
 │   ├── generation.py       # 한국어 문자 n-gram BM25, 근거 확장, 그룹 탐욕 커버리지
 │   ├── retrieval.py        # 부정어 절 분리·감점, 클러스터 중복 제거, RRF, 단일속성 대비쌍
 │   ├── committee.py        # Track A 5페르소나 QBC 능동 대비쌍 선택 & Devil's Advocate 반론
@@ -277,13 +309,13 @@ mutlimodal-CMF/
 │   ├── studio.py           # CLI 검색·비교 데모 & 오프라인 HTML 비교표
 │   ├── gallery.py          # CSP 적용 오프라인 HTML 접촉 시트 생성기
 │   ├── report.py           # 재현 가능한 국/영문 SVG 대시보드 & 오프라인 HTML 종합 보고서
-│   ├── paper_figures.py    # Fig01-10 논문용 단독 피규어 (이미지 내 제목 없음)
+│   ├── paper_figures.py    # Fig01-14 논문용 단독 피규어 (이미지 내 제목 없음)
 │   ├── diagrams.py         # 파이프라인·아키텍처·검색 스택·파인튜닝·아틀라스·스코어카드 도식
 │   ├── figkit.py           # 공용 미니멀 SVG 드로잉 키트
 │   └── static/             # Zero-JS-dep 웹 스튜디오 UI (index.html, styles.css, app.js)
 ├── docs/
-│   ├── pilot-protocol.md   # Track A/B 파일럿 실험 진행·역균형·독립 질의 수집 가이드
-│   └── assets/             # 공개 일러스트 (JPG), 9종 대시보드 SVG 쌍 & paper/ Fig01-10 SVG 쌍
+│   ├── pilot-protocol.md   # Track A/B 6-순서 윌리엄스 라틴 방격·홀드아웃 격리·3종 질의 안내
+│   └── assets/             # 공개 일러스트 (JPG), 9종 대시보드 SVG 쌍 & paper/ Fig01-14 SVG 쌍 (46 SVGs)
 ├── tests/                  # 단위·로컬 HTTP 통합 테스트 스위트
 ├── README.md               # English README (메인)
 ├── README.ko.md            # 한국어 README

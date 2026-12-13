@@ -547,6 +547,395 @@ def benchmark_committee_simulation(
     }
 
 
+_OUT_OF_MODEL_PROFILES: tuple[CommitteePersona, ...] = (
+    CommitteePersona(
+        persona_id="mineral_matte_feel",
+        label_ko="석재·세라믹 저광택",
+        description_ko="세라믹·스톤·유리의 건조하고 매트한 광물성 표면을 우선합니다.",
+        keep_cues=("세라믹", "스톤", "석재", "돌", "유리", "무광", "매트", "보송", "차갑", "거친"),
+        avoid_cues=("가죽", "직물", "고무", "고광택", "플라스틱"),
+        risk_warning_ko="외부 위원회 5개 페르소나 밖의 광물·무기물 취향입니다.",
+    ),
+    CommitteePersona(
+        persona_id="translucent_pearl_glow",
+        label_ko="반투명·펄 광택",
+        description_ko="투명·반투명·진주 펄의 은은한 깊이감과 빛 투과를 우선합니다.",
+        keep_cues=("투명", "반투명", "유리", "아크릴", "펄", "진주", "빛", "은은", "영롱", "유광"),
+        avoid_cues=("검정", "어두운", "거친", "고무", "불투명"),
+        risk_warning_ko="불투명 매트·메탈 중심 위원회 가정과 어긋날 수 있습니다.",
+    ),
+    CommitteePersona(
+        persona_id="satin_elastomer_ergonomic",
+        label_ko="반광·엘라스토머 그립",
+        description_ko="실리콘·우레탄·고무 계열의 탄성과 미끄럼 방지 촉감을 우선합니다.",
+        keep_cues=("실리콘", "고무", "러버", "우레탄", "탄성", "밀착", "반광", "미끄럼", "부드"),
+        avoid_cues=("금속", "스틸", "날카", "유리", "차가"),
+        risk_warning_ko="강성 금속/플라스틱 내구성 축과 상충할 수 있습니다.",
+    ),
+)
+
+
+def _kendall_tau_maps(pred: Mapping[str, float], truth: Mapping[str, float]) -> float:
+    """Compute tie-adjusted Kendall tau-b correlation between two score mappings."""
+    keys = sorted(set(pred) & set(truth))
+    n = len(keys)
+    if n < 2:
+        return 0.0
+    concordant = 0
+    discordant = 0
+    ties_x = 0
+    ties_y = 0
+    for i in range(n):
+        for j in range(i + 1, n):
+            dx = float(pred[keys[i]]) - float(pred[keys[j]])
+            dy = float(truth[keys[i]]) - float(truth[keys[j]])
+            if abs(dx) <= 1e-9 and abs(dy) <= 1e-9:
+                continue
+            if abs(dx) <= 1e-9:
+                ties_x += 1
+            elif abs(dy) <= 1e-9:
+                ties_y += 1
+            elif dx * dy > 0:
+                concordant += 1
+            else:
+                discordant += 1
+    total_pairs = n * (n - 1) // 2
+    denom_sq = max(0, (total_pairs - ties_x) * (total_pairs - ties_y))
+    if denom_sq <= 0:
+        return 0.0
+    return (concordant - discordant) / math.sqrt(denom_sq)
+
+
+def _heldout_pair_accuracy(
+    pred: Mapping[str, float], truth: Mapping[str, float], *, min_gap: float = 0.04
+) -> float:
+    """Accuracy of predicted ordering across distinct held-out specimen pairs."""
+    keys = sorted(set(pred) & set(truth))
+    correct = 0.0
+    total = 0
+    for i in range(len(keys)):
+        for j in range(i + 1, len(keys)):
+            dy = float(truth[keys[i]]) - float(truth[keys[j]])
+            if abs(dy) < min_gap:
+                continue
+            dx = float(pred[keys[i]]) - float(pred[keys[j]])
+            total += 1
+            if abs(dx) <= 1e-9:
+                correct += 0.5
+            elif dx * dy > 0:
+                correct += 1.0
+    return (correct / total) if total > 0 else 0.5
+
+
+def _top3_overlap(pred: Mapping[str, float], truth: Mapping[str, float], *, k: int = 3) -> float:
+    keys = sorted(set(pred) & set(truth))
+    if not keys:
+        return 0.0
+    use_k = min(k, len(keys))
+    top_pred = {sid for sid in sorted(keys, key=lambda s: (-float(pred[s]), s))[:use_k]}
+    top_truth = {sid for sid in sorted(keys, key=lambda s: (-float(truth[s]), s))[:use_k]}
+    return len(top_pred & top_truth) / float(use_k)
+
+
+def _physical_priority_score(card: EvidenceCard) -> float:
+    """Score specimen by extracted Tier-C engineering measurements and absence of conflicts."""
+    from cmf.properties import detect_cross_modal_conflicts, extract_specimen_properties
+
+    profile = extract_specimen_properties(card)
+    conflicts = detect_cross_modal_conflicts(card, profile)
+    score = 0.50
+    meas = profile.measurements
+    if "pencil_hardness" in meas:
+        hard = meas["pencil_hardness"]
+        hi = hard.value_max if hard.value_max is not None else (hard.value_min or 0.0)
+        score += 0.14 if hi >= 2.0 else -0.05
+    if "gloss_gu" in meas:
+        gloss = meas["gloss_gu"]
+        mid = gloss.value_max if gloss.value_max is not None else (gloss.value_min or 0.0)
+        score += 0.10 if mid <= 20.0 else (-0.06 if mid >= 60.0 else 0.02)
+    if "roughness_ra_um" in meas:
+        score += 0.08
+    if "wear_resistance" in meas:
+        score += 0.08
+    if profile.material_family in {"금속", "세라믹", "고분자/플라스틱"}:
+        score += 0.08
+    if profile.input_verified:
+        score += 0.04
+    score -= 0.14 * min(2, len(conflicts))
+    return round(max(0.0, min(1.0, score)), 4)
+
+
+def _select_policy_pair(
+    policy: str,
+    cards: Mapping[str, EvidenceCard],
+    train_pool: Sequence[str],
+    weights: Mapping[str, float],
+    seen_pairs: Sequence[tuple[str, str]],
+    rng: Random,
+    *,
+    diag_pool: Sequence[tuple[str, str]] = (),
+    pool_limit: int = 36,
+) -> tuple[str, str] | None:
+    seen_norm = {tuple(sorted((str(a), str(b)))) for a, b in seen_pairs}
+    sub_pool = list(train_pool[:pool_limit]) if len(train_pool) > pool_limit else list(train_pool)
+    if policy == "hypothesis_committee":
+        rec = select_committee_pair(
+            cards, sub_pool, weights, seen_pairs=seen_pairs, pool_limit=pool_limit
+        )
+        if rec is not None:
+            return str(rec["first_id"]), str(rec["second_id"])
+    elif policy == "single_facet":
+        for a, b in diag_pool:
+            if tuple(sorted((a, b))) not in seen_norm:
+                return a, b
+        pairs = select_diagnostic_pairs(
+            cards, sub_pool, seen_pairs=seen_pairs, max_pairs=1, pool_limit=pool_limit
+        )
+        if pairs:
+            return str(pairs[0].first_id), str(pairs[0].second_id)
+
+    unseen: list[tuple[str, str]] = []
+    for i in range(len(sub_pool)):
+        for j in range(i + 1, len(sub_pool)):
+            a, b = sub_pool[i], sub_pool[j]
+            key = tuple(sorted((a, b)))
+            if key not in seen_norm:
+                unseen.append((a, b))
+    if not unseen:
+        return None
+    if policy == "random_pair":
+        return rng.choice(unseen)
+    return unseen[0]
+
+
+def simulate_committee_robustness(
+    cards: Mapping[str, EvidenceCard],
+    *,
+    clicks: int = 5,
+    seed: int = 2026,
+) -> dict[str, Any]:
+    """Stress-test QBC committee pair selection across 6 offline user/conflict regimes.
+
+    Note: All regimes use synthetic user preference oracles over physical clusters. Results
+    quantify algorithmic robustness and cannot substitute for human user study evidence.
+    """
+    clusters = _dedup_pool(cards, sorted(cards), len(cards))
+    if len(clusters) < 6:
+        raise ValueError("Robustness simulation requires at least 6 distinct physical clusters.")
+
+    rng_split = Random(seed)
+    rng_split.shuffle(clusters)
+    split_idx = max(4, min(len(clusters) - 2, int(round(0.70 * len(clusters)))))
+    train_pool = sorted(clusters[:split_idx])
+    test_pool = sorted(clusters[split_idx:])
+
+    # Precompute component scores across train + test pools
+    pool_all = train_pool + test_pool
+    persona_scores: dict[str, dict[str, float]] = {
+        p.persona_id: {sid: score_specimen_for_persona(cards[sid], p) for sid in pool_all}
+        for p in DEFAULT_COMMITTEE_PERSONAS
+    }
+    oom_scores: dict[str, dict[str, float]] = {
+        p.persona_id: {sid: score_specimen_for_persona(cards[sid], p) for sid in pool_all}
+        for p in _OUT_OF_MODEL_PROFILES
+    }
+    phys_scores: dict[str, float] = {sid: _physical_priority_score(cards[sid]) for sid in pool_all}
+
+    def _blend_scores(p1: str, p2: str, alpha: float = 0.55) -> dict[str, float]:
+        s1, s2 = persona_scores[p1], persona_scores[p2]
+        return {sid: round(alpha * s1[sid] + (1.0 - alpha) * s2[sid], 4) for sid in pool_all}
+
+    pids = [p.persona_id for p in DEFAULT_COMMITTEE_PERSONAS]
+    regime_specs: list[tuple[str, str, list[dict[str, Any]]]] = [
+        (
+            "in_model_baseline",
+            "5 committee personas (exact match)",
+            [
+                {
+                    "user_id": pid,
+                    "click_scores": [persona_scores[pid]] * clicks,
+                    "truth": {sid: persona_scores[pid][sid] for sid in test_pool},
+                    "flip_prob": 0.0,
+                }
+                for pid in pids
+            ],
+        ),
+        (
+            "out_of_model_unseen_persona",
+            "3 synthetic personas outside the 5 committee axes",
+            [
+                {
+                    "user_id": p.persona_id,
+                    "click_scores": [oom_scores[p.persona_id]] * clicks,
+                    "truth": {sid: oom_scores[p.persona_id][sid] for sid in test_pool},
+                    "flip_prob": 0.0,
+                }
+                for p in _OUT_OF_MODEL_PROFILES
+            ],
+        ),
+        (
+            "blended_2persona",
+            "0.55/0.45 convex blends of distinct persona pairs",
+            [
+                {
+                    "user_id": f"{pids[i]}+{pids[(i + 1) % len(pids)]}",
+                    "click_scores": [_blend_scores(pids[i], pids[(i + 1) % len(pids)], 0.55)] * clicks,
+                    "truth": {
+                        sid: _blend_scores(pids[i], pids[(i + 1) % len(pids)], 0.55)[sid]
+                        for sid in test_pool
+                    },
+                    "flip_prob": 0.0,
+                }
+                for i in range(len(pids))
+            ],
+        ),
+        (
+            "preference_drift_mid_session",
+            "Clicks 1-2 follow persona A; clicks 3+ & held-out target switch to persona B",
+            [
+                {
+                    "user_id": f"{pids[i]}->{pids[(i + 2) % len(pids)]}",
+                    "click_scores": [
+                        persona_scores[pids[i]] if c < min(2, clicks - 1) else persona_scores[pids[(i + 2) % len(pids)]]
+                        for c in range(clicks)
+                    ],
+                    "truth": {
+                        sid: persona_scores[pids[(i + 2) % len(pids)]][sid] for sid in test_pool
+                    },
+                    "flip_prob": 0.0,
+                }
+                for i in range(len(pids))
+            ],
+        ),
+        (
+            "noisy_click_20pct",
+            "20% stochastic pairwise click flips against true persona oracle",
+            [
+                {
+                    "user_id": f"{pid}_noise20",
+                    "click_scores": [persona_scores[pid]] * clicks,
+                    "truth": {sid: persona_scores[pid][sid] for sid in test_pool},
+                    "flip_prob": 0.20,
+                }
+                for pid in pids
+            ],
+        ),
+        (
+            "physical_priority_conflict",
+            "40% affective persona + 60% Tier-C engineering feasibility & conflict penalty",
+            [
+                {
+                    "user_id": f"{pid}_phys60",
+                    "click_scores": [
+                        {
+                            sid: round(0.40 * persona_scores[pid][sid] + 0.60 * phys_scores[sid], 4)
+                            for sid in pool_all
+                        }
+                    ]
+                    * clicks,
+                    "truth": {
+                        sid: round(0.40 * persona_scores[pid][sid] + 0.60 * phys_scores[sid], 4)
+                        for sid in test_pool
+                    },
+                    "flip_prob": 0.0,
+                }
+                for pid in pids
+            ],
+        ),
+    ]
+
+    diag_pairs = select_diagnostic_pairs(
+        cards, train_pool, max_pairs=clicks * 4, pool_limit=min(36, len(train_pool))
+    )
+    diag_pool = [(str(dp.first_id), str(dp.second_id)) for dp in diag_pairs]
+
+    policies = ("single_facet", "random_pair", "hypothesis_committee")
+    regimes_out: dict[str, Any] = {}
+    for regime_name, regime_desc, users in regime_specs:
+        by_policy: dict[str, Any] = {}
+        for policy in policies:
+            mean_taus: list[float] = []
+            final_taus: list[float] = []
+            pair_accs: list[float] = []
+            top3_overlaps: list[float] = []
+            for user in users:
+                rng_u = Random(f"{seed}-{regime_name}-{policy}-{user['user_id']}")
+                weights = init_committee_weights("", (), ())
+                seen_pairs: list[tuple[str, str]] = []
+                tau_curve: list[float] = []
+                last_pred: dict[str, float] = {}
+                for click_idx in range(clicks):
+                    pair = _select_policy_pair(
+                        policy,
+                        cards,
+                        train_pool,
+                        weights,
+                        seen_pairs,
+                        rng_u,
+                        diag_pool=diag_pool,
+                        pool_limit=min(36, len(train_pool)),
+                    )
+                    if pair is None:
+                        break
+                    a, b = pair
+                    seen_pairs.append((a, b))
+                    step_scores = user["click_scores"][click_idx]
+                    choice = "A" if float(step_scores[a]) >= float(step_scores[b]) else "B"
+                    if user["flip_prob"] > 0.0 and rng_u.random() < float(user["flip_prob"]):
+                        choice = "B" if choice == "A" else "A"
+                    weights = update_committee_weights(
+                        weights, cards, [{"first_id": a, "second_id": b, "choice": choice}]
+                    )
+                    last_pred = {
+                        sid: round(
+                            sum(weights[pid_k] * persona_scores[pid_k][sid] for pid_k in pids),
+                            6,
+                        )
+                        for sid in test_pool
+                    }
+                    tau_curve.append(_kendall_tau_maps(last_pred, user["truth"]))
+                if not last_pred:
+                    last_pred = {
+                        sid: round(
+                            sum(weights[pid_k] * persona_scores[pid_k][sid] for pid_k in pids),
+                            6,
+                        )
+                        for sid in test_pool
+                    }
+                    tau_curve.append(_kendall_tau_maps(last_pred, user["truth"]))
+                mean_taus.append(sum(tau_curve) / len(tau_curve))
+                final_taus.append(tau_curve[-1])
+                pair_accs.append(_heldout_pair_accuracy(last_pred, user["truth"]))
+                top3_overlaps.append(_top3_overlap(last_pred, user["truth"]))
+
+            n_u = float(len(users))
+            by_policy[policy] = {
+                "users_tested": len(users),
+                "mean_kendall_tau": round(sum(mean_taus) / n_u, 4),
+                "final_kendall_tau": round(sum(final_taus) / n_u, 4),
+                "heldout_pair_accuracy": round(sum(pair_accs) / n_u, 4),
+                "top3_overlap": round(sum(top3_overlaps) / n_u, 4),
+            }
+        regimes_out[regime_name] = {
+            "description": regime_desc,
+            "policies": by_policy,
+        }
+
+    return {
+        "mode": "stage6_committee_robustness_simulation",
+        "disclaimer": (
+            "Offline simulation with synthetic user oracles across physical clusters; "
+            "not empirical human participant evidence."
+        ),
+        "seed": seed,
+        "clicks": clicks,
+        "cluster_count": len(clusters),
+        "train_clusters": len(train_pool),
+        "test_clusters": len(test_pool),
+        "regimes": regimes_out,
+    }
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -557,6 +946,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     sim_p.add_argument("--seed", type=int, default=2025)
     sim_p.add_argument("--out", type=Path)
 
+    rob_p = sub.add_parser("robustness", help="Run 6-regime committee robustness simulation")
+    rob_p.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG)
+    rob_p.add_argument("--no-workbook", action="store_true")
+    rob_p.add_argument("--clicks", type=int, default=5)
+    rob_p.add_argument("--seed", type=int, default=2026)
+    rob_p.add_argument("--out", type=Path)
+
     args = parser.parse_args(argv)
     try:
         if args.command == "simulate":
@@ -565,6 +961,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             cards = load_evidence_cards(cat_dir, workbook_path=wb)
             report = benchmark_committee_simulation(
                 cards, max_clicks=args.max_clicks, seed=args.seed
+            )
+            if args.out is not None:
+                _save_outside_repo_json(args.out, report)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return 0
+        if args.command == "robustness":
+            cat_dir = args.catalog.expanduser()
+            wb = None if args.no_workbook else discover_default_workbook(cat_dir)
+            cards = load_evidence_cards(cat_dir, workbook_path=wb)
+            report = simulate_committee_robustness(
+                cards, clicks=args.clicks, seed=args.seed
             )
             if args.out is not None:
                 _save_outside_repo_json(args.out, report)

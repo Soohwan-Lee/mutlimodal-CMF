@@ -65,6 +65,10 @@ class ReportTests(unittest.TestCase):
             self.assertIn("75.1%", paper_figs["fig03-three-split-generalization"])
             self.assertIn("56.1%", paper_figs["fig06-pure-vision-knn-purity"])
             self.assertIn("75.0%", paper_figs["fig07-crossmodal-zeroshot-and-lora"])
+            self.assertIn("294.5", paper_figs["fig11-pool-length-and-multiview"])
+            self.assertIn("100.0%", paper_figs["fig12-m0-m7-ablation-and-constraints"])
+            self.assertIn(".0002", paper_figs["fig13-kfold-seed-loco-generalization"])
+            self.assertIn(".682", paper_figs["fig14-committee-robustness-and-tierc"])
 
         self.assertIn("Confirmed Prior Signal", render_benchmark_charts_svg(lang="en"))
         self.assertIn("확정 선행 신호", render_benchmark_charts_svg(lang="ko"))

@@ -285,6 +285,91 @@ DEFAULT_REPORT_STATS: dict[str, Any] = {
         "random_pair": {"values": [0.7440, 0.7672, 0.8432, 0.8763, 0.9115], "mean": 0.8284},
         "single_facet": {"values": [0.7350, 0.7509, 0.7688, 0.8202, 0.8427], "mean": 0.7835},
     },
+    "v2_audit": {
+        "token_audit": {"clusters": 182, "min": 164, "median": 294.5, "mean": 301.36, "max": 468, "over_128": 182},
+        "pool_length": {
+            "lengths": ["first", "128", "256", "512"],
+            "unseen36_frozen_mrr": [0.5208, 0.6719, 0.7916, 0.7885],
+            "unseen36_lora_mrr": [0.5922, 0.8454, 0.9097, 0.9106],
+            "full182_frozen_mrr": [0.3615, 0.5073, 0.6115, 0.6298],
+            "full182_lora_mrr": [0.3821, 0.5914, 0.7671, 0.7579],
+            "full182_lora_r1": [25.00, 41.67, 66.67, 66.67],
+            "full182_lora_r5": [52.78, 83.33, 88.89, 86.11],
+        },
+        "vision_views": [
+            {"key": "luminance_only", "en": "Luminance only", "ko": "명도 전용", "mrr": 0.3342, "r1": 21.43, "r5": 47.80, "vis_macro": 65.44},
+            {"key": "global", "en": "Global photo", "ko": "전체 원본", "mrr": 0.5795, "r1": 45.60, "r5": 73.63, "vis_macro": 69.22},
+            {"key": "center_crop", "en": "Center crop", "ko": "중앙 크롭", "mrr": 0.5925, "r1": 47.25, "r5": 74.73, "vis_macro": 67.37},
+            {"key": "foreground", "en": "Foreground mask", "ko": "배경 제거", "mrr": 0.5986, "r1": 48.35, "r5": 74.18, "vis_macro": 70.55},
+            {"key": "texture_patches", "en": "Texture patches", "ko": "질감 패치", "mrr": 0.6146, "r1": 50.00, "r5": 79.67, "vis_macro": 63.62},
+            {"key": "multi_view_fusion", "en": "Multi-view fusion", "ko": "멀티뷰 통합", "mrr": 0.6422, "r1": 52.75, "r5": 79.67, "vis_macro": 67.96},
+        ],
+        "twin_identical_top1": 100.0,
+        "twin_diff_photo_top1": 50.0,
+        "material_type_majority": 84.24,
+        "material_type_eg2": 82.42,
+        "m0_m7_full182": [
+            {"id": "M0", "en": "BM25 metadata", "ko": "M0 BM25 메타", "r1": 5.56, "r5": 13.89, "mrr": 0.1099, "ndcg5": 0.1724},
+            {"id": "M1", "en": "Frozen EG2", "ko": "M1 동결 EG2", "r1": 50.00, "r5": 77.78, "mrr": 0.6298, "ndcg5": 0.5143},
+            {"id": "M2", "en": "Text LoRA v2", "ko": "M2 Text LoRA v2", "r1": 69.44, "r5": 94.44, "mrr": 0.7902, "ndcg5": 0.6139},
+            {"id": "M3", "en": "Joint LoRA MV", "ko": "M3 Joint MV", "r1": 50.00, "r5": 86.11, "mrr": 0.6440, "ndcg5": 0.5372},
+            {"id": "M3b", "en": "Text LoRA + MV", "ko": "M3b Text+MV", "r1": 61.11, "r5": 94.44, "mrr": 0.7622, "ndcg5": 0.5889},
+            {"id": "M4", "en": "Material-aware", "ko": "M4 소재·공정", "r1": 55.56, "r5": 94.44, "mrr": 0.7175, "ndcg5": 0.5853},
+            {"id": "M5", "en": "MM + Material", "ko": "M5 MM+소재", "r1": 63.89, "r5": 94.44, "mrr": 0.7728, "ndcg5": 0.5986},
+            {"id": "M6", "en": "Tier-C + Constr.", "ko": "M6 Tier-C 제약", "r1": 63.89, "r5": 94.44, "mrr": 0.7774, "ndcg5": 0.6011},
+            {"id": "M7", "en": "1-click [sim]", "ko": "M7 1클릭[시뮬]", "r1": 83.33, "r5": 94.44, "mrr": 0.8839, "ndcg5": 0.6572},
+        ],
+        "explicit_constraints": {
+            "M2": {"sat5": 53.12, "viol5": 46.88, "ndcg5": 0.6158},
+            "M5": {"sat5": 52.50, "viol5": 47.50, "ndcg5": 0.5974},
+            "M6": {"sat5": 100.00, "viol5": 0.00, "ndcg5": 0.6703},
+        },
+        "kfold_182": {
+            "frozen_mrr": 0.5795, "frozen_std": 0.0686,
+            "lora_mrr": 0.7185, "lora_std": 0.0360,
+            "frozen_r1": 45.60, "lora_r1": 61.52,
+            "frozen_r5": 73.65, "lora_r5": 84.10,
+            "p_mrr": 0.0002,
+        },
+        "five_seed_full182": {"r1": 68.33, "r1_std": 2.48, "r5": 92.78, "r5_std": 1.52, "mrr": 0.7824, "mrr_std": 0.0136},
+        "three_seed_joint_full182": {"r1": 53.70, "r5": 86.11, "mrr": 0.6981, "mrr_std": 0.0302},
+        "loco": [
+            {"cat": "가전", "en": "Appliance", "n": 62, "frozen_mrr": 0.3972, "lora_mrr": 0.5281, "p": 0.0012},
+            {"cat": "생활", "en": "Living", "n": 60, "frozen_mrr": 0.7121, "lora_mrr": 0.8010, "p": 0.0380},
+            {"cat": "뷰티", "en": "Beauty", "n": 60, "frozen_mrr": 0.6355, "lora_mrr": 0.5431, "p": 0.0972},
+        ],
+        "cir_60pairs": {"text_only": 0.1562, "late_rrf": 0.1006, "native_untrained": 0.0416},
+        "live_http": {
+            "full_r5": 63.89, "full_r1": 33.33, "full_mrr20": 0.4591, "full_p50_ms": 227.8,
+            "short_r5": 50.00, "short_mrr20": 0.3321,
+            "composed_r20": 30.00, "composed_mrr20": 0.1492, "union_added": 25.45,
+        },
+        "tier_c_props": {
+            "specimens_with_props": 111, "measurements": 328, "tier_a_lab": 0, "conflicts_specimens": 126,
+            "metrics": [
+                {"en": "Hardness (H)", "ko": "연필 경도", "count": 92},
+                {"en": "Roughness (Ra)", "ko": "거칠기 Ra", "count": 78},
+                {"en": "Wear resistance", "ko": "내마모성", "count": 50},
+                {"en": "Coating thick.", "ko": "두께 (um)", "count": 46},
+                {"en": "Tensile (MPa)", "ko": "인장강도", "count": 31},
+                {"en": "Gloss (GU)", "ko": "광택 (GU)", "count": 20},
+            ],
+            "conflicts": [
+                {"en": "No Lab Tier-A", "ko": "실측 A등급 없음", "count": 105},
+                {"en": "Soft vs Rigid", "ko": "소프트표현-경질", "count": 32},
+                {"en": "Warm vs Metal", "ko": "따뜻함-금속 충돌", "count": 12},
+                {"en": "Gloss mismatch", "ko": "광택 수치 불일치", "count": 4},
+            ],
+        },
+        "committee_robustness": [
+            {"key": "in_model_baseline", "en": "In-model", "ko": "모델 내 페르소나", "qbc": 0.6819, "rand": 0.5690, "facet": 0.5378, "qbc_acc": 0.9860},
+            {"key": "blended_2persona", "en": "Blended 2-P", "ko": "2-페르소나 혼합", "qbc": 0.6792, "rand": 0.5825, "facet": 0.6088, "qbc_acc": 0.9252},
+            {"key": "physical_priority_conflict", "en": "Phys. priority", "ko": "물성 우선 충돌", "qbc": 0.3955, "rand": 0.3789, "facet": 0.4018, "qbc_acc": 0.7699},
+            {"key": "preference_drift_mid_session", "en": "Mid-drift", "ko": "중간 취향 전환", "qbc": 0.3567, "rand": 0.3608, "facet": 0.3636, "qbc_acc": 0.7800},
+            {"key": "noisy_click_20pct", "en": "20% click noise", "ko": "20% 클릭 노이즈", "qbc": 0.3438, "rand": 0.3922, "facet": 0.4905, "qbc_acc": 0.7433},
+            {"key": "out_of_model_unseen_persona", "en": "Out-of-model", "ko": "모델 밖 취향", "qbc": 0.1180, "rand": 0.2258, "facet": 0.0458, "qbc_acc": 0.5843},
+        ],
+    },
 }
 
 
@@ -1393,8 +1478,25 @@ def write_visual_html_report(
   </section>
 
   <section class="panel">
-    <div class="panel-head"><span class="num">04</span><div><h2>논문용 단독 피규어 10종 (ACM CHI / UIST 형식 · Fig 01–10)</h2><p class="caption">주제당 1개 차트·표로 분리해 논문에 바로 삽입할 수 있는 고해상도 벡터 피규어</p></div></div>
+    <div class="panel-head"><span class="num">04</span><div><h2>논문용 단독 피규어 14종 (ACM CHI / UIST 형식 · Fig 01–14)</h2><p class="caption">주제당 1개 차트·표로 분리해 논문에 바로 삽입할 수 있는 고해상도 벡터 피규어 (Stage 1–6 정밀 재검증 포함)</p></div></div>
     <div class="paper-grid">{paper_gallery_html}</div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><span class="num">04B</span><div><h2>Stage 1–6 확장 검증 요약 (182 전체 풀 · 다중 뷰 · Tier-C 물성 · 5-Fold / LOCO · Web E2E · 6-체제 견고성)</h2><p class="caption">기존 128토큰 절단(182/182) 및 36후보 편향 해소, 비전 멀티뷰 통합, 실시간 Web Studio 통합, 실험 격리 감사 결과</p></div></div>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>단계 / 검증 범위</th><th>핵심 수치 (261213-v2 실측)</th><th>솔직한 한계 &amp; 설계 시사점</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Stage 1 · 길이·후보군 민감도</strong></td><td>전체 182종 <strong>182/182건 128토큰 초과</strong>(중앙 294.5). 512토큰 확장 시 182풀 MRR <strong>.6298 → .7579</strong>(미지36 MRR .9106)</td><td>짧은 첫 문장만 입력 시 R@1 25%·MRR .382로 급락 → Stage 4 다중 길이 학습으로 해결</td></tr>
+        <tr><td><strong>Stage 2 · Tier-C 물성 출처 &amp; 제약</strong></td><td><strong>111/190종 · 328건</strong> 수치(경도 92·Ra 78·광택 20) 추출, <strong>126/190종</strong> 상충 경보. 명시 제약 만족도 <strong>52.5% → 100.0%</strong>(위반 47.5%→0.0%)</td><td><strong>실측 Tier-A 0건</strong>(모두 카탈로그 서술 Tier-C) → UI <code>[추정·C]</code> 배지 및 실측 대기열 필수화</td></tr>
+        <tr><td><strong>Stage 3 · 6종 이미지 표현 비교</strong></td><td>전체 182 풀 크로스모달 MRR: <strong>명도 .334</strong> &lt; 전체 .580 &lt; 전경 .599 &lt; <strong>질감패치 .615</strong> &lt; <strong>멀티뷰 .642</strong>(256d .646)</td><td>복제쌍 동일사진 100% vs 타사진 50%, <code>소재유형</code> 82.4% &lt; 최빈 84.2% — 형태·배경 의존 정직 보고</td></tr>
+        <tr><td><strong>Stage 4 · M0–M7 · 5-Fold · LOCO · CIR</strong></td><td><code>M2</code> R@1 <strong>69.4%</strong>·MRR .790(vs <code>M0</code> .110), <strong>5-Fold MRR .580→.719</strong>(p=.0002), 5시드 <strong>.782±.014</strong>. LOCO 가전·생활 개선</td><td><strong>뷰티</strong> LOCO .636→.543(p=.097, 도메인 이동), 비학습 네이티브 CIR .042 &lt; 텍스트 .156 → LoRA 결합 과제 도출</td></tr>
+        <tr><td><strong>Stage 5 · Live Web Studio E2E</strong></td><td>LoRA+멀티뷰 직접 탑재: full query <strong>R@5 63.89%</strong>(p50 228ms), union 비전 추가 <strong>+25.5종</strong>, 참조사진·필터 4/4 통과</td><td>웹엔진 <code>parse_negated_clauses</code>가 300토큰 장문 10/36건을 자가 감점해 오프라인(.762) 대비 R@5 낮음 확인</td></tr>
+        <tr><td><strong>Stage 6 · HCI 격리 &amp; 6-체제 위원회</strong></td><td>6-순서 윌리엄스 라틴방격, 16-클러스터 사전 격리(트윈·노출 재사용 0건), <strong>QBC 6체제</strong>(모델 내 .682 vs 밖 .118)</td><td>오프라인 시뮬에서 모델 밖·20% 노이즈 시 단기 저하 → 12% 감쇠 + Undo + 자유검색 탈출구 정당화</td></tr>
+      </tbody>
+    </table>
+    </div>
   </section>
 
   <section class="panel">
@@ -1443,8 +1545,9 @@ def write_visual_html_report(
       <tbody>
         <tr><td>로컬 웹 스튜디오 기본 실행 (Stdlib)</td><td><code>python3 -m cmf.webapp --open</code></td></tr>
         <tr><td>BGE-M3 하이브리드 검색 + Track B 의미 진단 동시 연동</td><td><code>python -m cmf.webapp --open --embedding-cache "bge=$HOME/Desktop/CMF-private/cache/embeddings/catalog-bge-m3-text.json"</code></td></tr>
-        <tr><td>EmbeddingGemma 2 텍스트+비전 + LoRA 어댑터 연동 (.venv-eg2)</td><td><code>HF_HUB_OFFLINE=1 "$HOME/Desktop/CMF-private/.venv-eg2/bin/python" -m cmf.webapp --open --embedding-cache "eg2=$HOME/Desktop/CMF-private/cache/embeddings/catalog-eg2-text-768.json"</code></td></tr>
-        <tr><td>파일럿 실험 조건 잠금 &amp; 집계</td><td><code>python3 -m cmf.webapp --study-lock --open</code> · <code>python3 -m cmf.analyze_sessions</code></td></tr>
+        <tr><td>EmbeddingGemma 2 텍스트+비전 + LoRA 어댑터 연동 (.venv-eg2)</td><td><code>HF_HUB_OFFLINE=1 "$HOME/Desktop/CMF-private/.venv-eg2/bin/python" -m cmf.webapp --open --lora-weights "$HOME/Desktop/CMF-private/cache/embeddings/eg2-cmf-lora-v2-text.pt"</code></td></tr>
+        <tr><td>파일럿 실험 조건·홀드아웃 잠금 &amp; 집계</td><td><code>python3 -m cmf.webapp --study-lock --open</code> · <code>python3 -m cmf.analyze_sessions</code></td></tr>
+        <tr><td>QBC 6-체제 견고성 시뮬레이션</td><td><code>python3 -m cmf.committee robustness --out "$HOME/Desktop/CMF-private/results/261213-v2/stage6-committee-robustness.json"</code></td></tr>
       </tbody>
     </table>
     </div>

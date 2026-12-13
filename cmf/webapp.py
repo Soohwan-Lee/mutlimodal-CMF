@@ -56,6 +56,8 @@ from cmf.sessions import (
     create_grp_transfer_trials,
     create_ind_session,
     create_ind_transfer_trials,
+    record_exposed_clusters,
+    select_reserved_transfer_clusters,
     export_brief_dict,
     export_brief_markdown,
     export_decision_record_dict,
@@ -994,6 +996,42 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
             clean_cands.sort(key=lambda c: (int(c.get("rank", 999)), str(c["specimen_id"])))
             viol_cands.sort(key=lambda c: (int(c.get("rank", 999)), str(c["specimen_id"])))
 
+        if bool(self.context.study_lock or session.get("study_locked")):
+            reserved_set = {
+                str(c) for c in (session.get("reserved_transfer_cluster_ids") or ()) if str(c)
+            }
+            if reserved_set:
+                def _is_reserved(cand: Mapping[str, Any]) -> bool:
+                    sid = str(cand.get("specimen_id", ""))
+                    card = self.context.cards.get(sid)
+                    cid = (card.physical_cluster_id if card else "") or sid
+                    return cid in reserved_set
+
+                clean_cands = [c for c in clean_cands if not _is_reserved(c)]
+                viol_cands = [c for c in viol_cands if not _is_reserved(c)]
+                if visual_hits:
+                    visual_hits = [
+                        (s, sc)
+                        for s, sc in visual_hits
+                        if (
+                            (self.context.cards[s].physical_cluster_id or s)
+                            if s in self.context.cards
+                            else s
+                        )
+                        not in reserved_set
+                    ]
+                if composed_hits:
+                    composed_hits = [
+                        (s, sc)
+                        for s, sc in composed_hits
+                        if (
+                            (self.context.cards[s].physical_cluster_id or s)
+                            if s in self.context.cards
+                            else s
+                        )
+                        not in reserved_set
+                    ]
+
         ordered = (clean_cands + viol_cands)[:top]
         for idx, cand in enumerate(ordered, 1):
             cand["rank"] = idx
@@ -1021,6 +1059,11 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
 
         candidate_ids = [str(item["specimen_id"]) for item in payload["candidates"]]
         session["last_search_candidate_ids"] = candidate_ids
+        total_clusters = len(
+            {card.physical_cluster_id or sid for sid, card in self.context.cards.items()}
+        )
+        if total_clusters >= 6 or bool(self.context.study_lock or session.get("study_locked")):
+            record_exposed_clusters(session, self.context.cards, candidate_ids)
         seen_pairs = [(j["first_id"], j["second_id"]) for j in session.get("pair_judgments", ())]
         pairs = select_diagnostic_pairs(
             self.context.cards, candidate_ids, seen_pairs=seen_pairs, max_pairs=3
@@ -1092,6 +1135,9 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                     raw_brief=str(body.get("raw_brief", "")),
                     use_feedback_rerank=bool(body.get("use_feedback_rerank", True)),
                     study_locked=bool(self.context.study_lock or body.get("study_locked", False)),
+                    reserved_transfer_cluster_ids=select_reserved_transfer_clusters(
+                        self.context.cards
+                    ),
                 )
                 search_dict = None
                 pairs = None
@@ -1454,6 +1500,9 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                     members=body.get("members"),
                     condition=str(body.get("condition", "blind_reveal_diagnostic_rules")),
                     study_locked=bool(self.context.study_lock or body.get("study_locked", False)),
+                    reserved_transfer_cluster_ids=select_reserved_transfer_clusters(
+                        self.context.cards
+                    ),
                 )
                 self.context.store.save_state("grp", session)
                 self.context.store.append_event(
@@ -1492,6 +1541,18 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                     reasons=body.get("reasons"),
                     peer_predictions=body.get("peer_predictions"),
                 )
+                total_clusters = len(
+                    {c.physical_cluster_id or s for s, c in self.context.cards.items()}
+                )
+                if total_clusters >= 6 or bool(
+                    self.context.study_lock or session.get("study_locked")
+                ):
+                    record_exposed_clusters(
+                        session,
+                        self.context.cards,
+                        list(sub.get("personal_picks", ()))
+                        + list(sub.get("project_fit_picks", ())),
+                    )
                 self.context.store.save_state("grp", session)
                 self.context.store.append_event(
                     session_id=sid,
@@ -1517,6 +1578,32 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                 reveal_grp_session(
                     session, self.context.cards, text_encoder=self.context.text_encoder
                 )
+                total_clusters = len(
+                    {c.physical_cluster_id or s for s, c in self.context.cards.items()}
+                )
+                if total_clusters >= 6 or bool(
+                    self.context.study_lock or session.get("study_locked")
+                ):
+                    exposed_sids: list[str] = []
+                    for diag in session.get("diagnosis_items", ()):
+                        for key in ("left_id", "right_id", "specimen_id"):
+                            if diag.get(key):
+                                exposed_sids.append(str(diag[key]))
+                        bp = diag.get("boundary_pair")
+                        if isinstance(bp, Mapping):
+                            for bp_key in ("first_id", "second_id"):
+                                if bp.get(bp_key):
+                                    exposed_sids.append(str(bp[bp_key]))
+                        for s_item in diag.get("pair", ()) or ():
+                            exposed_sids.append(str(s_item))
+                    for sub_entry in dict(session.get("submissions", {})).values():
+                        exposed_sids.extend(
+                            str(x) for x in sub_entry.get("personal_picks", ()) or ()
+                        )
+                        exposed_sids.extend(
+                            str(x) for x in sub_entry.get("project_fit_picks", ()) or ()
+                        )
+                    record_exposed_clusters(session, self.context.cards, exposed_sids)
                 latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
                 self.context.store.save_state("grp", session)
                 self.context.store.append_event(

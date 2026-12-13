@@ -511,6 +511,323 @@ def render_fig10_qbc_scaffolding_svg(stats: Mapping[str, Any] = DEFAULT_REPORT_S
     return close(parts)
 
 
+# ---------------------------------------------------------------------------
+# Fig. 11  Pool size & token-length sensitivity + multi-view vision
+# ---------------------------------------------------------------------------
+
+
+def render_fig11_pool_length_multiview_svg(stats: Mapping[str, Any] = DEFAULT_REPORT_STATS, *, lang: str = "ko") -> str:
+    _validate_lang(lang)
+    en = lang == "en"
+    v2 = stats["v2_audit"]
+    pl = v2["pool_length"]
+    views = v2["vision_views"]
+    H = 340
+    parts = open_svg(
+        W,
+        H,
+        _t(
+            en,
+            "Pool size and token length sensitivity, and multi-view cross-modal MRR",
+            "후보군 크기·입력 길이 민감도와 이미지 표현별 크로스모달 MRR",
+        ),
+    )
+
+    # (a) Pool size & token length line plot
+    panel_label(parts, 24, 24, "a", _t(en, "Pool & length sensitivity (MRR)", "후보군·입력 길이 민감도 (MRR)"))
+    lx = swatch(parts, 24, 44, K["accent_mid"], _t(en, "36 pool LoRA", "36풀 LoRA"), kind="line")
+    lx = swatch(parts, lx, 44, K["base2"], _t(en, "36 Frozen", "36 동결"), kind="line", dash="4 3")
+    lx = swatch(parts, 24, 59, K["accent"], _t(en, "182 pool LoRA", "182풀 LoRA"), kind="line")
+    swatch(parts, lx, 59, K["red"], _t(en, "182 Frozen", "182 동결"), kind="line", dash="4 3")
+
+    x0, top, pw, ph = 60.0, 76.0, 224.0, 198.0
+    lo, hi = 0.30, 1.00
+
+    def X(i: int) -> float:
+        return x0 + pw * i / 3.0
+
+    def Y(v: float) -> float:
+        return top + ph * (1.0 - (v - lo) / (hi - lo))
+
+    y_ticks(parts, x0, pw, top, ph, (0.3, 0.5, 0.7, 0.9, 1.0), lo, hi, "{:.1f}")
+    x_labels = (
+        (_t(en, "1st sent.", "첫 문장"), 0),
+        ("128 tok", 1),
+        ("256 tok", 2),
+        ("512 tok", 3),
+    )
+    for lbl, i in x_labels:
+        text(parts, X(i), top + ph + 16, lbl, "t-tick", anchor="middle")
+    line(parts, x0, top + ph, x0 + pw, top + ph, cls="axis")
+
+    series_a = [
+        (pl["unseen36_lora_mrr"], K["accent_mid"], None, 2.0, 0),
+        (pl["unseen36_frozen_mrr"], K["base2"], "4 3", 1.7, -4),
+        (pl["full182_lora_mrr"], K["accent"], None, 2.4, 7),
+        (pl["full182_frozen_mrr"], K["red"], "4 3", 1.8, 3),
+    ]
+    for vals, color, dash, sw_, y_off in series_a:
+        pts = [(X(i), Y(v)) for i, v in enumerate(vals)]
+        dd = " ".join(("M" if i == 0 else "L") + f" {x:.1f} {y:.1f}" for i, (x, y) in enumerate(pts))
+        da = f' stroke-dasharray="{dash}"' if dash else ""
+        parts.append(f'<path d="{dd}" fill="none" stroke="{color}" stroke-width="{sw_}"{da} stroke-linejoin="round"/>')
+        for x, y in pts:
+            parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="2.8" fill="{color}"/>')
+        ex, ey = pts[-1]
+        text(parts, ex + 8, ey + y_off, f".{round(vals[-1] * 1000):03d}", "t-v", size=9.5, fill=color, weight=650 if not dash else 500)
+    text(parts, 24, 326, _t(en, "182/182 descriptions > 128 tok (median 294.5)", "182종 전부 128토큰 초과 (중앙 294.5토큰)"), "t-s")
+
+    # (b) Multi-view cross-modal 182-pool horizontal bars
+    line(parts, 344, 14, 344, H - 14, stroke=K["grid"])
+    bx = 360.0
+    panel_label(parts, bx, 24, "b", _t(en, "Cross-modal MRR by photo view (182)", "이미지 표현별 182풀 크로스모달 (MRR)"))
+    text(parts, bx + 14, 44, _t(en, "Frozen EG2 768d · Korean text → photo", "동결 EG2 768d · 감성 문장 → 순수 사진"), "t-s")
+    x1, full2, top2 = bx + 98.0, 148.0, 68.0
+    bot2 = top2 + len(views) * 34 + 6
+    x_ticks(parts, x1, full2, top2, bot2, (0.0, 0.25, 0.50, 0.70), 0.0, 0.70, "{:.2g}")
+    text(parts, x1 + full2 / 2, top2 + len(views) * 34 + 34, "MRR", "t-axis", anchor="middle")
+    for i, vw in enumerate(views):
+        y = top2 + 6 + i * 34
+        best = vw["key"] == "multi_view_fusion"
+        c = K["accent"] if best else (K["red"] if vw["key"] == "luminance_only" else K["accent_mid"])
+        lbl = vw["en"] if en else vw["ko"]
+        text(parts, x1 - 8, y + 13, lbl, "t-b", anchor="end", weight=650 if best else None, fill=K["ink"] if best else None)
+        _hbar(parts, x1, y, full2, vw["mrr"], 0.70, c, 17, f".{round(vw['mrr'] * 1000):03d}", label_fill=K["accent"] if best else K["ink2"], bold=best)
+    line(parts, x1, top2, x1, bot2, cls="axis")
+    text(parts, bx, 326, _t(en, "Twins Top-1: same photo 100% · diff photo 50%", "복제쌍 Top-1: 동일사진 100% · 다른사진 50%"), "t-s")
+    return close(parts)
+
+
+# ---------------------------------------------------------------------------
+# Fig. 12  M0–M7 leak-free ablation & explicit constraints
+# ---------------------------------------------------------------------------
+
+
+def render_fig12_m0_m7_constraints_svg(stats: Mapping[str, Any] = DEFAULT_REPORT_STATS, *, lang: str = "ko") -> str:
+    _validate_lang(lang)
+    en = lang == "en"
+    v2 = stats["v2_audit"]
+    rows = v2["m0_m7_full182"]
+    exp = v2["explicit_constraints"]
+    H = 354
+    parts = open_svg(
+        W,
+        H,
+        _t(
+            en,
+            "Leak-free M0-M7 full-182 ablation and explicit constraint benchmark",
+            "누수 제거 M0–M7 182풀 절제 실험 및 명시 제약 벤치마크",
+        ),
+    )
+
+    # (a) M0-M7 full 182 MRR + R@1
+    panel_label(parts, 24, 24, "a", _t(en, "Leak-free M0–M7 full-182 ablation", "누수 제거 M0–M7 182풀 절제 (MRR)"))
+    text(parts, 38, 44, _t(en, "Zero affective text in M0–M7 catalog indexes", "색인 원문 0% · M0은 구조 메타만 사용"), "t-s")
+    lx = swatch(parts, 24, 62, K["accent"], "MRR (R@1%)")
+    swatch(parts, lx, 62, K["amber"], _t(en, "Interactive sim (M7)", "대화형 시뮬 (M7)"))
+
+    x0, full, top = 122.0, 172.0, 74.0
+    bot = top + len(rows) * 26 + 4
+    x_ticks(parts, x0, full, top, bot, (0.0, 0.25, 0.50, 0.75, 1.0), 0.0, 1.0, "{:g}")
+    for i, r in enumerate(rows):
+        y = top + 4 + i * 26
+        is_best_static = r["id"] == "M2"
+        is_sim = r["id"] == "M7"
+        c = K["amber"] if is_sim else (K["accent"] if is_best_static else (K["base"] if r["id"] == "M0" else K["accent_mid"]))
+        lbl = f"{r['id']} {r['en']}" if en else r["ko"]
+        text(parts, x0 - 8, y + 12, lbl, "t-s", anchor="end", weight=650 if (is_best_static or is_sim) else 500, fill=K["ink"] if (is_best_static or is_sim) else K["ink2"])
+        _hbar(parts, x0, y, full, r["mrr"], 1.0, c, 15, f".{round(r['mrr'] * 1000):03d} ({r['r1']:.0f}%)", label_fill=K["accent"] if is_best_static else K["ink2"], bold=is_best_static or is_sim)
+    line(parts, x0, top, x0, bot, cls="axis")
+    text(parts, 24, 338, _t(en, "Parentheses show Recall@1; M7 = 1-click oracle sim.", "괄호는 Recall@1(%); M7은 1클릭 오라클 시뮬."), "t-s")
+
+    # (b) Explicit constraint benchmark (Sat@5 vs Violation@5)
+    line(parts, 376, 14, 376, H - 14, stroke=K["grid"])
+    bx = 392.0
+    panel_label(parts, bx, 24, "b", _t(en, "Explicit constraint check (32q)", "명시 제약 벤치마크 (32질의 · 182풀)"))
+    lx = swatch(parts, bx, 46, K["green"], _t(en, "Constraint Sat@5 (%)", "제약 만족률 (%)"))
+    swatch(parts, lx, 46, K["red"], _t(en, "Violation@5 (%)", "위반률 (%)"))
+
+    x1, top2, pw2, ph2 = bx + 36.0, 74.0, 224.0, 198.0
+    y_ticks(parts, x1, pw2, top2, ph2, (0, 25, 50, 75, 100), 0, 100, "{:g}")
+    models_b = [("M2", "M2 Text LoRA"), ("M5", "M5 MM+Mat"), ("M6", "M6 +Constr")]
+    gw = pw2 / 3.0
+    bw, gap = 25.0, 5.0
+    for gi, (mk, mlbl) in enumerate(models_b):
+        d = exp[mk]
+        cx = x1 + gw * gi + gw / 2.0
+        sx = cx - (2 * bw + gap) / 2.0
+        for bi, (val, col) in enumerate(((d["sat5"], K["green"]), (d["viol5"], K["red"]))):
+            bx_i = sx + bi * (bw + gap)
+            bh = ph2 * val / 100.0
+            rect(parts, bx_i, top2 + ph2 - bh, bw, bh, fill=col, rx=1.5)
+            text(parts, bx_i + bw / 2.0, top2 + ph2 - bh - 5, f"{val:.1f}%", "t-v", size=9.2, anchor="middle", fill=col, weight=650)
+        text(parts, cx, top2 + ph2 + 18, mlbl, "t-b", size=10.2, anchor="middle", weight=650 if mk == "M6" else 500, fill=K["ink"])
+        text(parts, cx, top2 + ph2 + 33, f"nDCG .{round(d['ndcg5'] * 1000):03d}", "t-xs", anchor="middle")
+    line(parts, x1, top2 + ph2, x1 + pw2, top2 + ph2, cls="axis")
+    text(parts, bx, 338, _t(en, "M6 eliminates avoid violations (47.5% → 0.0%).", "M6은 명시 조건 위반을 47.5% → 0.0%로 차단."), "t-s")
+    return close(parts)
+
+
+# ---------------------------------------------------------------------------
+# Fig. 13  Group 5-Fold CV, Multi-Seed & LOCO
+# ---------------------------------------------------------------------------
+
+
+def render_fig13_kfold_seed_loco_svg(stats: Mapping[str, Any] = DEFAULT_REPORT_STATS, *, lang: str = "ko") -> str:
+    _validate_lang(lang)
+    en = lang == "en"
+    v2 = stats["v2_audit"]
+    kf, fs, ts = v2["kfold_182"], v2["five_seed_full182"], v2["three_seed_joint_full182"]
+    loco = v2["loco"]
+    H = 304
+    parts = open_svg(
+        W,
+        H,
+        _t(
+            en,
+            "Group 5-Fold CV, multi-seed stability, and Leave-One-Category-Out MRR",
+            "그룹 5-Fold 교차 검증, 다중 시드 안정성 및 카테고리 제외(LOCO) 일반화",
+        ),
+    )
+
+    # (a) 5-Fold & Multi-Seed Mean ± SD whiskers
+    panel_label(parts, 24, 24, "a", _t(en, "5-Fold CV & multi-seed (full 182)", "5-Fold CV & 다중 시드 (182풀 MRR)"))
+    text(parts, 38, 44, _t(en, "Mean ± 1 SD MRR across folds / seeds", "폴드 · 시드 평균 ± 1 SD (MRR)"), "t-s")
+    x0, full, top = 140.0, 174.0, 66.0
+    bot = 250.0
+    lo, hi = 0.30, 0.90
+    x_ticks(parts, x0, full, top, bot, (0.3, 0.5, 0.7, 0.9), lo, hi, "{:.1f}")
+    rows_a = [
+        (_t(en, "5-Fold Frozen", "5-Fold 동결"), kf["frozen_mrr"], kf["frozen_std"], K["base2"], ""),
+        (_t(en, "5-Fold LoRA", "5-Fold LoRA"), kf["lora_mrr"], kf["lora_std"], K["accent"], "p = .0002"),
+        (_t(en, "5-Seed Text LoRA", "5-시드 Text"), fs["mrr"], fs["mrr_std"], K["green"], "R@5 92.8%"),
+        (_t(en, "3-Seed Joint LoRA", "3-시드 Joint"), ts["mrr"], ts["mrr_std"], K["accent_mid"], "R@5 86.1%"),
+    ]
+    for i, (lbl, mu, sd, c, note_s) in enumerate(rows_a):
+        ry = 94.0 + i * 44.0
+        text(parts, x0 - 10, ry + 4, lbl, "t-b", anchor="end", weight=650 if i in (1, 2) else 500)
+        line(parts, x0, ry, x0 + full, ry, stroke=K["grid"], sw=1)
+        xm = x0 + full * (mu - lo) / (hi - lo)
+        xl = x0 + full * (max(lo, mu - sd) - lo) / (hi - lo)
+        xr = x0 + full * (min(hi, mu + sd) - lo) / (hi - lo)
+        line(parts, xl, ry, xr, ry, stroke=c, sw=2.2)
+        line(parts, xl, ry - 4, xl, ry + 4, stroke=c, sw=1.5)
+        line(parts, xr, ry - 4, xr, ry + 4, stroke=c, sw=1.5)
+        parts.append(f'<circle cx="{xm:.1f}" cy="{ry:.1f}" r="4.5" fill="{c}"/>')
+        text(parts, xm, ry - 10, f".{round(mu * 1000):03d} ± .{round(sd * 1000):03d}", "t-v", size=9.5, anchor="middle", fill=c, weight=650)
+        if note_s:
+            text(parts, xm, ry + 15, note_s, "t-xs", anchor="middle")
+    text(parts, 24, 288, _t(en, "Pooled 182-cluster ΔMRR = +.139 (p = .0002)", "통합 182클러스터 ΔMRR = +.139 (p = .0002)"), "t-s")
+
+    # (b) LOCO dumbbells
+    line(parts, 344, 14, 344, H - 14, stroke=K["grid"])
+    bx = 360.0
+    panel_label(parts, bx, 24, "b", _t(en, "Leave-One-Category-Out (MRR)", "카테고리 제외 교차 검증 (LOCO)"))
+    lx = bx
+    parts.append(f'<circle cx="{lx + 5:.1f}" cy="40.5" r="4" fill="{K["white"]}" stroke="{K["base2"]}" stroke-width="1.5"/>')
+    text(parts, lx + 14, 44, _t(en, "Frozen", "동결"), "t-s", fill=K["ink2"])
+    lx += 14 + tw(_t(en, "Frozen", "동결"), 10) + 14
+    lx = swatch(parts, lx, 44, K["accent"], _t(en, "Gain", "개선"), kind="dot")
+    swatch(parts, lx, 44, K["red"], _t(en, "Domain drop", "도메인 하락"), kind="dot")
+
+    tx, tw_b = bx + 78.0, 154.0
+    val_x = tx + tw_b + 12.0
+    lo_b, hi_b = 0.30, 0.90
+    for t in (0.3, 0.5, 0.7, 0.9):
+        gx = tx + tw_b * (t - lo_b) / (hi_b - lo_b)
+        line(parts, gx, 76, gx, 250, stroke=K["grid"], dash="2 3")
+        text(parts, gx, 264, f"{t:.1f}", "t-tick", anchor="middle")
+    for i, item in enumerate(loco):
+        ry = 104.0 + i * 54.0
+        a, b = item["frozen_mrr"], item["lora_mrr"]
+        drop = b < a
+        col = K["red"] if drop else K["accent"]
+        line_col = "#d9a596" if drop else K["accent_mid"]
+        lbl = f"{item['en']} ({item['n']})" if en else f"{item['cat']} ({item['n']})"
+        text(parts, bx, ry + 4, lbl, "t-b", weight=600)
+        line(parts, tx, ry, tx + tw_b, ry, stroke=K["grid"], sw=1)
+        xa = tx + tw_b * (a - lo_b) / (hi_b - lo_b)
+        xb = tx + tw_b * (b - lo_b) / (hi_b - lo_b)
+        line(parts, xa, ry, xb, ry, stroke=line_col, sw=2.5)
+        parts.append(f'<circle cx="{xa:.1f}" cy="{ry:.1f}" r="4.5" fill="{K["white"]}" stroke="{K["base2"]}" stroke-width="1.6"/>')
+        parts.append(f'<circle cx="{xb:.1f}" cy="{ry:.1f}" r="4.8" fill="{col}"/>')
+        text(parts, val_x, ry + 3, f".{round(a * 1000):03d} → .{round(b * 1000):03d}", "t-v", size=10, fill=col, weight=650)
+        text(parts, val_x, ry + 16, f"p = {item['p']:.4f}" if item["p"] < 0.01 else f"p = {item['p']:.3f}", "t-xs")
+    text(parts, bx, 288, _t(en, "Beauty holdout shows honest cross-domain drop.", "뷰티 전체 제외 시 솔직한 도메인 이동 하락 관찰."), "t-s")
+    return close(parts)
+
+
+# ---------------------------------------------------------------------------
+# Fig. 14  6-regime QBC robustness & Tier-C property/conflict audit
+# ---------------------------------------------------------------------------
+
+
+def render_fig14_committee_tierc_svg(stats: Mapping[str, Any] = DEFAULT_REPORT_STATS, *, lang: str = "ko") -> str:
+    _validate_lang(lang)
+    en = lang == "en"
+    v2 = stats["v2_audit"]
+    regimes = v2["committee_robustness"]
+    tc = v2["tier_c_props"]
+    H = 352
+    parts = open_svg(
+        W,
+        H,
+        _t(
+            en,
+            "6-regime committee robustness simulation and Tier-C property/conflict audit",
+            "6-체제 위원회 견고성 시뮬레이션 및 Tier-C 물성·상충 감사",
+        ),
+    )
+
+    # (a) 6-regime committee robustness (Kendall tau dots)
+    panel_label(parts, 24, 24, "a", _t(en, "6-regime committee sim (mean τ)", "6-체제 QBC 견고성 시뮬 (평균 τ)"))
+    text(parts, 38, 44, _t(en, "182 clusters (127/55) · offline simulation", "182클러스터 (127/55) · 인간 실험 아님"), "t-s")
+    lx = swatch(parts, 24, 62, K["accent"], "QBC", kind="dot")
+    lx = swatch(parts, lx, 62, K["base2"], _t(en, "Random", "무작위"), kind="dot")
+    swatch(parts, lx, 62, K["amber"], _t(en, "1-Facet", "단일속성"), kind="dot")
+
+    x0, full, top = 128.0, 166.0, 78.0
+    bot = top + len(regimes) * 38
+    x_ticks(parts, x0, full, top, bot, (0.0, 0.25, 0.50, 0.75), 0.0, 0.78, "{:.2g}")
+    for i, r in enumerate(regimes):
+        ry = top + 18 + i * 38
+        lbl = r["en"] if en else r["ko"]
+        text(parts, x0 - 8, ry + 4, lbl, "t-s", anchor="end", fill=K["ink2"])
+        line(parts, x0, ry, x0 + full, ry, stroke=K["grid"], sw=1)
+        vals = sorted(((r["facet"], K["amber"]), (r["rand"], K["base2"]), (r["qbc"], K["accent"])), key=lambda z: z[0])
+        line(parts, x0 + full * vals[0][0] / 0.78, ry, x0 + full * vals[-1][0] / 0.78, ry, stroke=K["box"], sw=1.4)
+        for v, c in ((r["facet"], K["amber"]), (r["rand"], K["base2"]), (r["qbc"], K["accent"])):
+            cx = x0 + full * min(1.0, max(0.0, v / 0.78))
+            parts.append(f'<circle cx="{cx:.1f}" cy="{ry:.1f}" r="4.2" fill="{c}" stroke="{K["white"]}" stroke-width="0.9"/>')
+        text(parts, x0 + full + 10, ry + 4, f".{round(r['qbc'] * 1000):03d}", "t-v", size=9.8, fill=K["accent"] if r["qbc"] >= 0.5 else K["red"], weight=650)
+    line(parts, x0, top, x0, bot, cls="axis")
+    text(parts, 24, 336, _t(en, "Label shows QBC mean τ; out-of-model needs escape.", "오른쪽 수치 = QBC 평균 τ; 모델 밖은 자유검색 필요."), "t-s")
+
+    # (b) Tier-C physical coverage & conflict counts
+    line(parts, 356, 14, 356, H - 14, stroke=K["grid"])
+    bx = 372.0
+    panel_label(parts, bx, 24, "b", _t(en, "Tier-C properties & conflicts (190)", "Tier-C 물성 서술 & 상충 경보 (190종)"))
+    text(parts, bx + 14, 44, _t(en, "111/190 extracted (328 values) · Tier-A lab = 0", "111종 328건 서술 수치 · 실측 Tier-A = 0건"), "t-s", fill=K["red"])
+
+    x1, full2 = bx + 98.0, 152.0
+    y = 66.0
+    for m in tc["metrics"]:
+        lbl = m["en"] if en else m["ko"]
+        text(parts, x1 - 8, y + 10, lbl, "t-s", anchor="end")
+        _hbar(parts, x1, y, full2, m["count"], 120.0, K["accent_mid"], 13, str(m["count"]), label_fill=K["ink2"])
+        y += 20.0
+    line(parts, bx, y + 4, W - 24, y + 4, stroke=K["rule"])
+    text(parts, bx, y + 20, _t(en, "Cross-modal conflict alerts (126/190 specimens)", "교차 모달 상충 경보 (126/190종)"), "t-s", weight=650, fill=K["ink"])
+    y += 28.0
+    for c_item in tc["conflicts"]:
+        lbl = c_item["en"] if en else c_item["ko"]
+        text(parts, x1 - 8, y + 10, lbl, "t-s", anchor="end")
+        _hbar(parts, x1, y, full2, c_item["count"], 120.0, K["red"], 13, str(c_item["count"]), label_fill=K["red"])
+        y += 20.0
+    text(parts, bx, 336, _t(en, "All catalog numbers keep [C] unverified badge.", "실측 전 모든 물성 수치는 [추정·C] 배지로 표시."), "t-s")
+    return close(parts)
+
+
 PAPER_FIGURE_RENDERERS: tuple[tuple[str, Any], ...] = (
     ("fig01-prior-pooling-signal", render_fig01_prior_signal_svg),
     ("fig02-lopo-retrieval-progression", render_fig02_lopo_progression_svg),
@@ -522,6 +839,10 @@ PAPER_FIGURE_RENDERERS: tuple[tuple[str, Any], ...] = (
     ("fig08-matryoshka-efficiency-curve", render_fig08_matryoshka_curve_svg),
     ("fig09-lexical-ambiguity-entropy", render_fig09_ambiguity_entropy_svg),
     ("fig10-qbc-and-scaffolding-impact", render_fig10_qbc_scaffolding_svg),
+    ("fig11-pool-length-and-multiview", render_fig11_pool_length_multiview_svg),
+    ("fig12-m0-m7-ablation-and-constraints", render_fig12_m0_m7_constraints_svg),
+    ("fig13-kfold-seed-loco-generalization", render_fig13_kfold_seed_loco_svg),
+    ("fig14-committee-robustness-and-tierc", render_fig14_committee_tierc_svg),
 )
 
 DASHBOARD_EXTRA_RENDERERS: tuple[tuple[str, Any], ...] = (

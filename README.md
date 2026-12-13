@@ -162,7 +162,31 @@ Equal-weighted 5-set mean on Apple M3 Pro (MPS, frozen zero-shot, `k_rrf = 60`).
 | **Zero-Shot Cross-Modal** (`Text → Photo`) | `182` clusters (MRL `128–768d`) | Random `0.55%` R@1 (`Med Rank 91.5`) | **EG2 768d `45.60%` R@1 · `73.63%` R@5 · `80.22%` R@10** | **`83×`** random R@1 (`Med Rank 2.0`); 256d holds `41.76% / 70.33%` |
 | **Cross-Modal Backbone LoRA** | `110 / 36 / 36` unseen clusters (`299,008` params `0.068%`, `341.5s`) | Frozen `768d`: `55.56%` R@1 · `86.11%` R@5 · MRR `.6719` | **LoRA `768d`: `75.00%` R@1 · `94.44%` R@5 · `100.0%` R@10 · MRR `.8454`** | Bootstrap MRR `p=.0004`, Wilcoxon `p=.0090`; `512d` **`77.78%` R@1 / `.8630` MRR** |
 
-### 6. Lexical Ambiguity Audit & Offline QBC Simulation
+### 6. `261213-v2` Deep Verification: Length, Tier-C Properties, Multi-View, 5-Fold / LOCO & Live Web Studio
+
+<p align="center">
+  <img src="docs/assets/paper/fig11-pool-length-and-multiview-en.svg" alt="Fig. 11 Pool size and token length sensitivity, and multi-view cross-modal MRR" width="86%" />
+</p>
+<p align="center"><sub><b>Fig. 11.</b> Pool size (36 vs. 182) &amp; truncation recovery (128 → 512 tokens) (a); full-182 cross-modal MRR across 6 image representations (b).</sub></p>
+
+<p align="center">
+  <img src="docs/assets/paper/fig12-m0-m7-ablation-and-constraints-en.svg" alt="Fig. 12 Leak-free M0-M7 full-182 ablation and explicit constraint benchmark" width="86%" />
+</p>
+<p align="center"><sub><b>Fig. 12.</b> Zero affective text in M0–M7 indexes (a; M7 = 1-click oracle sim); explicit physical/negative constraint enforcement (b).</sub></p>
+
+<p align="center">
+  <img src="docs/assets/paper/fig13-kfold-seed-loco-generalization-en.svg" alt="Fig. 13 Group 5-Fold CV, multi-seed stability, and Leave-One-Category-Out MRR" width="86%" />
+</p>
+<p align="center"><sub><b>Fig. 13.</b> 182-cluster Group 5-Fold &amp; multi-seed variance (a); Leave-One-Category-Out showing honest domain shift on Beauty (b).</sub></p>
+
+- **Token Truncation & Pool Sensitivity (`fig11a`):** Tokenizing all `182` cluster descriptions shows `182/182` exceed `128` tokens (`median 294.5`, `max 468`). Evaluating on the full `182`-cluster catalog (`512` tok) drops frozen R@1 to `50.00%` (`MRR .6298`), while multi-length Text LoRA v2 recovers **`R@1 69.44% · R@5 94.44% · MRR .7902`**.
+- **Provenance-Tracked Physical Properties (`fig12b`, `fig14b`):** `cmf.properties` extracts `328` catalog narrative measurements across `111/190` specimens (`pencil_hardness 92`, `roughness_ra_um 78`, `wear_resistance 50`, `thickness_um 46`, `tensile_mpa 31`, `gloss_gu 20`) and **`0` Tier-A certified lab records** (`[C]` badge preserved), raising `126/190` cross-modal conflict alerts (`105` no-Tier-A, `32` soft-vs-rigid, `12` warm-vs-metal, `4` gloss mismatch). Enforcing explicit physical/avoid rules (`M6`) cuts `explicit_violation@5` from **`46.88% / 47.50% → 0.00%`** (`Constraint Sat@5 100.0%`, `Compat nDCG@5 .6703`).
+- **Multi-View Image Audit & Honest Twin Caveat (`fig11b`):** Across `182` clusters (full pool, zero LoRA), cross-modal MRR increases monotonically from `luminance_only .3342` → `global .5795` → `center_crop .5925` → `foreground .5986` → `texture_patches .6146 (R@5 79.67%)` → **`multi_view_fusion .6422`** (`256d R@1 53.85% / MRR .6459`). Two honest caveats remain: twin recovery splits into `identical photo 100%` vs. `different photo 50% (n=4)`, and `소재유형` photo k-NN (`82.42%`) trails majority class (`84.24%`).
+- **Leak-Free `M0–M7`, Group 5-Fold CV, Multi-Seed, LOCO & CIR (`fig12a`, `fig13`):** With zero `affective_text` in catalog indexes, `M0_bm25_metadata` scores `MRR .1099` (`R@5 13.89%`) vs. `M2_text_lora_v2` `.7902`, `M5_mm_mat` `.7728`, `M6_physical_tier_c` `.7774`, and `M7_1click_oracle_sim` `.8839` *(offline sim)*. Group 5-Fold (`182` clusters) raises MRR `.5795±.0686 → .7185±.0360` (`p=.0002`); 5-seed Text LoRA holds `MRR .7824±.0136` (`R@5 92.78±1.52%`). LOCO improves `Appliance (.3972→.5281, p=.0012)` and `Living (.7121→.8010, p=.038)`, while honestly exposing domain shift on held-out `Beauty (.6355→.5431, p=.097)`. On `60` composed edit pairs, `text_only` (`.1562`) beats `late_rrf` (`.1006`) and untrained native `composed` (`.0416`).
+- **Live Web Studio E2E (`--lora-weights` + Candidate Union Fusion):** Serving `eg2-cmf-lora-v2-text.pt` + multi-view gallery over HTTP reaches `R@5 63.89% · MRR@20 .4591` (`p50 227.8ms`) and adds `25.45` visual-only union candidates on composed photo turns (`4/4` multi-turn ref-photo & filter checks passing); profiling reveals `parse_negated_clauses()` self-penalizes `10/36` long catalog essays in `CMFSearchEngine`.
+- **2026 Model & Literature Positioning:** Benchmarks contextualize `google/embeddinggemma-2` alongside 2026 peers (`SigLIP 2`, `Qwen3-VL-Embedding`, `jina-embeddings-v4`) and CMF perception/material literature (*Seeing Through Touch* CVPR '26, *Touch100k*, *OpenSubstance*, Soft Contrastive Learning).
+
+### 7. Lexical Ambiguity Audit & Offline QBC Robustness Simulation
 
 <p align="center">
   <img src="docs/assets/paper/fig09-lexical-ambiguity-entropy-en.svg" alt="Fig. 09 Normalized specimen entropy of abstract versus physical CMF terms" width="86%" />
@@ -174,10 +198,16 @@ Equal-weighted 5-set mean on Apple M3 Pro (MPS, frozen zero-shot, `k_rrf = 60`).
 </p>
 <p align="center"><sub><b>Fig. 10.</b> Offline simulation, not a human study: Kendall τ to a latent persona over 5 clicks for three pair-selection policies.</sub></p>
 
-- **4,032-response ambiguity audit (`cmf.nlp_alignment`, `342` terms + `BAAI/bge-m3`):** Abstract feel terms scatter across specimens—highest normalized entropy **`질감`** (`167` specimens, `H_norm = .9606`) and **`촉감`** (`135`, `.9155`)—while physical descriptors stay tightly grounded (**`오렌지`** `7` / `.3482`, **`우드`** `11` / `.4277`, **`헤어라인`** `11` / `.4254`), motivating Track B's **Lexicon-Referent Bridge**.
-- **Offline QBC Hypothesis Committee simulation (`cmf.committee`):** Across `182` physical clusters (`127 train / 55 test`, `5` latent CMF personas, `5` clicks under structured-facet utility), `hypothesis_committee` reaches mean Kendall $\tau$ **`0.8944`** (click 5 **`0.9998`**) vs. `random_pair` `0.8284` and `single_facet` `0.7835` *(offline simulation; human pilot evidence pending)*.
+<p align="center">
+  <img src="docs/assets/paper/fig14-committee-robustness-and-tierc-en.svg" alt="Fig. 14 6-regime committee robustness simulation and Tier-C property/conflict audit" width="86%" />
+</p>
+<p align="center"><sub><b>Fig. 14.</b> Offline 6-regime committee stress-test (a; not human data) and 190-specimen Tier-C narrative properties vs. cross-modal conflict alerts (b).</sub></p>
 
-### 7. From Findings to Design Decisions
+- **4,032-response ambiguity audit (`cmf.nlp_alignment`, `342` terms + `BAAI/bge-m3`):** Abstract feel terms scatter across specimens—highest normalized entropy **`질감`** (`167` specimens, `H_norm = .9606`) and **`촉감`** (`135`, `.9155`)—while physical descriptors stay tightly grounded (**`오렌지`** `7` / `.3482`, **`우드`** `11` / `.4277`, **`헤어라인`** `11` / `.4254`), motivating Track B's **Lexicon-Referent Bridge**.
+- **Offline QBC & 6-Regime Robustness Simulation (`cmf.committee`):** Across `182` clusters (`127/55`), `hypothesis_committee` excels on in-model (`mean τ .6819 · final .8926 · pair acc 98.6%`) and blended 2-persona users (`τ .6792 · 92.5%`), but honestly degrades under out-of-model personas (`τ .1180` vs. `random_pair .2258`), 20% click noise (`τ .3438`), and unmodeled Tier-C physical priority conflicts (`τ .3955`)—empirically justifying `12%` posterior tempering, Undo, and free-search escape hatches *(offline simulation; human pilot evidence pending)*.
+- **Counterbalanced Pilot Hardening (`docs/pilot-protocol.md`):** Upgrades Track A to a **6-sequence balanced Williams Latin Square**, optional commercial `facet_library` baseline, 3 query types (photo-grounded, blind brief, edit), and strict `--study-lock` 16-cluster holdout + twin isolation (`transfer_holdout_exhausted=True`, zero silent recycling).
+
+### 8. From Findings to Design Decisions
 
 <p align="center">
   <img src="docs/assets/research-insights-atlas-en.svg" alt="Empirical Findings to System Design Decisions Atlas" width="100%" />
@@ -203,9 +233,9 @@ Binds strictly to `http://127.0.0.1:8765/`, loads `~/Desktop/CMF-private/raw/202
 python -m cmf.webapp --open \
   --embedding-cache "mm=$HOME/Desktop/CMF-private/cache/embeddings/catalog-bge-m3-visual-multimodal.json"
 
-# B) Offline EmbeddingGemma 2 (Apache 2.0) in isolated .venv-eg2 (supports LoRA + text/vision inference)
+# B) Offline EmbeddingGemma 2 (Apache 2.0) in isolated .venv-eg2 with LoRA + Multi-View Visual RAG
 HF_HUB_OFFLINE=1 "$HOME/Desktop/CMF-private/.venv-eg2/bin/python" -m cmf.webapp --open \
-  --embedding-cache "eg2=$HOME/Desktop/CMF-private/cache/embeddings/catalog-eg2-text-768.json"
+  --lora-weights "$HOME/Desktop/CMF-private/cache/embeddings/eg2-cmf-lora-v2-text.pt"
 
 # C) Ollama local inference outside sandbox proxy (inference-only; PyTorch LoRA uses HuggingFace weights)
 ollama pull embeddinggemma-2:440m-bf16-text-vision
@@ -230,10 +260,11 @@ Prevents mid-session switching of experimental conditions or retrieval modes and
 | **Error Export** | `python3 -m cmf.evaluation errors --scope within-set --top 25 --export-cases "$HOME/Desktop/CMF-private/results/261212/cases.csv"` | Specimen error breakdown & blinded coding CSV outside repo |
 | **Catalog Benchmark** | `python3 -m cmf.benchmark --queries "<outside-repo>/independent_queries.jsonl"` | `Recall@20`, `nDCG@5`, `avoid_violation@5`, `p50/p95` ms latency |
 | **Dense / Multimodal** | `python3 -m cmf.adapters.multimodal check` · `index` · `vision-audit` · `lopo-eval` | Inspect MPS/HF/Ollama, build `64-d` & `EG2` caches, run pure-vision/cross-modal & LOPO audits |
-| **NLP & QBC Sim** | `python3 -m cmf.nlp_alignment ambiguity-audit`<br>`python3 -m cmf.committee simulate` | Run 4,032-response ambiguity audit (`BGE-M3`) and 182-cluster QBC hypothesis simulation |
+| **NLP & QBC Sim** | `python3 -m cmf.nlp_alignment ambiguity-audit`<br>`python3 -m cmf.committee simulate` · `robustness` | Run 4,032-response ambiguity audit (`BGE-M3`) and 182-cluster QBC & 6-regime robustness simulations |
+| **Properties Audit** | `python3 -m cmf.properties audit --catalog-dir "$HOME/Desktop/CMF-private/raw/2025"` | Audit Tier-C physical measurements & cross-modal conflicts |
 | **MRL / LoRA Train** | `python -m cmf.adapters.finetune adapt-cached --split-mode double_unseen --seeds 2025,2026,2027,2028,2029`<br>`python -m cmf.adapters.finetune lora-backbone --last-n-layers 8`<br>`python -m cmf.adapters.finetune lora-embeddinggemma2 --epochs 3` | Multi-seed MRL v2 (`5,000`-resample bootstrap) & real upper-layer `float32`-over-`bfloat16` Transformer LoRA (text + 2025 cross-modal) |
 | **Pilot Analyzer** | `python3 -m cmf.analyze_sessions --csv-out "$HOME/Desktop/CMF-private/results/261212/pilot-summary.csv"` | Privacy-safe Track A/B condition summary (`latency_ms`, focus pins, Jaccard/Brier, transfer) |
-| **Visual Report** | `python3 -m cmf.report --svg-dir docs/assets --lang both --html "$HOME/Desktop/CMF-private/results/261213/cmf-visual-report.html"` | Regenerate all 38 bilingual SVGs (9 dashboards + 10 standalone paper pairs) + `0o600` offline HTML report |
+| **Visual Report** | `python3 -m cmf.report --svg-dir docs/assets --lang both --html "$HOME/Desktop/CMF-private/results/261213-v2/cmf-visual-report-v2.html"` | Regenerate all 46 bilingual SVGs (9 dashboards + 14 standalone paper pairs) + `0o600` offline HTML report |
 | **CLI Demo** | `python3 -m cmf.studio individual` · `python3 -m cmf.studio group` | Terminal retrieval/contrast demo & offline HTML sheets ([`STUDIO.md`](STUDIO.md)) |
 | **Test Suite** | `python3 -m unittest discover -s tests` | Run all stdlib unit/HTTP tests (+ `.venv-eg2` for ML/PyTorch LoRA tests) |
 
@@ -261,6 +292,7 @@ mutlimodal-CMF/
 │   ├── ingest.py           # 2025 catalog, INPUT, and prior response CSV audit
 │   ├── workbook.py         # XLSX embedded image verification, SHA-256 index, streaming
 │   ├── evidence.py         # Evidence cards (172 verified INPUT joins, 182 physical clusters)
+│   ├── properties.py       # Tier-C narrative physical extraction & cross-modal conflict audit
 │   ├── generation.py       # Korean char n-gram BM25, evidence expansion, group greedy pick
 │   ├── retrieval.py        # Negation split/demotion, cluster dedup, RRF, 1-facet pairs
 │   ├── committee.py        # Track A 5-persona QBC pairwise active selector & Devil's Advocate
@@ -276,13 +308,13 @@ mutlimodal-CMF/
 │   ├── studio.py           # CLI search/contrast demo & offline HTML comparison sheets
 │   ├── gallery.py          # CSP-restricted offline HTML contact-sheet generator
 │   ├── report.py           # Reproducible bilingual SVGs & offline HTML visual report
-│   ├── paper_figures.py    # Standalone Fig01-10 paper figures (no in-image titles)
+│   ├── paper_figures.py    # Standalone Fig01-14 paper figures (no in-image titles)
 │   ├── diagrams.py         # Pipeline, architecture, retrieval-stack, fine-tuning, atlas & scorecard diagrams
 │   ├── figkit.py           # Shared minimal SVG drawing kit
 │   └── static/             # Zero-JS-dep editorial web studio UI (index.html, styles.css, app.js)
 ├── docs/
-│   ├── pilot-protocol.md   # Track A/B counterbalanced pilot protocol & query collection guide
-│   └── assets/             # Editorial JPGs, 9 dashboard SVG pairs & paper/ Fig01-10 SVG pairs
+│   ├── pilot-protocol.md   # Track A/B 6-sequence Latin square, holdout isolation & 3 query types
+│   └── assets/             # Editorial JPGs, 9 dashboard SVG pairs & paper/ Fig01-14 SVG pairs (46 SVGs)
 ├── tests/                  # Unit & local HTTP integration test suite
 ├── README.md               # English README (Primary)
 ├── README.ko.md            # Korean README

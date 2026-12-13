@@ -13,6 +13,7 @@ from cmf.committee import (
     init_committee_weights,
     score_specimen_for_persona,
     select_committee_pair,
+    simulate_committee_robustness,
     update_committee_weights,
 )
 from cmf.evidence import EvidenceCard, UNVERIFIED_MODALITIES
@@ -203,6 +204,57 @@ class CommitteeTests(unittest.TestCase):
             finally:
                 server.shutdown()
                 server.server_close()
+
+
+class CommitteeRobustnessTests(unittest.TestCase):
+    def setUp(self):
+        rows = [
+            ("가전:1", "따뜻하고 포근한 직물 무광 표면 경도 2H Ra 1.2um", "직물", "무광"),
+            ("가전:2", "차분한 정적 매트 플라스틱 저반사 광택 8GU", "플라스틱", "무광"),
+            ("가전:3", "금속 알루미늄 헤어라인 정밀 아노다이징 4H", "금속", "반광"),
+            ("가전:4", "지문 방어 단단한 사출 견고한 실용 표면 3H", "플라스틱", "무광"),
+            ("뷰티:1", "투명 유리 반투명 진주 펄 은은한 빛 85GU", "유리", "유광"),
+            ("뷰티:2", "부드러운 실리콘 탄성 밀착 반광 고무 감촉", "고무", "반광"),
+            ("뷰티:3", "세라믹 스톤 거친 무광 질감 차가운 돌 마감", "세라믹", "무광"),
+            ("생활:1", "내추럴 무채 뉴트럴 화이트 톤온톤 고급 무광", "플라스틱", "무광"),
+            ("생활:2", "따뜻한 우드결 원목 나무 보송한 자연 질감", "목재", "무광"),
+            ("생활:3", "스틸 스테인리스 번쩍 고광택 크롬 90GU", "금속", "유광"),
+        ]
+        self.cards = {
+            sid: _card(sid, f"Sample-{sid}", txt, 외관느낌=fin, 소재유형=mat)
+            for sid, txt, mat, fin in rows
+        }
+
+    def test_simulate_committee_robustness_schema_determinism_and_bounds(self):
+        out_a = simulate_committee_robustness(self.cards, clicks=4, seed=2026)
+        out_b = simulate_committee_robustness(self.cards, clicks=4, seed=2026)
+        self.assertEqual(out_a, out_b)
+        self.assertIn("Offline simulation", out_a["disclaimer"])
+        self.assertEqual(out_a["cluster_count"], 10)
+
+        expected_regimes = {
+            "in_model_baseline",
+            "out_of_model_unseen_persona",
+            "blended_2persona",
+            "preference_drift_mid_session",
+            "noisy_click_20pct",
+            "physical_priority_conflict",
+        }
+        self.assertEqual(set(out_a["regimes"].keys()), expected_regimes)
+        for reg_data in out_a["regimes"].values():
+            policies = reg_data["policies"]
+            self.assertEqual(
+                set(policies.keys()), {"single_facet", "random_pair", "hypothesis_committee"}
+            )
+            for metrics in policies.values():
+                self.assertGreaterEqual(metrics["mean_kendall_tau"], -1.0)
+                self.assertLessEqual(metrics["mean_kendall_tau"], 1.0)
+                self.assertGreaterEqual(metrics["final_kendall_tau"], -1.0)
+                self.assertLessEqual(metrics["final_kendall_tau"], 1.0)
+                self.assertGreaterEqual(metrics["heldout_pair_accuracy"], 0.0)
+                self.assertLessEqual(metrics["heldout_pair_accuracy"], 1.0)
+                self.assertGreaterEqual(metrics["top3_overlap"], 0.0)
+                self.assertLessEqual(metrics["top3_overlap"], 1.0)
 
 
 if __name__ == "__main__":
