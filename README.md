@@ -76,7 +76,7 @@ We keep three scopes strictly apart: **confirmed prior results**, **implemented 
 <p align="center">
   <img src="docs/assets/paper/fig01-prior-pooling-signal-en.svg" alt="Fig. 01 Prior signal versus label shuffle and the pooling effect" width="86%" />
 </p>
-<p align="center"><sub><b>Fig. 01.</b> Within-set discrimination vs. label-shuffle control (left) and why a single designer's text under-specifies the target (right).</sub></p>
+<p align="center"><sub><b>Fig. 01.</b> Within-set discrimination vs. label-shuffle control (a) and why a single designer's text under-specifies the target (b).</sub></p>
 
 - Across 5 stimulus sets (A–E, 36 specimens each, disjoint splits): **AUC `97.0%` · Top-5 `96.0%` · Top-1 `68.6%`** (label-shuffle control: Top-1 `2.8%`, Top-5 `13.8%`, AUC `49.9%`).
 - Pooling responses `1 → 10` raises Top-1 from **`10.8% → 64.5%`**; reducing free text to keywords shrinks the within-set semantic gap from **`.041 → .023`**.
@@ -121,9 +121,14 @@ Equal-weighted 5-set mean on Apple M3 Pro (MPS, frozen zero-shot, `k_rrf = 60`).
 <p align="center"><sub><b>Fig. 04.</b> Held-out validation Top-5 over 16 epochs: the v1 MLP peaks at E2 and collapses; the fixed v2 adapter peaks at E7 and holds.</sub></p>
 
 <p align="center">
+  <img src="docs/assets/finetune-ollama-map-en.svg" alt="What each fine-tuning approach trains, and the Ollama versus Hugging Face runtimes" width="100%" />
+</p>
+<p align="center"><sub><b>Fine-tuning map.</b> (a) What each approach trains: a head on cached vectors (v1, v2) vs. LoRA inside the upper encoder layers. (b) Ollama serves inference only; LoRA training runs in the offline Hugging Face venv.</sub></p>
+
+<p align="center">
   <img src="docs/assets/paper/fig05-backbone-lora-text-gains-en.svg" alt="Fig. 05 Upper-layer Transformer backbone LoRA gains on EG2 and BGE-M3" width="86%" />
 </p>
-<p align="center"><sub><b>Fig. 05.</b> Upper-layer Transformer LoRA (<code>float32</code> adapters over a frozen <code>bfloat16</code> base, &lt;0.14% trainable parameters): frozen (beige) vs. LoRA (green).</sub></p>
+<p align="center"><sub><b>Fig. 05.</b> Upper-layer Transformer LoRA (<code>float32</code> adapters over a frozen <code>bfloat16</code> base, &lt;0.14% trainable parameters): hollow = frozen, filled = LoRA; p-values from 5,000 paired bootstraps.</sub></p>
 
 - *Root-cause fixes (`v1 → v2`):* Fixing `0.35` InfoNCE logit scaling, centroid sampling (now sampling genuine individual `(u_i, v_j)` pairs), and `fp16` precision (now `float32` LoRA over `bfloat16` base) eliminated Epoch-2 collapse (`v2` climbs to `60.02%` at E7 and holds `~58.5%` through E16).
 - *Disjoint splits (`5` seeds `2025..2029` + `5,000` paired bootstraps; upper `last-8` Transformer LoRA `<0.14%` params):*
@@ -144,7 +149,7 @@ Equal-weighted 5-set mean on Apple M3 Pro (MPS, frozen zero-shot, `k_rrf = 60`).
 <p align="center">
   <img src="docs/assets/paper/fig07-crossmodal-zeroshot-and-lora-en.svg" alt="Fig. 07 Zero-shot Korean text to photo retrieval and cross-modal backbone LoRA" width="86%" />
 </p>
-<p align="center"><sub><b>Fig. 07.</b> Korean affective text → unseen material photo. Left: zero-shot on 182 clusters. Right: backbone LoRA on 36 unseen clusters (frozen vs. LoRA).</sub></p>
+<p align="center"><sub><b>Fig. 07.</b> Korean affective text → unseen material photo. (a) Zero-shot on 182 clusters. (b) Backbone LoRA on 36 unseen clusters (frozen vs. LoRA).</sub></p>
 
 <p align="center">
   <img src="docs/assets/paper/fig08-matryoshka-efficiency-curve-en.svg" alt="Fig. 08 Matryoshka dimension versus accuracy and storage" width="86%" />
@@ -177,17 +182,8 @@ Equal-weighted 5-set mean on Apple M3 Pro (MPS, frozen zero-shot, `k_rrf = 60`).
 <p align="center">
   <img src="docs/assets/research-insights-atlas-en.svg" alt="Empirical Findings to System Design Decisions Atlas" width="100%" />
 </p>
-<p align="center"><sub><b>Design atlas.</b> Each measured finding (top of a card) and the system decision it motivated (bottom).</sub></p>
+<p align="center"><sub><b>Design atlas.</b> Each measured finding (left) and the design decision it motivated (right).</sub></p>
 
-<details>
-<summary><strong>Dashboard gallery (multi-panel summaries of the same results)</strong></summary>
-
-<p align="center"><img src="docs/assets/benchmark-charts-en.svg" alt="Verified Prior Baselines, Dense RRF LOPO Progression, and 2025 Catalog Audit" width="100%" /></p>
-<p align="center"><img src="docs/assets/experiments-charts-en.svg" alt="3-Split Disjoint Evaluation, v1 vs v2 Learning Dynamics, Ambiguity Audit, and QBC Simulation" width="100%" /></p>
-<p align="center"><img src="docs/assets/multimodal-deepdive-en.svg" alt="2025 Pure Vision Classification, Zero-Shot Cross-Modal Text-to-Photo, and Backbone LoRA Results" width="100%" /></p>
-<p align="center"><img src="docs/assets/finetune-ollama-map-en.svg" alt="Fine-Tuning Evolution (v1 Static MLP vs v2 Fixed Adapter vs Real Backbone LoRA) and Ollama vs HuggingFace Roles" width="100%" /></p>
-
-</details>
 
 ---
 
@@ -280,7 +276,9 @@ mutlimodal-CMF/
 │   ├── studio.py           # CLI search/contrast demo & offline HTML comparison sheets
 │   ├── gallery.py          # CSP-restricted offline HTML contact-sheet generator
 │   ├── report.py           # Reproducible bilingual SVGs & offline HTML visual report
-│   ├── paper_figures.py    # Sleek insight dashboards & standalone Fig01-10 paper vector renderer
+│   ├── paper_figures.py    # Standalone Fig01-10 paper figures (no in-image titles)
+│   ├── diagrams.py         # Pipeline, architecture, retrieval-stack, fine-tuning, atlas & scorecard diagrams
+│   ├── figkit.py           # Shared minimal SVG drawing kit
 │   └── static/             # Zero-JS-dep editorial web studio UI (index.html, styles.css, app.js)
 ├── docs/
 │   ├── pilot-protocol.md   # Track A/B counterbalanced pilot protocol & query collection guide

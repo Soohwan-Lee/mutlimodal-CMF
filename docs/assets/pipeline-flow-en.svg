@@ -1,126 +1,72 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 492" width="1120" height="492" role="img" aria-label="Multimodal CMF End-to-End Pipeline Flowchart">
-<title>Multimodal CMF End-to-End Pipeline Flowchart</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 326" width="1000" height="326" role="img" aria-label="Multimodal CMF pipeline: shared core feeding Track A and Track B">
+<title>Multimodal CMF pipeline: shared core feeding Track A and Track B</title>
 <style>
-  .pf-bg { fill: #f8f7f3; }
-  .pf-card { fill: #ffffff; stroke: #e2ddd3; stroke-width: 1; }
-  .pf-lane-a { fill: #e7eef3; fill-opacity: 0.45; stroke: #1b4965; stroke-opacity: 0.25; stroke-width: 1; }
-  .pf-lane-b { fill: #e5efe8; fill-opacity: 0.45; stroke: #235c44; stroke-opacity: 0.25; stroke-width: 1; }
-  .pf-eyebrow { font: 700 10px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; letter-spacing: 0.14em; }
-  .pf-k-slate { font: 700 9px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #1b4965; letter-spacing: 0.1em; }
-  .pf-k-sage { font: 700 9px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #235c44; letter-spacing: 0.1em; }
-  .pf-k-ochre { font: 700 9px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #8f5d14; letter-spacing: 0.1em; }
-  .pf-h { font: 700 13px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.01em; }
-  .pf-hs { font: 700 12px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #15171a; letter-spacing: -0.01em; }
-  .pf-b { font: 500 10.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
-  .pf-m { font: 500 10px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; }
-  .pf-badge-a { fill: #1b4965; }
-  .pf-badge-b { fill: #235c44; }
-  .pf-badge-t { font: 700 9.5px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #ffffff; }
-  .pf-lane-h-a { font: 700 11px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #1b4965; letter-spacing: 0.08em; }
-  .pf-lane-h-b { font: 700 11px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #235c44; letter-spacing: 0.08em; }
-  .pf-arrow { stroke: #1b4965; stroke-width: 1.5; fill: none; marker-end: url(#pf-arr-s); }
-  .pf-arrow-b { stroke: #235c44; stroke-width: 1.5; fill: none; marker-end: url(#pf-arr-g); }
-  .pf-syn-box { fill: #efece4; stroke: #e2ddd3; stroke-width: 1; }
-  .pf-syn-t { font: 600 10.5px 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #2b2f35; }
-  .pf-pill { fill: #ffffff; stroke: #e2ddd3; stroke-width: 1; }
-  .pf-pill-t { font: 700 9px 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #5e646e; letter-spacing: 0.08em; }
+  text { font-family: 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #3c434b; font-variant-numeric: tabular-nums; }
+  .t-h { font-size: 12.5px; font-weight: 650; fill: #1d2125; letter-spacing: -0.005em; }
+  .t-b { font-size: 11px; font-weight: 500; fill: #3c434b; }
+  .t-s { font-size: 10px; font-weight: 500; fill: #6b737c; }
+  .t-xs { font-size: 9.5px; font-weight: 500; fill: #9aa1a9; }
+  .t-v { font-size: 10.5px; font-weight: 600; fill: #1d2125; }
+  .t-panel { font-size: 12px; font-weight: 650; fill: #1d2125; }
+  .t-tick { font-size: 10px; font-weight: 500; fill: #6b737c; }
+  .t-axis { font-size: 10.5px; font-weight: 500; fill: #6b737c; }
+  .grid { stroke: #eceef1; stroke-width: 1; }
+  .axis { stroke: #c3c9d0; stroke-width: 1; }
 </style>
-<defs>
-<marker id="pf-arr-s" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" fill="none" stroke="#1b4965" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>
-<marker id="pf-arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" fill="none" stroke="#235c44" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>
-</defs>
-<rect class="pf-bg" x="0" y="0" width="1120" height="492" rx="12"/>
-<text class="pf-eyebrow" x="24" y="28">END-TO-END PIPELINE · FROM AFFECTIVE BRIEF TO TRANSFERABLE CMF CRITERIA</text>
-<rect class="pf-card" x="24" y="42" width="336" height="94" rx="9"/>
-<rect fill="#8f5d14" x="24" y="42" width="4" height="94" rx="2"/>
-<text class="pf-k-ochre" x="40" y="63">STEP 01 · INPUT</text>
-<text class="pf-h" x="40" y="84">Affective Brief + Local Photo</text>
-<text class="pf-b" x="40" y="104">&quot;Calm &amp; refined, not cold like a hospital&quot;</text>
-<text class="pf-m" x="40" y="121">Optional reference photo (kept local, never uploaded)</text>
-<rect class="pf-card" x="392" y="42" width="336" height="94" rx="9"/>
-<rect fill="#1b4965" x="392" y="42" width="4" height="94" rx="2"/>
-<text class="pf-k-slate" x="408" y="63">STEP 02 · CLEANSE &amp; DEDUP</text>
-<text class="pf-h" x="408" y="84">Negation Split &amp; Cluster Dedup</text>
-<text class="pf-b" x="408" y="104">Split Korean negation clauses (top-5 cold errors 4/5 → 0/5)</text>
-<text class="pf-m" x="408" y="121">Collapse duplicate physical clusters (190 rows → 182 unique)</text>
-<rect class="pf-card" x="760" y="42" width="336" height="94" rx="9"/>
-<rect fill="#235c44" x="760" y="42" width="4" height="94" rx="2"/>
-<text class="pf-k-sage" x="776" y="63">STEP 03 · HYBRID RANKING</text>
-<text class="pf-h" x="776" y="84">BM25 + Verified Facets + Dense RRF</text>
-<text class="pf-b" x="776" y="104">172/190 code-verified facets · missing ≠ mismatch</text>
-<text class="pf-m" x="776" y="121">Optional local BGE-M3 / EG2 RRF (+10.5–15.6pp LOPO Top-5)</text>
-<path class="pf-arrow" d="M 360 89 L 389 89"/>
-<path class="pf-arrow" d="M 728 89 L 757 89"/>
-<path stroke="#1b4965" stroke-width="1.4" fill="none" d="M 928 136 L 928 150 L 560 150"/>
-<path class="pf-arrow" d="M 560 150 L 560 162"/>
-<rect class="pf-lane-a" x="24" y="165" width="1072" height="114" rx="10"/>
-<text class="pf-lane-h-a" x="40" y="186">TRACK A · INDIVIDUAL INTENT STUDIO (Ind)</text>
-<text class="pf-m" x="1080" y="186" text-anchor="end">Turns vague taste into a peer-transferable brief</text>
-<rect class="pf-card" x="40" y="196" width="240" height="71" rx="8"/>
-<rect class="pf-badge-a" x="50" y="206" width="26" height="18" rx="4"/>
-<text class="pf-badge-t" x="63" y="218.5" text-anchor="middle">A1</text>
-<text class="pf-hs" x="84" y="219">1-Facet Contrast</text>
-<text class="pf-b" x="52" y="240">Pair differs on 1 facet</text>
-<text class="pf-m" x="52" y="256">e.g., Leather vs Rubber</text>
-<path class="pf-arrow" d="M 280 231.5 L 301 231.5"/>
-<rect class="pf-card" x="304" y="196" width="240" height="71" rx="8"/>
-<rect class="pf-badge-a" x="314" y="206" width="26" height="18" rx="4"/>
-<text class="pf-badge-t" x="327" y="218.5" text-anchor="middle">A2</text>
-<text class="pf-hs" x="348" y="219">Pick First (Blind)</text>
-<text class="pf-b" x="316" y="240">AI hypothesis stays hidden</text>
-<text class="pf-m" x="316" y="256">Photo focus pin (x, y)</text>
-<path class="pf-arrow" d="M 544 231.5 L 565 231.5"/>
-<rect class="pf-card" x="568" y="196" width="240" height="71" rx="8"/>
-<rect class="pf-badge-a" x="578" y="206" width="26" height="18" rx="4"/>
-<text class="pf-badge-t" x="591" y="218.5" text-anchor="middle">A3</text>
-<text class="pf-hs" x="612" y="219">Reveal → 1-Click Filter</text>
-<text class="pf-b" x="580" y="240">Approve / edit / reject</text>
-<text class="pf-m" x="580" y="256">Apply keep/avoid + Undo</text>
-<path class="pf-arrow" d="M 808 231.5 L 829 231.5"/>
-<rect class="pf-card" x="832" y="196" width="240" height="71" rx="8"/>
-<rect class="pf-badge-a" x="842" y="206" width="26" height="18" rx="4"/>
-<text class="pf-badge-t" x="855" y="218.5" text-anchor="middle">A4</text>
-<text class="pf-hs" x="876" y="219">Blind Transfer &amp; Brief</text>
-<text class="pf-b" x="844" y="240">Unseen boundary check</text>
-<text class="pf-m" x="844" y="256">Export .md / .json brief</text>
-<rect class="pf-lane-b" x="24" y="292" width="1072" height="114" rx="10"/>
-<text class="pf-lane-h-b" x="40" y="313">TRACK B · TEAM SHARED CRITERIA STUDIO (Grp)</text>
-<text class="pf-m" x="1080" y="313" text-anchor="end">Surfaces hidden misalignments &amp; verifies rule transfer</text>
-<rect class="pf-card" x="40" y="323" width="240" height="71" rx="8"/>
-<rect class="pf-badge-b" x="50" y="333" width="26" height="18" rx="4"/>
-<text class="pf-badge-t" x="63" y="345.5" text-anchor="middle">B1</text>
-<text class="pf-hs" x="84" y="346">Multi-Device Blind</text>
-<text class="pf-b" x="52" y="367">Per-member invite token</text>
-<text class="pf-m" x="52" y="383">403 isolation · 4s poll</text>
-<path class="pf-arrow-b" d="M 280 358.5 L 301 358.5"/>
-<rect class="pf-card" x="304" y="323" width="240" height="71" rx="8"/>
-<rect class="pf-badge-b" x="314" y="333" width="26" height="18" rx="4"/>
-<text class="pf-badge-t" x="327" y="345.5" text-anchor="middle">B2</text>
-<text class="pf-hs" x="348" y="346">Reveal &amp; 2×2 Diagnosis</text>
-<text class="pf-b" x="316" y="367">Same words / diff picks</text>
-<text class="pf-m" x="316" y="383">Lexical + BGE-M3 sim</text>
-<path class="pf-arrow-b" d="M 544 358.5 L 565 358.5"/>
-<rect class="pf-card" x="568" y="323" width="240" height="71" rx="8"/>
-<rect class="pf-badge-b" x="578" y="333" width="26" height="18" rx="4"/>
-<text class="pf-badge-t" x="591" y="345.5" text-anchor="middle">B3</text>
-<text class="pf-hs" x="612" y="346">Rules &amp; Rule-Breakers</text>
-<text class="pf-b" x="580" y="367">AI draft → team v1→v2</text>
-<text class="pf-m" x="580" y="383">Scope-weighted checks</text>
-<path class="pf-arrow-b" d="M 808 358.5 L 829 358.5"/>
-<rect class="pf-card" x="832" y="323" width="240" height="71" rx="8"/>
-<rect class="pf-badge-b" x="842" y="333" width="26" height="18" rx="4"/>
-<text class="pf-badge-t" x="855" y="345.5" text-anchor="middle">B4</text>
-<text class="pf-hs" x="876" y="346">Independent Review</text>
-<text class="pf-b" x="844" y="367">Score-hidden unseen test</text>
-<text class="pf-m" x="844" y="383">Auto constraint audit</text>
-<rect class="pf-syn-box" x="24" y="418" width="1072" height="28" rx="6"/>
-<text class="pf-syn-t" x="560" y="436" text-anchor="middle">Track A ↔ Track B Loop · Individual briefs prime team sessions; team edge cases refine personal contrasts</text>
-<rect class="pf-pill" x="24.0" y="456" width="257.5" height="24" rx="12"/>
-<text class="pf-pill-t" x="152.8" y="471.5" text-anchor="middle">127.0.0.1 LOCALHOST ONLY</text>
-<rect class="pf-pill" x="295.5" y="456" width="257.5" height="24" rx="12"/>
-<text class="pf-pill-t" x="424.2" y="471.5" text-anchor="middle">PYTHON 3.10+ STDLIB CORE</text>
-<rect class="pf-pill" x="567.0" y="456" width="257.5" height="24" rx="12"/>
-<text class="pf-pill-t" x="695.8" y="471.5" text-anchor="middle">OUTSIDE-REPO 0o600 LOGS</text>
-<rect class="pf-pill" x="838.5" y="456" width="257.5" height="24" rx="12"/>
-<text class="pf-pill-t" x="967.2" y="471.5" text-anchor="middle">STUDY-LOCK PILOT READY</text>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0.8 L10 5 L0 9.2 Z" fill="#3c434b"/></marker><marker id="ah-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0.8 L10 5 L0 9.2 Z" fill="#1b4965"/></marker><marker id="ah-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0.8 L10 5 L0 9.2 Z" fill="#9aa1a9"/></marker></defs>
+<rect x="0" y="0" width="1000" height="326" fill="#ffffff"/>
+<rect x="24.0" y="28.0" width="190.0" height="280.0" rx="8" fill="#f6f7f8"/>
+<text class="t-s" x="36.0" y="45.0" style="fill:#6b737c;font-weight:650">Shared core</text>
+<rect x="36.0" y="50.0" width="166.0" height="62.0" rx="5" fill="#ffffff" stroke="#c3c9d0" stroke-width="1"/>
+<text class="t-h" x="48.0" y="77.8" style="fill:#1d2125;font-size:12.5px">Brief + photo</text>
+<text class="t-s" x="48.0" y="94.2">Photo stays local</text>
+<rect x="36.0" y="140.0" width="166.0" height="62.0" rx="5" fill="#ffffff" stroke="#c3c9d0" stroke-width="1"/>
+<text class="t-h" x="48.0" y="167.8" style="fill:#1d2125;font-size:12.5px">Negation · dedup</text>
+<text class="t-s" x="48.0" y="184.2">190 rows → 182 clusters</text>
+<rect x="36.0" y="230.0" width="166.0" height="64.0" rx="5" fill="#edf2f6" stroke="#7f9db3" stroke-width="1"/>
+<text class="t-h" x="48.0" y="251.5" style="fill:#1d2125;font-size:12.5px">Hybrid ranking</text>
+<text class="t-s" x="48.0" y="268.0">BM25 + facets + dense</text>
+<text class="t-s" x="48.0" y="282.5">BGE-M3 · EmbeddingGemma 2</text>
+<path d="M 119.0 112.0 L 119.0 138.0" fill="none" stroke="#3c434b" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#ah)"/>
+<path d="M 119.0 202.0 L 119.0 228.0" fill="none" stroke="#3c434b" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#ah)"/>
+<rect x="278.0" y="28.0" width="698.0" height="120.0" rx="8" fill="#edf2f6"/>
+<text class="t-s" x="290.0" y="45.0" style="fill:#1b4965;font-weight:650">Track A · individual intent</text>
+<rect x="290.0" y="64.0" width="152.0" height="66.0" rx="5" fill="#ffffff" stroke="#c3c9d0" stroke-width="1"/>
+<text class="t-h" x="302.0" y="93.8" style="fill:#1d2125;font-size:12.5px">Contrast pair</text>
+<text class="t-s" x="302.0" y="110.2">One facet differs</text>
+<path d="M 444.0 97.0 L 462.0 97.0" fill="none" stroke="#3c434b" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#ah)"/>
+<rect x="464.0" y="64.0" width="152.0" height="66.0" rx="5" fill="#ffffff" stroke="#c3c9d0" stroke-width="1"/>
+<text class="t-h" x="476.0" y="93.8" style="fill:#1d2125;font-size:12.5px">Blind first pick</text>
+<text class="t-s" x="476.0" y="110.2">AI hypothesis hidden</text>
+<path d="M 618.0 97.0 L 636.0 97.0" fill="none" stroke="#3c434b" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#ah)"/>
+<rect x="638.0" y="64.0" width="152.0" height="66.0" rx="5" fill="#ffffff" stroke="#c3c9d0" stroke-width="1"/>
+<text class="t-h" x="650.0" y="93.8" style="fill:#1d2125;font-size:12.5px">Reveal and filter</text>
+<text class="t-s" x="650.0" y="110.2">Approve, edit, reject</text>
+<path d="M 792.0 97.0 L 810.0 97.0" fill="none" stroke="#3c434b" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#ah)"/>
+<rect x="812.0" y="64.0" width="152.0" height="66.0" rx="5" fill="#ffffff" stroke="#c3c9d0" stroke-width="1"/>
+<text class="t-h" x="824.0" y="93.8" style="fill:#1d2125;font-size:12.5px">Transfer check</text>
+<text class="t-s" x="824.0" y="110.2">Export the brief</text>
+<rect x="278.0" y="188.0" width="698.0" height="120.0" rx="8" fill="#ecf3ee"/>
+<text class="t-s" x="290.0" y="205.0" style="fill:#235c44;font-weight:650">Track B · team shared criteria</text>
+<rect x="290.0" y="224.0" width="152.0" height="66.0" rx="5" fill="#ffffff" stroke="#c3c9d0" stroke-width="1"/>
+<text class="t-h" x="302.0" y="253.8" style="fill:#1d2125;font-size:12.5px">Blind submission</text>
+<text class="t-s" x="302.0" y="270.2">One device per member</text>
+<path d="M 444.0 257.0 L 462.0 257.0" fill="none" stroke="#3c434b" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#ah)"/>
+<rect x="464.0" y="224.0" width="152.0" height="66.0" rx="5" fill="#ffffff" stroke="#c3c9d0" stroke-width="1"/>
+<text class="t-h" x="476.0" y="253.8" style="fill:#1d2125;font-size:12.5px">Reveal and 2×2</text>
+<text class="t-s" x="476.0" y="270.2">Same words, other picks</text>
+<path d="M 618.0 257.0 L 636.0 257.0" fill="none" stroke="#3c434b" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#ah)"/>
+<rect x="638.0" y="224.0" width="152.0" height="66.0" rx="5" fill="#ffffff" stroke="#c3c9d0" stroke-width="1"/>
+<text class="t-h" x="650.0" y="253.8" style="fill:#1d2125;font-size:12.5px">Shared rules</text>
+<text class="t-s" x="650.0" y="270.2">v1 → v2 with breakers</text>
+<path d="M 792.0 257.0 L 810.0 257.0" fill="none" stroke="#3c434b" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#ah)"/>
+<rect x="812.0" y="224.0" width="152.0" height="66.0" rx="5" fill="#ffffff" stroke="#c3c9d0" stroke-width="1"/>
+<text class="t-h" x="824.0" y="253.8" style="fill:#1d2125;font-size:12.5px">Independent review</text>
+<text class="t-s" x="824.0" y="270.2">Score-hidden specimens</text>
+<line x1="214.0" y1="168.0" x2="246.0" y2="168.0" stroke="#3c434b" stroke-width="1.2"/>
+<path d="M 246.0 168.0 L 246.0 97.0 L 288.0 97.0" fill="none" stroke="#3c434b" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#ah)"/>
+<path d="M 246.0 168.0 L 246.0 257.0 L 288.0 257.0" fill="none" stroke="#3c434b" stroke-width="1.2" stroke-linejoin="round" marker-end="url(#ah)"/>
+<circle cx="246" cy="168.0" r="2.6" fill="#3c434b"/>
+<path d="M 888.0 150.0 L 888.0 186.0" fill="none" stroke="#9aa1a9" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="3 3" marker-start="url(#ah-m)" marker-end="url(#ah-m)"/>
+<text class="t-xs" x="878.0" y="172.0" text-anchor="end">briefs ↔ edge cases</text>
 </svg>

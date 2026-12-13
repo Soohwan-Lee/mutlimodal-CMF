@@ -116,7 +116,7 @@ class ReportTests(unittest.TestCase):
             self.assertIn("Multimodal CMF", content)
             self.assertIn("63.60%", content)
             self.assertIn("68.76%", content)
-            self.assertIn("FIG 07", content)
+            self.assertIn("Kendall τ", content)
             self.assertIn("<svg", content)
 
 

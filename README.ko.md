@@ -76,7 +76,7 @@
 <p align="center">
   <img src="docs/assets/paper/fig01-prior-pooling-signal.svg" alt="Fig. 01 선행 신호 대 라벨 셔플 및 응답 집계 효과" width="86%" />
 </p>
-<p align="center"><sub><b>Fig. 01.</b> 세트 내 판별력 vs 라벨 셔플 대조군(좌)과, 디자이너 1명의 글만으로는 목표가 충분히 특정되지 않는 이유(우).</sub></p>
+<p align="center"><sub><b>Fig. 01.</b> 세트 내 판별력 vs 라벨 셔플 대조군(a)과, 디자이너 1명의 글만으로는 목표가 충분히 특정되지 않는 이유(b).</sub></p>
 
 - 5개 세트(A–E 각 36종, 비중복 분할) 평균 **판별 AUC `97.0%` · Top-5 `96.0%` · Top-1 `68.6%`** (라벨 셔플 대조군 Top-1 `2.8%`, Top-5 `13.8%`, AUC `49.9%`).
 - 응답 수 `1 → 10명` 집계 시 Top-1이 **`10.8% → 64.5%`**로 상승하며, 원문을 키워드로 축약하면 세트 내 Gap이 **`.041 → .023`**으로 하락합니다.
@@ -121,9 +121,14 @@ Apple M3 Pro (MPS, 동결 영샷, `k_rrf = 60`, 5세트 동일 가중 평균). �
 <p align="center"><sub><b>Fig. 04.</b> 16 Epoch 검증 Top-5: v1 MLP는 E2 정점 후 붕괴, 수정된 v2 어댑터는 E7 정점 후 유지.</sub></p>
 
 <p align="center">
+  <img src="docs/assets/finetune-ollama-map.svg" alt="파인튜닝 방식별 학습 대상과 Ollama · Hugging Face 실행 환경" width="100%" />
+</p>
+<p align="center"><sub><b>파인튜닝 지도.</b> (a) 방식별 학습 대상: 캐시 벡터 위 헤드(v1, v2) vs 상위 인코더 층 내부 LoRA. (b) Ollama는 추론 전용, LoRA 학습은 오프라인 Hugging Face venv에서 수행.</sub></p>
+
+<p align="center">
   <img src="docs/assets/paper/fig05-backbone-lora-text-gains.svg" alt="Fig. 05 EG2·BGE-M3 상위층 트랜스포머 백본 LoRA 개선폭" width="86%" />
 </p>
-<p align="center"><sub><b>Fig. 05.</b> 상위층 트랜스포머 LoRA(동결 <code>bfloat16</code> 위 <code>float32</code> 어댑터, 학습 파라미터 0.14% 미만): 동결(베이지) vs LoRA(녹색).</sub></p>
+<p align="center"><sub><b>Fig. 05.</b> 상위층 트랜스포머 LoRA(동결 <code>bfloat16</code> 위 <code>float32</code> 어댑터, 학습 파라미터 0.14% 미만): 빈 원 = 동결, 채운 원 = LoRA, p값은 5,000회 짝지은 부트스트랩.</sub></p>
 
 - *3대 결함 수정 (`v1 → v2`):* 초기 35초 MLP의 InfoNCE `0.35` 로짓 스케일·시편 중심점 샘플링(`(u_i, v_j)` 개별 쌍 대신 사용)·`fp16` 정밀도 결함을 모두 수정해 Epoch 2 이후 과적합 급락을 제거했습니다(`v2` E7 `60.02%` 정점 후 E16까지 안정 유지).
 - *3종 엄격 미지 분할 (`5`시드 `2025..2029` · `5,000`쌍 부트스트랩 & 상위 `8`층 `float32`-over-`bf16` 백본 LoRA):*
@@ -145,7 +150,7 @@ Apple M3 Pro (MPS, 동결 영샷, `k_rrf = 60`, 5세트 동일 가중 평균). �
 <p align="center">
   <img src="docs/assets/paper/fig07-crossmodal-zeroshot-and-lora.svg" alt="Fig. 07 한국어 감성 텍스트→사진 영샷 검색 및 크로스모달 백본 LoRA" width="86%" />
 </p>
-<p align="center"><sub><b>Fig. 07.</b> 한국어 감성 문장 → 미지 소재 사진. 좌: 182 클러스터 영샷. 우: 미지 36 클러스터 백본 LoRA(동결 vs LoRA).</sub></p>
+<p align="center"><sub><b>Fig. 07.</b> 한국어 감성 문장 → 미지 소재 사진. (a) 182 클러스터 영샷. (b) 미지 36 클러스터 백본 LoRA(동결 vs LoRA).</sub></p>
 
 <p align="center">
   <img src="docs/assets/paper/fig08-matryoshka-efficiency-curve.svg" alt="Fig. 08 Matryoshka 차원별 성능과 저장 용량" width="86%" />
@@ -178,17 +183,8 @@ Apple M3 Pro (MPS, 동결 영샷, `k_rrf = 60`, 5세트 동일 가중 평균). �
 <p align="center">
   <img src="docs/assets/research-insights-atlas.svg" alt="데이터 실측 6대 인사이트 → 시스템 설계 결정 매핑 아틀라스" width="100%" />
 </p>
-<p align="center"><sub><b>설계 아틀라스.</b> 카드 상단은 측정된 근거, 하단은 그 근거로 내린 시스템 설계 결정입니다.</sub></p>
+<p align="center"><sub><b>설계 아틀라스.</b> 왼쪽은 측정된 발견, 오른쪽은 그 발견으로 내린 설계 결정입니다.</sub></p>
 
-<details>
-<summary><strong>대시보드 갤러리 (같은 결과의 다중 패널 요약)</strong></summary>
-
-<p align="center"><img src="docs/assets/benchmark-charts.svg" alt="선행 확정 신호, Dense RRF LOPO 비교 및 2025 카탈로그 검수" width="100%" /></p>
-<p align="center"><img src="docs/assets/experiments-charts.svg" alt="3종 엄격 미지 분할 평가, v1 vs v2 학습 동역학, 어휘 모호성 감사 및 QBC 시뮬레이션" width="100%" /></p>
-<p align="center"><img src="docs/assets/multimodal-deepdive.svg" alt="2025 카탈로그 순수 비전 분류, 영샷 크로스모달 검색, 트랜스포머 백본 LoRA 결과" width="100%" /></p>
-<p align="center"><img src="docs/assets/finetune-ollama-map.svg" alt="파인튜닝 진화 (v1 35초 MLP vs v2 수정 어댑터 vs 실제 백본 LoRA) 및 Ollama vs HuggingFace 역할 비교" width="100%" /></p>
-
-</details>
 
 ---
 
@@ -281,7 +277,9 @@ mutlimodal-CMF/
 │   ├── studio.py           # CLI 검색·비교 데모 & 오프라인 HTML 비교표
 │   ├── gallery.py          # CSP 적용 오프라인 HTML 접촉 시트 생성기
 │   ├── report.py           # 재현 가능한 국/영문 SVG 대시보드 & 오프라인 HTML 종합 보고서
-│   ├── paper_figures.py    # 4종 인사이트 대시보드 & Fig01-10 논문용 단독 피규어 렌더러
+│   ├── paper_figures.py    # Fig01-10 논문용 단독 피규어 (이미지 내 제목 없음)
+│   ├── diagrams.py         # 파이프라인·아키텍처·검색 스택·파인튜닝·아틀라스·스코어카드 도식
+│   ├── figkit.py           # 공용 미니멀 SVG 드로잉 키트
 │   └── static/             # Zero-JS-dep 웹 스튜디오 UI (index.html, styles.css, app.js)
 ├── docs/
 │   ├── pilot-protocol.md   # Track A/B 파일럿 실험 진행·역균형·독립 질의 수집 가이드
