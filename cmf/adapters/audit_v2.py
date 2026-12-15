@@ -27,6 +27,8 @@ from cmf.workbook import read_image_bytes
 
 
 DEFAULT_RESULTS_V2 = Path.home() / "Desktop" / "CMF-private" / "results" / "261213-v2"
+# LEGACY: the v1 cross-modal checkpoint was trained/evaluated with queries truncated at 128 tokens.
+# Numbers from it are superseded by the 512-token v2 / model_zoo runs; pass --ckpt explicitly to use another.
 DEFAULT_LORA_CKPT = Path.home() / "Desktop" / "CMF-private" / "cache" / "embeddings" / "eg2-cmf-crossmodal-lora.pt"
 DEFAULT_VIS64_CACHE = Path.home() / "Desktop" / "CMF-private" / "cache" / "embeddings" / "catalog-visual-cmf-image.json"
 

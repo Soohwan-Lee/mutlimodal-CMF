@@ -443,8 +443,9 @@ def run_modality_loss_ablation(
             pn: {lk: _strip_arrays(met) for lk, met in pdata.items()} for pn, pdata in pools.items()
         }
 
-    g_mrr = runs_summary["joint_soft_global"]["evaluations"]["full_182_pool"]["512_tokens"]["mrr"]
-    mv_mrr = runs_summary["joint_soft_multiview"]["evaluations"]["full_182_pool"]["512_tokens"]["mrr"]
+    # Select the deployed checkpoint on the validation split only (never on test-query metrics).
+    g_mrr = float(runs_summary["joint_soft_global"].get("best_val_mrr", -1.0))
+    mv_mrr = float(runs_summary["joint_soft_multiview"].get("best_val_mrr", -1.0))
     winner_name, winner_src = (
         ("joint_soft_multiview", ckpt_j_mv) if mv_mrr >= g_mrr else ("joint_soft_global", ckpt_j_soft)
     )

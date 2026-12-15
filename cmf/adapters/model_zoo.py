@@ -496,6 +496,390 @@ def run_model_zoo(
     return report
 
 
+# ---------------------------------------------------------------------------
+# Shortcut / fairness probe
+# ---------------------------------------------------------------------------
+
+# Surface colour and material vocabulary in Korean catalog prose (longest first so compounds win).
+COLOR_WORDS = tuple(sorted({
+    "화이트", "흰색", "하얀", "블랙", "검정", "검은", "그레이", "회색", "베이지", "브라운", "갈색", "레드", "빨간", "빨강",
+    "블루", "파란", "파랑", "네이비", "그린", "초록", "녹색", "옐로우", "노란", "노랑", "핑크", "분홍", "퍼플", "보라",
+    "오렌지", "주황", "실버", "은색", "골드", "금색", "아이보리", "카키", "민트", "크림", "차콜", "투명", "반투명",
+    "펄", "로즈", "버건디", "올리브", "샴페인", "브론즈", "구리", "코퍼", "무채색", "파스텔", "다크", "라이트",
+}, key=len, reverse=True))
+MATERIAL_WORDS = tuple(sorted({
+    "플라스틱", "금속", "메탈", "알루미늄", "스테인리스", "스틸", "티타늄", "가죽", "레더", "패브릭", "섬유", "직물",
+    "우드", "나무", "원목", "목재", "고무", "러버", "실리콘", "세라믹", "도자기", "유리", "글라스", "석재", "대리석",
+    "콘크리트", "종이", "코르크", "대나무", "니트", "린넨", "스웨이드", "아크릴", "폴리카보네이트", "나일론",
+}, key=len, reverse=True))
+
+
+def lexical_probe_variants(text: str) -> dict[str, str]:
+    """Return {'color_material_only', 'masked'} variants of an affective description."""
+    found: list[str] = []
+    masked = text
+    for w in (*COLOR_WORDS, *MATERIAL_WORDS):
+        if w in masked:
+            found.extend([w] * masked.count(w))
+            masked = masked.replace(w, " ")
+    return {"color_material_only": " ".join(found) or "소재", "masked": re.sub(r"\s+", " ", masked).strip()}
+
+
+def _chunk_mean_encode(backend: _Backend, texts: Sequence[str]) -> Any:
+    """Encode long texts as the renormalized mean of sentence-group chunks that fit the token limit."""
+    torch = backend.torch
+    F = torch.nn.functional
+    outs = []
+    for t in texts:
+        sents = [s.strip() for s in _SENT_SPLIT_V2_RE.split(t) if s.strip()] or [t]
+        chunks: list[str] = []
+        cur = ""
+        for s in sents:
+            cand = f"{cur} {s}".strip()
+            if cur and backend.count_tokens(cand) > backend.text_max_tokens:
+                chunks.append(cur)
+                cur = s
+            else:
+                cur = cand
+        if cur:
+            chunks.append(cur)
+        v = backend.encode_text(chunks).float().mean(dim=0, keepdim=True)
+        outs.append(F.normalize(v, p=2, dim=-1))
+    return torch.cat(outs, dim=0)
+
+
+def _probe_eval(backend: _Backend, data: Mapping[str, Any], query_cids: Sequence[str], pool: Sequence[str], imgs: Mapping[str, Any]) -> dict[str, Any]:
+    torch = backend.torch
+    texts = {c: str(data["cards"][data["rep"][c]].affective_text or "") for c in query_cids}
+    variants: dict[str, dict[str, str]] = {
+        "full": texts,
+        "color_material_only": {c: lexical_probe_variants(t)["color_material_only"] for c, t in texts.items()},
+        "masked": {c: lexical_probe_variants(t)["masked"] for c, t in texts.items()},
+    }
+    out: dict[str, Any] = {}
+    backend.train(False)
+    dim = len(next(iter(imgs.values())))
+
+    def enc(tmap: Mapping[str, str], chunked: bool = False) -> dict[str, list[float]]:
+        res: dict[str, list[float]] = {}
+        with torch.no_grad():
+            for s in range(0, len(query_cids), 16):
+                ch = list(query_cids[s : s + 16])
+                vec = _chunk_mean_encode(backend, [tmap[c] for c in ch]) if chunked else backend.encode_text([tmap[c] for c in ch])
+                for c, v in zip(ch, vec.float().cpu().tolist()):
+                    res[c] = [float(x) for x in v]
+        return res
+
+    for name, tmap in variants.items():
+        out[name] = evaluate_cross_modal_comprehensive(query_cids, pool, enc(tmap), imgs, dim=dim)
+    if backend.spec["family"] == "eg2":
+        keep = backend.text_max_tokens
+        backend.text_max_tokens = 64
+        out["eg2_64_tokens"] = evaluate_cross_modal_comprehensive(query_cids, pool, enc(texts), imgs, dim=dim)
+        backend.text_max_tokens = keep
+    else:
+        out["chunk_mean"] = evaluate_cross_modal_comprehensive(query_cids, pool, enc(texts, chunked=True), imgs, dim=dim)
+    base_rr = out["full"]["per_query_rr"]
+    for name, m in list(out.items()):
+        m.pop("per_query_r5", None)
+        m.pop("per_query_compat_ndcg5", None)
+        if name != "full":
+            m["vs_full_mrr"] = paired_bootstrap_significance(base_rr, m["per_query_rr"], n_resamples=2000)
+    return out
+
+
+def run_shortcut_probe(
+    *,
+    models: Sequence[str],
+    catalog_dir: Path = DEFAULT_CATALOG,
+    workbook_path: Path | None = None,
+    device: str = "auto",
+    local_files_only: bool = True,
+    out_path: Path,
+    lora_kfold_seed: int | None = 2025,
+) -> dict[str, Any]:
+    """Frozen (all 182 queries, 182 pool) lexical-shortcut and token-fairness probe; optionally EG2 LoRA per fold."""
+    torch = _import_torch()
+    dev = _select_device(torch, device)
+    data = _load_catalog(catalog_dir, workbook_path)
+    all_cids = data["cids"]
+    cov = [lexical_probe_variants(str(data["cards"][data["rep"][c]].affective_text or "")) for c in all_cids]
+    report: dict[str, Any] = {
+        "mode": "shortcut_probe_v1",
+        "lexicon": {"color_words": len(COLOR_WORDS), "material_words": len(MATERIAL_WORDS)},
+        "queries_with_any_color_or_material_word": sum(v["color_material_only"] != "소재" for v in cov),
+        "models": {},
+    }
+    for key in models:
+        backend = load_backend(key, dev, local_files_only=local_files_only)
+        imgs = _encode_all(backend, all_cids, data, kind="image")
+        report["models"][key] = {"frozen_all182": {k: _strip({k: v})[k] for k, v in _probe_eval(backend, data, all_cids, all_cids, imgs).items()}}
+        del backend
+        torch.cuda.empty_cache() if dev == "cuda" else None
+        _save_outside_json(out_path, report)
+    if lora_kfold_seed is not None and "eg2" in models:
+        cat_by_cid = {c: str(data["cards"][data["rep"][c]].category or "") for c in all_cids}
+        folds = build_group_folds(all_cids, cat_by_cid, k=5)
+        per_variant_rr: dict[str, dict[str, float]] = {}
+        for i in range(len(folds)):
+            fdata = dict(data)
+            fdata["split"] = fold_split(folds, i)
+            backend = load_backend("eg2", dev, local_files_only=local_files_only)
+            train_lora(backend, fdata, seed=lora_kfold_seed)
+            imgs = _encode_all(backend, all_cids, fdata, kind="image")
+            res = _probe_eval(backend, fdata, folds[i], all_cids, imgs)
+            for name, m in res.items():
+                per_variant_rr.setdefault(name, {}).update(dict(zip(folds[i], m["per_query_rr"])))
+            del backend
+            torch.cuda.empty_cache() if dev == "cuda" else None
+            print(f"[probe] eg2 LoRA fold {i} done", file=sys.stderr, flush=True)
+        order = [c for f in folds for c in f]
+        full = [per_variant_rr["full"][c] for c in order]
+        report["eg2_lora_kfold_pool182"] = {
+            name: {
+                "mrr": round(mean(rr[c] for c in order), 4),
+                "r1": round(mean(_rr_to_r1(rr[c]) for c in order), 4),
+                **({"vs_full_mrr": paired_bootstrap_significance(full, [rr[c] for c in order], n_resamples=2000)} if name != "full" else {}),
+            }
+            for name, rr in per_variant_rr.items()
+        }
+        _save_outside_json(out_path, report)
+    return report
+
+
+def build_group_folds(cids: Sequence[str], category_by_cid: Mapping[str, str], *, k: int = 5, seed: int = 2025) -> list[list[str]]:
+    """Category-stratified group folds over physical clusters (same assignment as ``ablation_v2`` Stage 4B)."""
+    by_cat: dict[str, list[str]] = {}
+    for c in cids:
+        by_cat.setdefault(category_by_cid[c], []).append(c)
+    folds: list[list[str]] = [[] for _ in range(k)]
+    for cat in sorted(by_cat):
+        lst = sorted(by_cat[cat])
+        Random(seed).shuffle(lst)
+        for i, c in enumerate(lst):
+            folds[i % k].append(c)
+    return [sorted(f) for f in folds]
+
+
+def fold_split(folds: Sequence[Sequence[str]], i: int) -> dict[str, list[str]]:
+    """Fold i is test, fold i+1 is validation (early stopping only), the rest is train."""
+    k = len(folds)
+    te, va = list(folds[i]), list(folds[(i + 1) % k])
+    tr = sorted(c for j in range(k) if j not in (i, (i + 1) % k) for c in folds[j])
+    if set(tr) & set(te) or set(tr) & set(va) or set(va) & set(te):
+        raise RuntimeError("Physical cluster leakage detected between fold splits.")
+    return {"train": tr, "val": va, "test": te}
+
+
+def run_model_zoo_kfold(
+    *,
+    models: Sequence[str],
+    seeds: Sequence[int] = (2025, 2026, 2027),
+    k: int = 5,
+    catalog_dir: Path = DEFAULT_CATALOG,
+    workbook_path: Path | None = None,
+    device: str = "auto",
+    local_files_only: bool = True,
+    out_path: Path,
+    bootstrap: int = 5000,
+) -> dict[str, Any]:
+    """Group k-fold version of the comparison: every cluster is a test query exactly once per model.
+
+    Resumable: finished (model, fold, seed) cells already in ``out_path`` are skipped.
+    Pooled per-query reciprocal ranks (seed-averaged, keyed by cluster) support paired
+    frozen-vs-LoRA and model-vs-model bootstrap tests over all clusters.
+    """
+    import json
+
+    torch = _import_torch()
+    dev = _select_device(torch, device)
+    data = _load_catalog(catalog_dir, workbook_path)
+    all_cids = data["cids"]
+    cat_by_cid = {c: str(data["cards"][data["rep"][c]].category or "") for c in all_cids}
+    folds = build_group_folds(all_cids, cat_by_cid, k=k)
+    report: dict[str, Any] = {}
+    if out_path.exists():
+        try:
+            prev = json.loads(out_path.read_text(encoding="utf-8"))
+            if prev.get("mode") == "model_zoo_kfold_v1" and prev.get("folds") == folds:
+                report = prev
+        except (OSError, ValueError):
+            report = {}
+    if not report:
+        report = {
+            "mode": "model_zoo_kfold_v1",
+            "device": dev,
+            "torch": torch.__version__,
+            "k": k,
+            "seeds": list(seeds),
+            "folds": folds,
+            "fold_sizes": [len(f) for f in folds],
+            "protocol": "category-stratified group k-fold over physical clusters; fold i test, fold i+1 val (early stop only), rest train; recipe fixed a priori (no test-set tuning)",
+            "models": {},
+        }
+
+    def _flush() -> None:
+        _save_outside_json(out_path, report)
+
+    for key in models:
+        spec = MODEL_REGISTRY[key]
+        entry = report["models"].setdefault(key, {"hf_id": spec["id"], "license": spec["license"], "frozen": {}, "lora": {}})
+        try:
+            if not entry["frozen"]:
+                backend = load_backend(key, dev, local_files_only=local_files_only)
+                entry["text_max_tokens"] = backend.text_max_tokens
+                for i, f in enumerate(folds):
+                    res = _eval_suite(backend, data, query_cids=f, pools={"fold": f, "full182": all_cids})
+                    entry["frozen"][str(i)] = {
+                        "metrics": _strip(res),
+                        "rr_full_fold": dict(zip(f, res["fold/full"]["per_query_rr"])),
+                        "rr_full_182": dict(zip(f, res["full182/full"]["per_query_rr"])),
+                    }
+                del backend
+                torch.cuda.empty_cache() if dev == "cuda" else None
+                _flush()
+            if not spec["lora"]:
+                continue
+            for i in range(k):
+                for seed in seeds:
+                    cell = f"{i}/{seed}"
+                    if cell in entry["lora"]:
+                        continue
+                    fdata = dict(data)
+                    fdata["split"] = fold_split(folds, i)
+                    backend = load_backend(key, dev, local_files_only=local_files_only)
+                    info = train_lora(backend, fdata, seed=seed)
+                    te = fdata["split"]["test"]
+                    res = _eval_suite(backend, fdata, query_cids=te, pools={"fold": te, "full182": all_cids})
+                    info.pop("history", None)
+                    info["metrics"] = _strip(res)
+                    info["rr_full_fold"] = dict(zip(te, res["fold/full"]["per_query_rr"]))
+                    info["rr_full_182"] = dict(zip(te, res["full182/full"]["per_query_rr"]))
+                    entry["lora"][cell] = info
+                    print(f"[zoo-kfold {key}] fold {i} seed {seed}: fold-pool MRR {res['fold/full']['mrr']:.4f}", file=sys.stderr, flush=True)
+                    del backend
+                    torch.cuda.empty_cache() if dev == "cuda" else None
+                    _flush()
+        except Exception as exc:
+            entry["error"] = f"{type(exc).__name__}: {exc}"[:500]
+            print(f"[zoo-kfold {key}] ERROR {entry['error']}", file=sys.stderr, flush=True)
+        _flush()
+
+    report["summary"] = summarize_kfold(report, bootstrap=bootstrap)
+    _flush()
+    return report
+
+
+def _rr_to_r1(rr: float) -> float:
+    return 1.0 if rr >= 0.999 else 0.0
+
+
+def hierarchical_bootstrap(
+    a_by_seed: Sequence[Sequence[float]],
+    b_by_seed: Sequence[Sequence[float]],
+    *,
+    n_resamples: int = 5000,
+    seed: int = 42,
+) -> dict[str, Any]:
+    """Two-level bootstrap of mean(b - a): resample query clusters, then seeds of each side independently.
+
+    ``a_by_seed`` / ``b_by_seed`` are lists (one per seed; a frozen model is a single "seed") of per-cluster
+    scores in the same cluster order. Captures both query sampling and training-seed variance.
+    """
+    n = len(a_by_seed[0])
+    if any(len(r) != n for r in (*a_by_seed, *b_by_seed)):
+        raise ValueError("all score rows must share the same cluster order and length")
+    rng = Random(seed)
+    obs = mean(mean(col) for col in zip(*b_by_seed)) - mean(mean(col) for col in zip(*a_by_seed))
+    boots: list[float] = []
+    for _ in range(n_resamples):
+        idx = [rng.randrange(n) for _ in range(n)]
+        sa = [a_by_seed[rng.randrange(len(a_by_seed))] for _ in a_by_seed]
+        sb = [b_by_seed[rng.randrange(len(b_by_seed))] for _ in b_by_seed]
+        boots.append(mean(mean(r[i] for r in sb) - mean(r[i] for r in sa) for i in idx))
+    boots.sort()
+    lo, hi = boots[int(0.025 * (n_resamples - 1))], boots[int(0.975 * (n_resamples - 1))]
+    tail = sum(1 for m in boots if (m <= 0.0 if obs >= 0 else m >= 0.0))
+    p = min(1.0, max(1.0 / (n_resamples + 1), 2.0 * tail / n_resamples))
+    return {"n_clusters": n, "seeds": [len(a_by_seed), len(b_by_seed)], "delta_mean": round(obs, 4), "ci95_low": round(lo, 4), "ci95_high": round(hi, 4), "p_value": round(p, 6)}
+
+
+def holm_adjust(pvals: Mapping[str, float]) -> dict[str, float]:
+    items = sorted(pvals.items(), key=lambda kv: kv[1])
+    out: dict[str, float] = {}
+    running = 0.0
+    for i, (k, p) in enumerate(items):
+        running = max(running, min(1.0, (len(items) - i) * p))
+        out[k] = round(running, 6)
+    return out
+
+
+def summarize_kfold(report: Mapping[str, Any], *, bootstrap: int = 5000) -> dict[str, Any]:
+    """Pooled (all clusters) and per-fold summaries + paired bootstrap tests. Stdlib-only."""
+    folds: list[list[str]] = report["folds"]
+    order = [c for f in folds for c in f]
+    seeds = [str(s) for s in report["seeds"]]
+    out: dict[str, Any] = {"pools": {}, "model_vs_model": {}}
+    pooled: dict[str, dict[str, dict[str, list[float]]]] = {}
+    for pool in ("fold", "182"):
+        key_rr = "rr_full_fold" if pool == "fold" else "rr_full_182"
+        pooled[pool] = {}
+        rows: dict[str, Any] = {}
+        for m, e in report["models"].items():
+            fr = e.get("frozen") or {}
+            if len(fr) != len(folds):
+                continue
+            frozen_rr = {c: v for i in fr for c, v in fr[i][key_rr].items()}
+            row: dict[str, Any] = {"n": len(frozen_rr)}
+            row["frozen"] = {"mrr": round(mean(frozen_rr[c] for c in order), 4), "r1": round(mean(_rr_to_r1(frozen_rr[c]) for c in order), 4)}
+            per_fold_frozen = [mean(fr[str(i)][key_rr][c] for c in folds[i]) for i in range(len(folds))]
+            row["frozen"]["fold_mrr_mean_sd"] = [round(mean(per_fold_frozen), 4), round(pstdev(per_fold_frozen), 4)]
+            pooled[pool][m] = {"frozen": [frozen_rr[c] for c in order]}
+            lo = e.get("lora") or {}
+            complete = all(f"{i}/{s}" in lo for i in range(len(folds)) for s in seeds)
+            if lo and complete:
+                lora_rr = {c: mean(lo[f"{i}/{s}"][key_rr][c] for s in seeds) for i, f in enumerate(folds) for c in f}
+                per_fold = [mean(lora_rr[c] for c in folds[i]) for i in range(len(folds))]
+                seed_runs = [mean(lo[f"{i}/{s}"][key_rr][c] for i, f in enumerate(folds) for c in f) for s in seeds]
+                r1_seed = [mean(_rr_to_r1(lo[f"{i}/{s}"][key_rr][c]) for i, f in enumerate(folds) for c in f) for s in seeds]
+                row["lora"] = {
+                    "mrr": round(mean(lora_rr[c] for c in order), 4),
+                    "r1_mean_over_seeds": round(mean(r1_seed), 4),
+                    "fold_mrr_mean_sd": [round(mean(per_fold), 4), round(pstdev(per_fold), 4)],
+                    "seed_mrr_mean_sd": [round(mean(seed_runs), 4), round(pstdev(seed_runs), 4)],
+                }
+                row["lora_vs_frozen_mrr"] = paired_bootstrap_significance(
+                    [frozen_rr[c] for c in order], [lora_rr[c] for c in order], n_resamples=bootstrap
+                )
+                by_seed = [[lo[f"{i}/{s}"][key_rr][c] for i, f in enumerate(folds) for c in f] for s in seeds]
+                row["lora_vs_frozen_mrr_hier"] = hierarchical_bootstrap([[frozen_rr[c] for c in order]], by_seed, n_resamples=bootstrap)
+                pooled[pool][m]["lora"] = [lora_rr[c] for c in order]
+                pooled[pool][m]["lora_by_seed"] = by_seed
+            elif lo:
+                row["lora_partial_cells"] = len(lo)
+            rows[m] = row
+        out["pools"][pool] = rows
+    ref = "eg2"
+    for pool, models in pooled.items():
+        if ref not in models or "lora" not in models[ref]:
+            continue
+        cmp_rows: dict[str, Any] = {}
+        for m, d in models.items():
+            if m == ref or "lora" not in d:
+                continue
+            cmp_rows[f"{m}_lora_vs_eg2_lora"] = hierarchical_bootstrap(d["lora_by_seed"], models[ref]["lora_by_seed"], n_resamples=bootstrap)
+            cmp_rows[f"{m}_lora_vs_eg2_frozen"] = hierarchical_bootstrap(d["lora_by_seed"], [models[ref]["frozen"]], n_resamples=bootstrap)
+        if cmp_rows:
+            for k2, p in holm_adjust({k2: v["p_value"] for k2, v in cmp_rows.items()}).items():
+                cmp_rows[k2]["p_holm"] = p
+        out["model_vs_model"][pool] = cmp_rows
+    for pool, rows in out["pools"].items():
+        ps = {m: r["lora_vs_frozen_mrr_hier"]["p_value"] for m, r in rows.items() if "lora_vs_frozen_mrr_hier" in r}
+        for m, p in holm_adjust(ps).items():
+            rows[m]["lora_vs_frozen_mrr_hier"]["p_holm"] = p
+    return out
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Frozen vs identical-recipe LoRA comparison of same-size multimodal embedding models.")
     ap.add_argument("--models", default="eg2,siglip2-base,siglip2-so400m,clip-ko,jina-clip-v2")
@@ -506,12 +890,38 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--device", default="auto", choices=("auto", "cpu", "mps", "cuda"))
     ap.add_argument("--allow-download", action="store_true")
     ap.add_argument("--bootstrap", type=int, default=5000)
+    ap.add_argument("--probe", action="store_true", help="Lexical-shortcut / token-fairness probe (frozen all-182; EG2 LoRA 5-fold unless --no-lora)")
+    ap.add_argument("--kfold", type=int, default=0, help="Run category-stratified group k-fold (e.g. 5) instead of the fixed split; resumable")
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args(argv)
     keys = [k.strip() for k in args.models.split(",") if k.strip()]
     unknown = [k for k in keys if k not in MODEL_REGISTRY]
     if unknown:
         ap.error(f"unknown models: {unknown}; choose from {sorted(MODEL_REGISTRY)}")
+    if args.probe:
+        run_shortcut_probe(
+            models=keys,
+            catalog_dir=args.catalog,
+            workbook_path=args.workbook,
+            device=args.device,
+            local_files_only=not args.allow_download,
+            out_path=args.out,
+            lora_kfold_seed=None if args.no_lora else 2025,
+        )
+        return 0
+    if args.kfold:
+        run_model_zoo_kfold(
+            models=keys,
+            seeds=[int(s) for s in args.seeds.split(",") if s.strip()],
+            k=args.kfold,
+            catalog_dir=args.catalog,
+            workbook_path=args.workbook,
+            device=args.device,
+            local_files_only=not args.allow_download,
+            out_path=args.out,
+            bootstrap=args.bootstrap,
+        )
+        return 0
     run_model_zoo(
         models=keys,
         seeds=[int(s) for s in args.seeds.split(",") if s.strip()],
