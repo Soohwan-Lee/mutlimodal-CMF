@@ -29,7 +29,7 @@ PROSE_FALLBACK_FACETS: tuple[str, ...] = (
 DIAGNOSTIC_FACETS: tuple[str, ...] = STRUCTURED_DIAGNOSTIC_FACETS + PROSE_FALLBACK_FACETS
 
 _CLAUSE_SPLIT_RE = re.compile(r"[,.;/\n]+")
-_NEGATION_ENDINGS = r"(?:않으면서|않은데|않도록|않으며|않게|않은|않고|않아)"
+_NEGATION_ENDINGS = r"(?:않으면서|않은데|않도록|않으며|않게|않은|않는|않고|않아)"
 _NEGATION_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
         r"(?:(?P<context>[^\s,.;/\n]+(?:\s+[^\s,.;/\n]+){0,2})\s*(?:처럼|같이|같은)\s+)?"
@@ -48,6 +48,9 @@ _NEGATION_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(?:^|\s)안\s+(?P<stem>[^\s,.;/\n]{2,})(?=\s|$)"),
 )
 _CONTEXT_STOP_WORDS = frozenset({"같은", "느낌", "느낌의", "기구", "인상", "스타일", "분위기"})
+# A contrastive connective ("고급스럽지만 병원처럼 차갑지 않은") ends the positive part: the negation
+# context must not reach back across it, or the wanted word is penalized.
+_CONTRAST_ENDINGS = ("지만", "는데", "은데", "면서", "으며", "지마는")
 
 
 def _norm(value: str) -> str:
@@ -130,8 +133,16 @@ def parse_negated_clauses(query: str) -> ParsedNegation:
                 stem = (group_dict.get("stem") or "").strip()
                 if not stem and not context:
                     continue
-                clauses.append(match.group(0).strip())
-                spans.append(match.span())
+                start, end = match.span()
+                if context:
+                    words = context.split()
+                    cut = max((i + 1 for i, w in enumerate(words) if w.endswith(_CONTRAST_ENDINGS)), default=0)
+                    if cut:
+                        context = " ".join(words[cut:])
+                        ctx_start = match.start("context")
+                        start = working.find(words[cut], ctx_start) if cut < len(words) else match.start("stem")
+                clauses.append(working[start:end].strip())
+                spans.append((start, end))
                 for word in _words(context):
                     if len(word) >= 2 and word not in _CONTEXT_STOP_WORDS:
                         for form in _expand_korean_negated_stem(word):

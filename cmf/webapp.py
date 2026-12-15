@@ -597,7 +597,9 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
         path = parsed.path
         query = parse_qs(parsed.query)
 
-        if path == "/":
+        # "/" is the full researcher studio; "/personal" and "/team" are the participant-facing
+        # editions (same page, the client hides lab-only details and fixes the best configuration).
+        if path in ("/", "/personal", "/team"):
             self._serve_static("index.html")
             return
         if path.startswith("/static/"):

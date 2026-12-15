@@ -1185,6 +1185,13 @@ def diagnose_group_alignment(
                     f"{m1}와 {m2}의 표현은 다르지만({sim_desc}), "
                     f"같은 시편을 지목했습니다(일치도 {pick_jaccard:.2f})."
                 )
+            elif (p1 or p2) and not words_same and not picks_same:
+                # Different words and different picks: a real disagreement, not alignment.
+                kind = "different_words_different_picks"
+                summary = (
+                    f"{m1}와 {m2}는 표현({sim_desc})도, "
+                    f"선택한 시편(일치도 {pick_jaccard:.2f})도 다릅니다 — 실제 이견입니다."
+                )
             else:
                 kind = "aligned"
                 summary = (
@@ -1213,6 +1220,10 @@ def diagnose_group_alignment(
             )
             if term_splits:
                 ts = term_splits[0]
+                # A shared word that points at different specimens is the "same words, different picks"
+                # case even when the rest of the two briefs are worded differently.
+                if kind in ("aligned", "different_words_different_picks") and not picks_same:
+                    kind = "same_words_different_picks"
                 summary = (
                     f"{summary} [같은 단어 ‘{ts['term']}’: {m1}은(는) "
                     f"{'/'.join(ts['member_a_values'])}, {m2}은(는) {'/'.join(ts['member_b_values'])} 쪽을 골랐습니다]"

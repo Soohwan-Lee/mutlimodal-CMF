@@ -201,6 +201,9 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(diags[("M1", "M2")]["divergence_type"], "same_words_different_picks")
         self.assertEqual(diags[("M1", "M3")]["divergence_type"], "same_picks_different_reasons")
         self.assertEqual(diags[("M1", "M4")]["divergence_type"], "different_words_same_picks")
+        # Different words AND different picks must not be reported as "aligned".
+        self.assertEqual(diags[("M2", "M4")]["divergence_type"], "different_words_different_picks")
+        self.assertIn("실제 이견", diags[("M2", "M4")]["summary"])
 
         # Test different_words_same_picks explicitly with M2 vs another matching pick
         peer = session["peer_prediction_metrics"]

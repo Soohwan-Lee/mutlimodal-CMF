@@ -30,6 +30,60 @@
     initSession: null,
   };
 
+  // Participant-facing editions. "/personal" = Track A only, "/team" = Track B only.
+  // Same page as the researcher studio ("/"), with lab-only details hidden and the
+  // best-performing configuration fixed (see docs/editions.md).
+  const EDITION = (() => {
+    const p = window.location.pathname.replace(/\/+$/, "");
+    if (p === "/personal") return "personal";
+    if (p === "/team") return "team";
+    return null;
+  })();
+  const CLEAN = Boolean(EDITION);
+  const FACET_KO = { 외관느낌: "외관", 소재1: "소재", 소재유형: "소재 구성", 색상유형: "색", 표면처리: "표면", 카테고리: "분야" };
+
+  // Mirrors cmf.nlp_alignment.APPEARANCE_LABEL_KO so participants never see English catalog codes.
+  const APPEAR_KO = {
+    Glossy: "유광", Rough: "거친 표면", "Rubber-like": "고무 같은", Colorful: "다채색", "Stone-like": "석재 같은",
+    Graphic: "그래픽·패턴", Bio: "바이오 소재감", Brushed: "헤어라인", "Fabric-like": "패브릭 같은", "Wood-like": "우드 같은",
+    Composite: "복합 소재감", "Leather-like": "가죽 같은", Solid: "단색", Multi: "여러 색", Iridescence: "보는 각도에 따라 색 변화",
+    Matte: "무광", Metallic: "금속성", Pearl: "펄",
+  };
+
+  /** Short, human facet label: "플라스틱(Plastics) > ABS" -> "플라스틱", "Rubber-like" -> "고무 같은". */
+  function facetShort(v) {
+    const top = String(v || "").split(">")[0].replace(/\(.*?\)/g, "").trim();
+    const parts = top.split(/\s*,\s*/).filter(Boolean).map((x) => APPEAR_KO[x] || x);
+    return parts.slice(0, 2).join(", ");
+  }
+
+  /** Catalog code as printed on a sample tag: "뷰티:055" -> "뷰티 055". */
+  function tagCode(sid) {
+    return String(sid || "").replace(":", " ");
+  }
+
+  /** Korean particle by final consonant: josa("분야", "은", "는") -> "는". */
+  function josa(word, withBatchim, without) {
+    const code = String(word || "").charCodeAt(String(word || "").length - 1);
+    if (code < 0xac00 || code > 0xd7a3) return without;
+    return (code - 0xac00) % 28 ? withBatchim : without;
+  }
+
+  /** Catalog names often repeat themselves: "Posmac (Posmac)", "A (B) (A (B))". */
+  function cleanName(name) {
+    let n = String(name || "").trim();
+    for (let i = n.indexOf(" ("); i > 0; i = n.indexOf(" (", i + 1)) {
+      const head = n.slice(0, i);
+      if (n === `${head} (${head})`) return head;
+    }
+    const parts = n.match(/\(([^()]*)\)/g) || [];
+    for (const p of parts) if (n.split(p).length > 2) n = n.replace(` ${p}`, "");
+    // Korean name followed by an English gloss: keep the Korean ("페인트 코팅 (Paint Coating)" -> "페인트 코팅").
+    const ko = n.replace(/\s*\((?:[^()]|\([^()]*\))*[A-Za-z](?:[^()]|\([^()]*\))*\)\s*$/, "");
+    if (ko !== n && /[가-힣]/.test(ko) && !/[가-힣]/.test(n.slice(ko.length))) n = ko;
+    return n;
+  }
+
   /** Build an element. Children (strings/nodes/arrays) are appended as text-safe nodes. */
   function h(spec, attrs, ...kids) {
     const [tag, ...classes] = spec.split(".");
@@ -222,6 +276,7 @@
     same_words_different_picks: { label: "가짜 합의", sub: "같은 말 · 다른 선택", tone: "clay" },
     different_words_same_picks: { label: "가짜 이견", sub: "다른 말 · 같은 선택", tone: "ochre" },
     same_picks_different_reasons: { label: "숨은 이유 분기", sub: "같은 선택 · 다른 이유", tone: "ochre" },
+    different_words_different_picks: { label: "실제 이견", sub: "다른 말 · 다른 선택", tone: "clay" },
     aligned: { label: "정렬됨", sub: "말과 선택이 대체로 일치", tone: "sage" },
   };
   const APPROVAL = {
@@ -393,7 +448,9 @@
     const modeSel = $("#ind-mode");
     const current = modeSel.value || "raw";
     setKids(modeSel, modes.map((m) => h("option", { value: m }, modeLabel(m))));
-    const desiredMode = AUTH.initMode && modes.includes(AUTH.initMode) ? AUTH.initMode : current;
+    // Editions use the strongest available index: semantic fusion (EG2/LoRA caches) if loaded, else text+facet RRF.
+    const editionMode = CLEAN ? ["rrf_all", "rrf_metadata"].find((m) => modes.includes(m)) : null;
+    const desiredMode = AUTH.initMode && modes.includes(AUTH.initMode) ? AUTH.initMode : editionMode || current;
     modeSel.value = modes.includes(desiredMode) ? desiredMode : modes[0] || "raw";
 
     const keys = Object.keys(meta.facet_options || {});
@@ -788,7 +845,7 @@
 
   // ---- Renderers ------------------------------------------------------------
   function updateSearchLabel() {
-    setKids($("#ind-search-label"), A.search ? "근거 반영 재검색" : "검색");
+    setKids($("#ind-search-label"), A.search ? (CLEAN ? "다시 찾기" : "근거 반영 재검색") : CLEAN ? "찾기" : "검색");
   }
 
   function renderIndHeader() {
@@ -900,7 +957,7 @@
       );
     }
 
-    if (s && search && (s.condition !== indCondition() || s.retrieval_mode !== $("#ind-mode").value || Boolean(s.use_feedback_rerank) !== $("#ind-rerank").checked)) {
+    if (!CLEAN && s && search && (s.condition !== indCondition() || s.retrieval_mode !== $("#ind-mode").value || Boolean(s.use_feedback_rerank) !== $("#ind-rerank").checked)) {
       nodes.push(
         signal("slate", "alert", "검색 설정이 바뀌었습니다", h("p.signal__text", "실험 조건·검색 인덱스·재검색 반영 변경은 다음 검색 때 세션에 기록됩니다."))
       );
@@ -910,7 +967,16 @@
       const negs = search.detected_negations || [];
       const ignored = (s && s.ignored_negations) || [];
       const clauses = search.negation_clauses || [];
-      if (negs.length || ignored.length || clauses.length) {
+      if (CLEAN && negs.length) {
+        const shown = negs.filter((term, i) => !negs.slice(0, i).some((prev) => prev.slice(0, -1) === term.slice(0, -1)));
+        nodes.push(
+          h(
+            "div.quiet-note",
+            h("span", `‘${shown.slice(0, 3).join("’, ‘")}’ 느낌은 빼고 찾았어요.`),
+            shown.map((term) => h("button.link-btn", { type: "button", data: { action: "neg-toggle", mode: "ignore", term }, title: "이 단어는 빼지 않기" }, `‘${term}’ 다시 포함`))
+          )
+        );
+      } else if (!CLEAN && (negs.length || ignored.length || clauses.length)) {
         nodes.push(
           signal(
             "clay",
@@ -940,6 +1006,22 @@
 
       const nudges = search.ambiguity_nudges || [];
       nudges.forEach((n) => {
+        if (CLEAN) {
+          nodes.push(
+            h(
+              "div.clarify",
+              h("p.clarify__q", `‘${n.term}’${josa(n.term, "은", "는")} 어느 쪽에 가까운가요?`),
+              h(
+                "div.clarify__opts",
+                (n.options || []).map((o) =>
+                  h("button.clarify__opt", { type: "button", data: { action: "clarify-facet", facet: n.facet, value: o.value, term: n.term } }, o.label)
+                ),
+                h("span.clarify__skip", "골라도 되고, 넘어가도 됩니다")
+              )
+            )
+          );
+          return;
+        }
         nodes.push(
           signal(
             "ochre",
@@ -964,7 +1046,7 @@
       });
 
       const exp = search.expansion_suggestions;
-      if (exp && exp.terms && exp.terms.length) {
+      if (!CLEAN && exp && exp.terms && exp.terms.length) {
         const keep = new Set(indCfg().keep_terms);
         nodes.push(
           h(
@@ -1003,7 +1085,29 @@
     setKids($("#ind-signals"), nodes);
   }
 
+  /** Participant edition: photo, name, the one differing quality, a short description. */
+  function cleanPairSide(letter, card, pair) {
+    const focus = A.focus && A.focus.side === letter ? A.focus : null;
+    const idx = letter === "A" ? 0 : 1;
+    const diff = Object.entries(pair.differing_facets || {});
+    return h(
+      "article.pair-card.pair-card--clean",
+      frame(card, { pinSide: letter, focus }),
+      h(
+        "div.pair-card__caption",
+        h("span.pair-card__letter", letter),
+        h("div.grow", h("div.spec__name", cleanName(card.name) || ""), h("div.spec__tag", tagCode(card.specimen_id))),
+        h("button.link-btn", { type: "button", data: { action: "inspect", sid: card.specimen_id, ctx: "ind", side: letter } }, "자세히")
+      ),
+      diff.length
+        ? h("p.pair-card__diff", diff.map(([facet, vals]) => h("span", h("b", `${FACET_KO[facet] || facet} `), facetShort(vals[idx]))))
+        : null,
+      h("p.pair-card__text", card.affective_text || "")
+    );
+  }
+
   function pairSide(letter, card, pair) {
+    if (CLEAN) return cleanPairSide(letter, card, pair);
     const focus = A.focus && A.focus.side === letter ? A.focus : null;
     const missing = card.missing_fields || [];
     return h(
@@ -1156,6 +1260,37 @@
       )
     );
 
+    if (CLEAN) {
+      // Plain-language framing of the same pair; the lab view keeps the structured axis.
+      if (aside.firstChild && aside.firstChild.classList && aside.firstChild.classList.contains("badge")) aside.firstChild.remove();
+      const facetName = diff.length === 1 ? FACET_KO[diff[0][0]] || diff[0][0] : null;
+      const sameList = shared.map(([k]) => FACET_KO[k]).filter(Boolean).slice(0, 3);
+      const prompt = facetName
+        ? `${facetName}만 다른 두 시편입니다. 원하는 느낌에 더 가까운 쪽은?`
+        : "원하는 느낌에 더 가까운 쪽은 어느 쪽인가요?";
+      const reasonInput = $("#ind-pair-reason", decision);
+      if (reasonInput) reasonInput.placeholder = "왜 그쪽인가요? 한 줄이면 충분합니다";
+      const labels = $$(".field__label", decision);
+      if (labels[0]) labels[0].textContent = "고른 이유";
+      if (labels[1]) labels[1].textContent = "사진에서 눈여겨본 곳 (선택)";
+      const readout = $(".focus-readout", decision);
+      if (readout && !A.focus) setKids(readout, icon("crosshair"), "사진에서 눈여겨본 곳을 누르면 함께 기록됩니다.");
+      $$("[data-action='pair-choose']", decision).forEach((btn) => {
+        const c = btn.dataset.choice;
+        if (c === "A" || c === "B") setKids(btn, `${c}가 더 가까움`, h("kbd.kbd-hint", c === "A" ? "1" : "2"));
+      });
+      const veil = $(".gate__veil", gate);
+      if (veil) setKids(veil, h("strong", icon("lock"), "AI가 추측한 기준은 고른 뒤에 보여 드립니다"), h("p", "먼저 내 눈으로 판단하기 위해서입니다."));
+      setKids(
+        stage,
+        h("p.pair-prompt", prompt),
+        sameList.length ? h("p.pair-same", `${sameList.join(", ")}${josa(sameList[sameList.length - 1], "은", "는")} 두 시편이 같습니다.`) : null,
+        h("div.pair-grid", pairSide("A", a, pair), pairSide("B", b, pair)),
+        decision,
+        gate
+      );
+      return;
+    }
     setKids(stage, h("p.pair-prompt", pair.question_prompt || "어느 쪽 시편이 브리프에 더 가깝습니까?"), axis, h("div.pair-grid", pairSide("A", a, pair), pairSide("B", b, pair)), decision, gate);
   }
 
@@ -1321,6 +1456,7 @@
     const uSources = candidate.union_sources || [];
     const hasVisualUnion = uSources.includes("visual") && !uSources.includes("text");
     const hasComposed = uSources.includes("composed");
+    if (CLEAN) return cleanSpecCard(candidate, { sid, card, cls, pinned, rejected, queued, rightTag });
     return h(
       cls,
       { data: { sid } },
@@ -1359,6 +1495,68 @@
             : h("button.btn.btn--sm.btn--quiet", { type: "button", data: { action: "inspect", sid, ctx: "ind" } }, "상세")
         )
       )
+    );
+  }
+
+  /** Participant edition card: photo first, name, two plain facts, quiet actions. */
+  function cleanSpecCard(candidate, o) {
+    const { sid, card, cls, pinned, rejected, queued, rightTag } = o;
+    const f = card.observed_facets || {};
+    const facts = ["외관느낌", "소재1", "색상유형"]
+      .filter((k) => f[k])
+      .slice(0, 2)
+      .map((k) => h("span.spec__fact", facetShort(f[k])));
+    const check = candidate.constraint_check;
+    const clash = check && check.status === "violated";
+    return h(
+      `${cls}.spec--clean`,
+      { data: { sid } },
+      h(
+        "button.spec__inspect",
+        { type: "button", data: { action: "inspect", sid, ctx: "ind" }, title: "자세히 보기" },
+        frame(card, { tagRight: rightTag })
+      ),
+      h(
+        "div.spec__body",
+        h("div.spec__name", { role: "button", tabindex: "0", data: { action: "inspect", sid, ctx: "ind" } }, cleanName(card.name) || sid),
+        facts.length ? h("div.spec__facts", facts) : null,
+        h("div.spec__tag", h("span", tagCode(sid)), clash ? h("span.spec__warn", "조건과 다름") : null),
+        h(
+          "div.spec__btns.spec__btns--clean",
+          h(`button.icon-btn${pinned ? ".is-on" : ""}`, { type: "button", data: { action: "ind-act", act: pinned ? "unpin" : "pin", sid }, title: pinned ? "모아두기 해제" : "마음에 듦 — 모아두기", "aria-label": "모아두기" }, icon("pin"), h("span", pinned ? "모아둠" : "좋아요")),
+          h(`button.icon-btn${rejected ? ".is-on" : ""}`, { type: "button", data: { action: "ind-act", act: rejected ? "unreject" : "reject", sid }, title: rejected ? "제외 해제" : "이런 건 아님 — 제외", "aria-label": "제외" }, icon("reject"), h("span", rejected ? "제외됨" : "아님")),
+          h(`button.icon-btn${queued ? ".is-on" : ""}`, { type: "button", disabled: queued, data: { action: "ind-act", act: "physical_check", sid }, title: "실물로 확인할 목록에 추가", "aria-label": "실물 확인" }, icon("scan"), h("span", queued ? "확인 대기" : "실물"))
+        )
+      )
+    );
+  }
+
+  /** Participant edition evidence note: which samples, what they share, what to double-check. */
+  function cleanEvidence(search) {
+    const top = (search.candidates || []).slice(0, 3);
+    if (!top.length) return null;
+    const shared = [];
+    for (const k of ["외관느낌", "소재1"]) {
+      const vals = top.map((c) => facetShort((c.card.observed_facets || {})[k])).filter(Boolean);
+      if (vals.length === top.length && new Set(vals).size === 1) shared.push(`${FACET_KO[k]}${josa(FACET_KO[k], "은", "는")} 모두 ‘${vals[0]}’`);
+    }
+    const conflicts = top.filter((c) => (c.cross_modal_conflicts || []).length).length;
+    return h(
+      "aside.evidence-note",
+      h("div.evidence-note__label", "이 결과를 고른 근거"),
+      h(
+        "ol.evidence-note__list",
+        top.map((c) =>
+          h(
+            "li",
+            h("button.link-btn", { type: "button", data: { action: "inspect", sid: c.card.specimen_id, ctx: "ind" } }, cleanName(c.card.name) || c.card.specimen_id),
+            (c.matched_terms || []).length ? h("span.evidence-note__why", `설명에 ‘${c.matched_terms.slice(0, 2).join("’, ‘")}’`) : null
+          )
+        )
+      ),
+      shared.length ? h("p.evidence-note__text", `상위 3개의 공통점: ${shared.join(", ")}.`) : null,
+      conflicts ? h("p.evidence-note__text.evidence-note__text--caution", `${conflicts}개는 사진과 설명의 인상이 달라 실물 확인을 권합니다.`) : null,
+      h("p.evidence-note__foot", "카탈로그 설명과 사진만 근거로 합니다. 물성 수치는 실측이 아니라 설명에서 읽은 값입니다.")
     );
   }
 
@@ -1420,7 +1618,9 @@
     const unionInfo = search.union_sources || null;
     setKids(
       $("#ind-rag"),
-      rag
+      CLEAN
+        ? cleanEvidence(search)
+        : rag
         ? h(
             "div.rag-card",
             h(
@@ -1675,6 +1875,22 @@
       return;
     }
     ribbon.hidden = false;
+    if (CLEAN) {
+      const plain = {
+        SYNC: ["표시한 것을 반영해 다시 정렬할 수 있어요.", "다시 정렬"],
+        "STEP 02": A.view === "compare"
+          ? ["둘 중 원하는 느낌에 더 가까운 쪽을 고르세요. 이유를 한 줄 남기면 나중에 기준을 정리할 때 쓰입니다.", null]
+          : ["마음에 드는 것과 아닌 것을 몇 개 표시했다면, 둘씩 비교하며 기준을 좁혀 보세요.", "둘씩 비교하기"],
+        "STEP 03": ["기준이 어느 정도 잡혔다면, 처음 보는 시편으로 그 기준이 맞는지 확인해 보세요.", "확인하러 가기"],
+        EXPORT: ["기준이 정리됐습니다. 브리프로 저장해 팀과 나눌 수 있어요.", "브리프 저장"],
+      }[tag] || [msg, null];
+      if (cta && plain[1]) {
+        const ic = cta.querySelector("svg");
+        setKids(cta, ic, plain[1]);
+      }
+      setKids(ribbon, h("p.next-ribbon__text", plain[0]), cta);
+      return;
+    }
     setKids(ribbon, h("p.next-ribbon__text", h("span.next-ribbon__tag", tag), msg), cta);
   }
 
@@ -2324,8 +2540,15 @@
   // ---- Step 3 · reveal & diagnosis -------------------------------------------
   function quadrant(d) {
     const hasSem = d.semantic_similarity !== null && d.semantic_similarity !== undefined;
-    const wordsSame = Number(d.lexical_similarity) >= LEX_SAME || (hasSem && Number(d.semantic_similarity) >= 0.64);
-    const picksSame = Number(d.pick_jaccard) >= PICK_SAME;
+    // The server's verdict wins (it also counts a shared word used for different specimens).
+    const byType = {
+      aligned: [true, true],
+      same_words_different_picks: [true, false],
+      different_words_same_picks: [false, true],
+      different_words_different_picks: [false, false],
+    }[d.divergence_type];
+    const wordsSame = byType ? byType[0] : Number(d.lexical_similarity) >= LEX_SAME || (hasSem && Number(d.semantic_similarity) >= 0.64);
+    const picksSame = byType ? byType[1] : Number(d.pick_jaccard) >= PICK_SAME;
     const cell = (ws, ps, label) => h(`div.quad__cell${ws === wordsSame && ps === picksSame ? ".is-hit" : ""}`, label);
     return h(
       "div",
@@ -2346,7 +2569,86 @@
     );
   }
 
+  /** Team edition thumbnail: photo + specimen name instead of the catalog id. */
+  function cleanThumb(sid, ctx = "grp") {
+    const card = cardCache.get(sid) || { specimen_id: sid };
+    return h(
+      "button.thumb.thumb--clean",
+      { type: "button", data: { action: "inspect", sid, ctx }, title: "자세히 보기" },
+      frame(card, { small: true }),
+      h("span.thumb__name", cleanName(card.name) || sid),
+      h("span.thumb__code", tagCode(sid))
+    );
+  }
+
+  const DIVERGENCE_PLAIN = {
+    same_words_different_picks: "비슷한 말로 설명했지만, 고른 시편은 다릅니다.",
+    different_words_same_picks: "표현은 달랐지만 같은 시편을 골랐습니다. 실제로는 같은 생각일 수 있습니다.",
+    same_picks_different_reasons: "같은 시편을 골랐지만, 고른 이유가 다릅니다.",
+    different_words_different_picks: "표현도 고른 시편도 다릅니다. 서로 다른 방향을 생각하고 있습니다.",
+    aligned: "말과 고른 시편이 대체로 같습니다.",
+  };
+
+  /** Team edition diagnosis: one plain sentence, where they split, what to look at together. */
+  function cleanDiagnosisCard(d, queueIds) {
+    const meta = DIVERGENCE[d.divergence_type] || { label: d.divergence_type, tone: "" };
+    const a = memberName(d.member_a);
+    const b = memberName(d.member_b);
+    const ts = (d.shared_term_splits || [])[0];
+    const sentence = ts
+      ? `둘 다 ‘${ts.term}’${josa(ts.term, "이라고", "라고")} 했지만, ${a}${josa(a, "은", "는")} ${ts.member_a_values.join(", ")} 쪽을, ${b}${josa(b, "은", "는")} ${ts.member_b_values.join(", ")} 쪽을 골랐습니다.`
+      : DIVERGENCE_PLAIN[d.divergence_type] || d.summary;
+    const splits = ((d.lexicon_bridge && d.lexicon_bridge.divergent_facets) || []).filter((df) => FACET_KO[df.facet] && df.facet !== "카테고리");
+    const bp = d.boundary_pair;
+    const confirmations = Object.entries(d.confirmations || {});
+    const picks = (label, ids) => (ids && ids.length ? h("div.diag-clean__picks", h("span.diag-clean__who", label), h("div.thumbs", ids.map((sid) => cleanThumb(sid)))) : null);
+    return h(
+      `article.diag-clean${meta.tone ? `.diag-clean--${meta.tone}` : ""}`,
+      h("div.diag-clean__head", h("span.diag-clean__type", meta.label), h("span.diag-clean__pair", `${a}와 ${b}`)),
+      h("p.diag-clean__sentence", sentence),
+      splits.length
+        ? h(
+            "dl.diag-clean__split",
+            splits.map((df) => [
+              h("dt", `${FACET_KO[df.facet]}에서 갈림`),
+              h("dd", h("span", `${a}: ${facetShort(df.member_a)}`), h("span", `${b}: ${facetShort(df.member_b)}`)),
+            ])
+          )
+        : null,
+      h("div.diag-clean__grid", picks(`${a}만 고름`, d.only_a_picks), picks(`${b}만 고름`, d.only_b_picks), picks("둘 다 고름", d.shared_picks)),
+      bp
+        ? h(
+            "div.diag-clean__boundary",
+            h("p.diag-clean__label", "이 둘을 실물로 나란히 보면 기준을 정하기 쉽습니다"),
+            h("div.thumbs", cleanThumb(bp.first_id), cleanThumb(bp.second_id)),
+            h(
+              "div.row",
+              [bp.first_id, bp.second_id].map((sid) =>
+                h(
+                  `button.link-btn${queueIds.has(sid) ? ".is-on" : ""}`,
+                  { type: "button", disabled: queueIds.has(sid), data: { action: "grp-physical", sid, reason: `${d.diagnosis_id} 경계 실물 확인` } },
+                  queueIds.has(sid) ? `${cleanName((cardCache.get(sid) || {}).name) || sid}: 실물 확인 목록에 있음` : `${cleanName((cardCache.get(sid) || {}).name) || sid} 실물로 확인하기`
+                )
+              )
+            )
+          )
+        : null,
+      confirmations.length
+        ? h("ul.diag-clean__confirm", confirmations.map(([mid, c]) => h("li", `${memberName(mid)}: ${(APPROVAL[c.status] || [c.status])[0]}`, c.note ? `. ${c.note}` : "")))
+        : null,
+      h(
+        "div.diag__review",
+        h("input.input.input--sm", { type: "text", value: B.diagNotes[d.diagnosis_id] || "", placeholder: "이 해석이 맞나요? 메모를 남겨 주세요", "aria-label": "진단 메모", data: { role: "diag-note", diag: d.diagnosis_id } }),
+        h("button.btn.btn--sm", { type: "button", data: { action: "diag-confirm", diag: d.diagnosis_id, status: "user_approved" } }, "맞아요"),
+        h("button.btn.btn--sm", { type: "button", data: { action: "diag-confirm", diag: d.diagnosis_id, status: "user_edited" } }, "고쳐서 동의"),
+        h("button.btn.btn--sm", { type: "button", data: { action: "diag-confirm", diag: d.diagnosis_id, status: "user_rejected" } }, "아니에요"),
+        h("button.btn.btn--sm.btn--primary", { type: "button", data: { action: "diag-draft", diag: d.diagnosis_id } }, "규칙 초안 만들기")
+      )
+    );
+  }
+
   function diagnosisCard(d, queueIds) {
+    if (CLEAN) return cleanDiagnosisCard(d, queueIds);
     const meta = DIVERGENCE[d.divergence_type] || { label: d.divergence_type, sub: "", tone: "" };
     const [apLabel, apTone] = APPROVAL[d.approval_state] || [d.approval_state, ""];
     const bp = d.boundary_pair;
@@ -2502,6 +2804,39 @@
     const queue = v.physical_check_queue || [];
     const queueIds = new Set(queue.map((q) => q.specimen_id));
     const diags = v.diagnosis_items || [];
+
+    if (CLEAN) {
+      // Order: real splits first, then the rest; members' answers side by side above.
+      const rank = { same_words_different_picks: 0, different_words_different_picks: 1, same_picks_different_reasons: 2, different_words_same_picks: 3, aligned: 4 };
+      const ordered = [...diags].sort((x, y) => (rank[x.divergence_type] ?? 9) - (rank[y.divergence_type] ?? 9));
+      setKids(aside, v.auth_role === "member" ? null : h("button.btn.btn--sm", { type: "button", data: { action: "grp-reveal" }, title: "제출이 바뀌었을 때 다시 비교합니다" }, icon("refresh"), "다시 비교"));
+      setKids(
+        box,
+        h(
+          "div.reveal-cols",
+          v.members
+            .filter((m) => v.submissions[m.member_id])
+            .map((m) => {
+              const sub = v.submissions[m.member_id];
+              return h(
+                "div.reveal-col",
+                h("div.reveal-col__who", h("strong", m.display_name), h("span", m.role)),
+                h("p.reveal-col__brief", `“${sub.brief_text || "(설명 없음)"}”`),
+                (sub.project_fit_picks || []).length ? h("div.thumbs", sub.project_fit_picks.map((sid) => cleanThumb(sid))) : h("p.hint", "고른 시편 없음")
+              );
+            })
+        ),
+        h("h3.reveal-section", "어디서 갈렸나"),
+        ordered.length ? h("div.diag-list", ordered.map((d) => diagnosisCard(d, queueIds))) : emptyState("비교할 구성원 쌍이 없습니다."),
+        queue.length
+          ? [
+              h("h3.reveal-section", `실물로 같이 볼 시편 · ${queue.length}`),
+              h("div.thumbs", queue.map((q) => cleanThumb(q.specimen_id))),
+            ]
+          : null
+      );
+      return;
+    }
 
     setKids(
       box,
@@ -3846,6 +4181,59 @@
     AUTH.initView = (params.get("view") || "").trim() || null;
     AUTH.initStep = Number(params.get("step") || 0) || 0;
     AUTH.initSession = (params.get("session") || "").trim() || null;
+    if (EDITION) {
+      document.documentElement.dataset.edition = EDITION;
+      AUTH.initTrack = EDITION === "team" ? "grp" : "ind";
+      // Best offline configuration: clarify + single-facet pairs + locked hypothesis committee.
+      if (EDITION === "personal" && !AUTH.initCondition) AUTH.initCondition = "hypothesis_committee";
+      document.title = EDITION === "team" ? "팀 기준 맞추기 | CMF 스튜디오" : "소재 탐색 | CMF 스튜디오";
+      if (EDITION === "team") {
+        const steps = ["팀 만들기", "각자 고르기", "함께 열어보기", "팀 규칙", "새 시편으로 확인"];
+        $$("#grp-stepper .step").forEach((b, i) => {
+          const lbl = b.querySelector(".step__label");
+          if (lbl && steps[i]) lbl.firstChild.textContent = steps[i];
+        });
+        const gh = $(".grp-header .hint");
+        if (gh) gh.textContent = "각자 다른 사람 답을 보지 않고 먼저 고른 뒤, 한꺼번에 열어 같은 말을 다르게 쓰고 있지는 않은지 확인합니다.";
+        const rv = $("#grp-reveal");
+        const rh = rv ? rv.closest(".surface-card") : null;
+        if (rh) {
+          const t = $(".surface-card__title", rh);
+          if (t) t.textContent = "함께 열어보기";
+          const hh = $(".surface-card__head .hint", rh);
+          if (hh) hh.textContent = "아래 해석은 시스템의 추측입니다. 맞는지는 팀이 직접 정합니다.";
+        }
+      }
+      if (EDITION === "personal") {
+        const sub = $(".hero-stage__sub");
+        if (sub) sub.textContent = "느낌을 평소 말로 적어 주세요. 피하고 싶은 인상도 같이 적으면 됩니다. 참고 사진이 있으면 함께 올려도 좋아요.";
+        const ta = $("#ind-raw-brief");
+        if (ta) ta.placeholder = "예: 차분하고 고급스럽지만 병원 기구처럼 차갑지는 않은 손잡이";
+        const lbl = $("#ind-settings-toggle > span:not(.pill-count)");
+        if (lbl) lbl.textContent = "조건 추가";
+        const st = $("#ind-starters .starters__label");
+        if (st) st.textContent = "이런 식으로 써도 됩니다";
+        const tabs = { explore: "결과", compare: "둘씩 비교", verify: "기준 확인·저장" };
+        $$("#ind-subnav .subnav__tab").forEach((b) => {
+          const s0 = b.querySelector("span:not(.subnav__badge)");
+          if (s0 && tabs[b.dataset.view]) s0.textContent = tabs[b.dataset.view];
+        });
+        const tt = $("#ind-transfer-title");
+        if (tt) tt.textContent = "처음 보는 시편으로 기준 확인하기";
+        const th = tt && tt.parentElement ? $(".hint", tt.parentElement) : null;
+        if (th) th.textContent = "추천 점수 없이 새 시편 쌍을 보여 드립니다. 정리한 기준대로 고를 수 있는지 확인하고 브리프로 저장하세요.";
+        const pt = $("#ind-pair-title");
+        if (pt) pt.textContent = "둘씩 비교하기";
+        const ph = $("#ind-pair-panel .surface-card__head .hint");
+        if (ph) ph.textContent = "한 가지만 다른 두 시편을 보여 드립니다. 여러 번 고르면 내가 무엇을 기준으로 보는지 드러납니다.";
+        const pl = $(".prop-pills__label");
+        if (pl) pl.textContent = "마감";
+        const strat = $('#ind-tray-tabs [data-tray="stratified"]');
+        if (strat && strat.firstChild) strat.firstChild.textContent = "대표와 경계";
+        const all = $('#ind-tray-tabs [data-tray="all"]');
+        if (all && all.firstChild) all.firstChild.textContent = "추천순";
+      }
+    }
 
     setTrack(AUTH.initTrack || localStorage.getItem(LS_TRACK) || "ind");
     if (AUTH.initCondition) {

@@ -230,6 +230,15 @@ class RetrievalEngineTests(unittest.TestCase):
             any({p.first_id, p.second_id} == {"가전:1", "뷰티:1"} for p in pairs)
         )
 
+    def test_negation_context_stops_at_contrastive_connective(self):
+        parsed = parse_negated_clauses("차분하고 고급스럽지만 병원 기구처럼 차갑지 않은 손잡이")
+        self.assertNotIn("고급스럽지만", parsed.avoid_terms)
+        self.assertIn("고급스럽지만", parsed.positive_query)
+        self.assertIn("병원", parsed.avoid_terms)
+        self.assertIn("차갑", parsed.avoid_terms)
+        self.assertEqual(parsed.clauses, ("병원 기구처럼 차갑지 않은",))
+        self.assertIn("번쩍", parse_negated_clauses("따뜻하지만 번쩍이지 않는 플라스틱").avoid_terms)
+
     def test_extended_korean_negations_and_short_avoid_boundaries(self):
         parsed = parse_negated_clauses("차분한 무광, 너무 번들거리면 싫고, 유광은 빼고, 차갑지 않은데")
         self.assertIn("차분한 무광", parsed.positive_query)
