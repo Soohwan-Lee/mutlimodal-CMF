@@ -938,6 +938,31 @@
         );
       }
 
+      const nudges = search.ambiguity_nudges || [];
+      nudges.forEach((n) => {
+        nodes.push(
+          signal(
+            "ochre",
+            "crosshair",
+            `‘${n.term}’ — 어떤 뜻인가요?`,
+            [
+              h("p.signal__text", `${n.prompt} 하나를 누르면 유지 조건으로 걸고 다시 검색합니다. 건너뛰어도 됩니다.`),
+              h(
+                "div.chips",
+                (n.options || []).map((o) =>
+                  h(
+                    "button.chip.chip--static",
+                    { type: "button", data: { action: "clarify-facet", facet: n.facet, value: o.value, term: n.term }, title: `${n.facet}=${o.value} 유지` },
+                    `${o.label} `,
+                    h("span.mono", `· ${o.count}`)
+                  )
+                )
+              ),
+            ]
+          )
+        );
+      });
+
       const exp = search.expansion_suggestions;
       if (exp && exp.terms && exp.terms.length) {
         const keep = new Set(indCfg().keep_terms);
@@ -2376,6 +2401,18 @@
                 : null
             )
           : null,
+        (d.shared_term_splits || []).length
+          ? h(
+              "div.nlp-box.nlp-box--clay",
+              h("span.eyebrow", "같은 단어, 다른 시편 · 카탈로그 근거"),
+              d.shared_term_splits.map((ts) =>
+                h(
+                  "p.nlp-box__line",
+                  `‘${ts.term}’ — ${d.member_a}: ${ts.member_a_values.join(" / ")} · ${d.member_b}: ${ts.member_b_values.join(" / ")} (카탈로그 ${ts.catalog_specimens_using_term}개 시편이 이 단어를 서로 다른 외관·소재에 사용)`
+                )
+              )
+            )
+          : null,
         bp
           ? h(
               "div.diag__boundary",
@@ -3148,6 +3185,7 @@
       const ok = await indAction(el.dataset.mode === "restore" ? "restore_negation" : "ignore_negation", { term: el.dataset.term });
       if (ok) await runIndSearch();
     },
+    "clarify-facet": (el) => setFacet("keep", el.dataset.facet, el.dataset.value),
     "exp-add": (el) => indAction("add_keep_term", { term: el.dataset.term, reason: `제안어 채택 (${el.dataset.sources || ""})` }),
     "tray-tab": (el) => {
       A.tray = el.dataset.tray;

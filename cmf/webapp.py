@@ -38,6 +38,7 @@ from cmf.properties import (
     parse_property_query,
     score_property_compatibility,
 )
+from cmf.nlp_alignment import detect_query_ambiguity
 from cmf.rag import build_multimodal_rag_grounding
 from cmf.retrieval import (
     CMFSearchEngine,
@@ -1088,6 +1089,13 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
             cards=self.context.cards,
             property_profiles=self.context.property_profiles,
         )
+        # Ambiguity nudge: words used across many different appearances/materials in this catalog get 1-click
+        # clarifying facet options. Facets the user already fixed are not asked about again.
+        payload["ambiguity_nudges"] = detect_query_ambiguity(
+            raw_brief,
+            self.context.cards,
+            skip_facets=list((session.get("keep_facets") or {}).keys()),
+        )
         payload["latency_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
         return payload, [p.to_dict() for p in pairs]
 
@@ -1246,6 +1254,8 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                         "retrieval_mode": session["retrieval_mode"],
                         "use_feedback_rerank": session["use_feedback_rerank"],
                         "latency_ms": search_dict.get("latency_ms"),
+                        "ambiguity_terms": [n["term"] for n in search_dict.get("ambiguity_nudges", ())],
+                        "keep_facets": dict(session.get("keep_facets") or {}),
                     },
                 )
                 self._send_json(

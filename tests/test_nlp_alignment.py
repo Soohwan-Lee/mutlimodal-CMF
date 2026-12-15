@@ -164,3 +164,50 @@ class NlpAlignmentTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class QueryAmbiguityNudgeTests(unittest.TestCase):
+    def setUp(self):
+        looks = ["Glossy", "Rough", "Rubber-like", "Glossy,Rough", "Stone-like", "Rough", "Rubber-like", "Glossy", "Stone-like", "Rubber-like", "Stone-like"]
+        self.cards = {
+            f"가전:{i}": _card(f"가전:{i}", "부드러운 질감이 돋보이는 표면", 외관느낌=look, 소재1="플라스틱 > ABS")
+            for i, look in enumerate(looks, 1)
+        }
+        for i in range(1, 9):
+            sid = f"생활:{i}"
+            self.cards[sid] = _card(sid, "오렌지 톤 우드 나뭇결", 외관느낌="Wood-like", 소재1="친환경 > 우드")
+
+    def test_flags_spread_term_with_filterable_options(self):
+        from cmf.nlp_alignment import detect_query_ambiguity
+
+        nudges = detect_query_ambiguity("부드러운 질감의 무광", self.cards)
+        terms = {n["term"] for n in nudges}
+        self.assertIn("질감", terms)
+        nudge = next(n for n in nudges if n["term"] == "질감")
+        self.assertEqual(nudge["facet"], "외관느낌")
+        self.assertTrue(nudge["prior_audit_ambiguous"])
+        values = [o["value"] for o in nudge["options"]]
+        self.assertGreaterEqual(len(values), 3)
+        self.assertIn("Glossy", values)  # atom split from "Glossy,Rough"
+        self.assertTrue(all(o["count"] >= 3 for o in nudge["options"]))
+
+    def test_grounded_term_and_fixed_facet_are_not_asked(self):
+        from cmf.nlp_alignment import detect_query_ambiguity
+
+        self.assertEqual(detect_query_ambiguity("우드 나뭇결", self.cards), [])
+        skipped = detect_query_ambiguity("질감", self.cards, skip_facets=["외관느낌", "소재1"])
+        self.assertEqual(skipped, [])
+        self.assertEqual(detect_query_ambiguity("", self.cards), [])
+
+    def test_shared_term_referent_split_reports_disjoint_looks(self):
+        from cmf.nlp_alignment import find_shared_term_referent_splits
+
+        glossy = [sid for sid, c in self.cards.items() if c.observed_facets().get("외관느낌") == "Glossy"]
+        rough = [sid for sid, c in self.cards.items() if c.observed_facets().get("외관느낌") == "Rough"]
+        splits = find_shared_term_referent_splits("질감이 좋은", glossy, "질감 살린", rough, self.cards)
+        self.assertEqual([s["term"] for s in splits], ["질감"])
+        self.assertEqual(splits[0]["member_a_values"], ["유광·광택"])
+        self.assertEqual(splits[0]["member_b_values"], ["거친 표면"])
+        # Overlapping looks or no shared ambiguous word -> no split claimed.
+        self.assertEqual(find_shared_term_referent_splits("질감", glossy, "질감", glossy, self.cards), [])
+        self.assertEqual(find_shared_term_referent_splits("우드", glossy, "우드", rough, self.cards), [])

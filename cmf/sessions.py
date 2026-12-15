@@ -21,6 +21,7 @@ from cmf.nlp_alignment import (
     compute_alignment_trajectory,
     detect_scope_aspect_conflicts,
     extract_cmf_claims,
+    find_shared_term_referent_splits,
 )
 from cmf.retrieval import (
     evaluate_constraints,
@@ -1203,6 +1204,19 @@ def diagnose_group_alignment(
                 if kind == "aligned":
                     kind = "same_words_different_picks"
                 summary = f"{summary} [구조 충돌: {scope_conflicts[0]['summary']}]"
+            term_splits = find_shared_term_referent_splits(
+                " ".join([brief1, *(reasons1.values())]),
+                sorted(p1),
+                " ".join([brief2, *(reasons2.values())]),
+                sorted(p2),
+                cards,
+            )
+            if term_splits:
+                ts = term_splits[0]
+                summary = (
+                    f"{summary} [같은 단어 ‘{ts['term']}’: {m1}은(는) "
+                    f"{'/'.join(ts['member_a_values'])}, {m2}은(는) {'/'.join(ts['member_b_values'])} 쪽을 골랐습니다]"
+                )
 
             pool = sorted((p1 - p2) | (p2 - p1)) or sorted(p1 | p2)
             boundary = select_diagnostic_pairs(cards, pool, max_pairs=1)
@@ -1228,6 +1242,7 @@ def diagnose_group_alignment(
                     "summary": summary,
                     "scope_aspect_conflicts": scope_conflicts,
                     "lexicon_bridge": lex_bridge,
+                    "shared_term_splits": term_splits,
                     "boundary_pair": boundary[0].to_dict() if boundary else None,
                     "approval_state": "ai_proposed",
                     "confirmations": {},

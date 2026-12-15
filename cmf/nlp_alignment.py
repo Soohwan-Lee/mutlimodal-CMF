@@ -904,6 +904,179 @@ def run_ambiguity_audit(
     }
 
 
+# Top cross-specimen ambiguity terms from the prior 4,032-response audit (term names only; stats stay in that scope).
+PRIOR_AUDIT_AMBIGUOUS_TERMS = frozenset({"질감", "촉감", "부드러운", "고급", "차가운"})
+# Facets whose atomic values are well populated in the 2025 catalog (표면처리/색상유형/소재유형 are too sparse or binary).
+CLARIFY_FACETS = ("외관느낌", "소재1")
+APPEARANCE_LABEL_KO = {
+    "Glossy": "유광·광택",
+    "Rough": "거친 표면",
+    "Rubber-like": "고무 같은",
+    "Colorful": "다채색",
+    "Stone-like": "석재 같은",
+    "Graphic": "그래픽·패턴",
+    "Bio": "바이오 소재감",
+    "Brushed": "브러시드·헤어라인",
+    "Fabric-like": "패브릭 같은",
+    "Wood-like": "우드 같은",
+    "Composite": "복합 소재감",
+    "Leather-like": "가죽 같은",
+}
+_QUERY_WORD_RE = re.compile(r"[가-힣A-Za-z]{2,}")
+_CLARIFY_GENERIC_WORDS = frozenset({"컬러", "색상", "색감", "느낌", "소재", "표면", "제품", "디자인", "마감", "재질"})
+
+
+def _facet_atoms(facet: str, raw: str) -> set[str]:
+    """Split multi-valued facet strings into filterable atoms (substring-compatible with evaluate_constraints)."""
+    raw = str(raw or "").strip()
+    if not raw:
+        return set()
+    if facet == "소재1":
+        top = re.sub(r"\(.*", "", raw.split(">", 1)[0]).strip()
+        return {top} if top else set()
+    return {re.sub(r"\(.*?\)", "", part).strip() for part in raw.split(",") if part.strip()}
+
+
+def _match_stem(term: str) -> str:
+    """Strip one adjectival ending so 부드러운 also matches 부드러움/부드럽고 in catalog prose."""
+    if len(term) >= 3 and term[-1] in ("운", "한", "인", "은", "던"):
+        return term[:-1]
+    return term
+
+
+def _norm_entropy(counts: Sequence[int]) -> float:
+    total = sum(counts)
+    if total <= 0 or len(counts) < 2:
+        return 0.0
+    ent = -sum((c / total) * math.log(c / total) for c in counts if c > 0)
+    return ent / math.log(len(counts))
+
+
+def detect_query_ambiguity(
+    query: str,
+    cards: Mapping[str, EvidenceCard],
+    *,
+    min_specimens: int = 8,
+    min_entropy: float = 0.75,
+    min_option_count: int = 3,
+    skip_facets: Sequence[str] = (),
+    max_terms: int = 2,
+    max_options: int = 4,
+) -> list[dict[str, Any]]:
+    """Flag query words whose catalog usage spreads across many facet values, with 1-click clarifying options.
+
+    Grounding is the active catalog itself: a word is ambiguous here when the specimens whose affective text
+    uses it disagree on a physical facet (e.g. 질감 used for both 매트 and 펄 finishes). Options are the facet
+    values those specimens actually carry, so every suggestion maps to an existing filter.
+    """
+    words: list[str] = []
+    for raw in _QUERY_WORD_RE.findall(query or ""):
+        canon = _canonical_ko_term(raw)
+        if canon and canon not in words and canon not in _CLARIFY_GENERIC_WORDS:
+            words.append(canon)
+    if not words:
+        return []
+
+    skip = set(skip_facets)
+    texts = {sid: unicodedata.normalize("NFKC", card.affective_text or "").casefold() for sid, card in cards.items()}
+    nudges: list[dict[str, Any]] = []
+    for term in words:
+        stem = _match_stem(term)
+        if len(stem) < 2:
+            continue
+        users = [sid for sid, txt in texts.items() if stem in txt]
+        if len(users) < min_specimens:
+            continue
+        best: tuple[float, str, Counter[str]] | None = None
+        for facet in CLARIFY_FACETS:
+            if facet in skip:
+                continue
+            vals: Counter[str] = Counter()
+            for sid in users:
+                for atom in _facet_atoms(facet, cards[sid].observed_facets().get(facet, "")):
+                    vals[atom] += 1
+            vals = Counter({v: c for v, c in vals.items() if c >= min_option_count})
+            if len(vals) < 3 or sum(vals.values()) < min_specimens:
+                continue
+            ent = _norm_entropy(list(vals.values()))
+            if best is None or ent > best[0]:
+                best = (ent, facet, vals)
+        if best is None or best[0] < min_entropy:
+            continue
+        ent, facet, vals = best
+        nudges.append(
+            {
+                "term": term,
+                "specimens_using_term": len(users),
+                "facet": facet,
+                "facet_entropy_norm": round(ent, 4),
+                "prior_audit_ambiguous": term in PRIOR_AUDIT_AMBIGUOUS_TERMS,
+                "options": [
+                    {"value": v, "label": APPEARANCE_LABEL_KO.get(v, v), "count": c} for v, c in vals.most_common(max_options)
+                ],
+                "prompt": (
+                    f"‘{term}’은(는) 카탈로그 {len(users)}개 시편에서 서로 다른 "
+                    f"{'외관' if facet == '외관느낌' else '소재'}에 함께 쓰였습니다. 어느 쪽을 뜻하나요?"
+                ),
+            }
+        )
+    nudges.sort(key=lambda n: (-int(n["prior_audit_ambiguous"]), -n["facet_entropy_norm"], n["term"]))
+    return nudges[:max_terms]
+
+
+def _text_terms(text: str) -> set[str]:
+    return {c for c in (_canonical_ko_term(w) for w in _QUERY_WORD_RE.findall(text or "")) if c and c not in _CLARIFY_GENERIC_WORDS}
+
+
+def find_shared_term_referent_splits(
+    text_a: str,
+    picks_a: Sequence[str],
+    text_b: str,
+    picks_b: Sequence[str],
+    cards: Mapping[str, EvidenceCard],
+    *,
+    max_terms: int = 3,
+) -> list[dict[str, Any]]:
+    """Concrete 'same word, different specimen' evidence for Track B.
+
+    For words both members used that are catalog-ambiguous (see ``detect_query_ambiguity``), compare the facet
+    atoms of each member's picks on the facet that word is most spread over. A split is reported only when the
+    two members' picks share no atom on that facet, i.e. the shared word is pointing at different physical looks.
+    """
+    shared = sorted(_text_terms(text_a) & _text_terms(text_b))
+    if not shared or not picks_a or not picks_b:
+        return []
+    out: list[dict[str, Any]] = []
+    for term in shared:
+        nudges = detect_query_ambiguity(term, cards, max_terms=1)
+        if not nudges:
+            continue
+        facet = str(nudges[0]["facet"])
+
+        def _atoms(picks: Sequence[str]) -> Counter[str]:
+            cnt: Counter[str] = Counter()
+            for sid in picks:
+                if sid in cards:
+                    cnt.update(_facet_atoms(facet, cards[sid].observed_facets().get(facet, "")))
+            return cnt
+
+        atoms_a, atoms_b = _atoms(picks_a), _atoms(picks_b)
+        if not atoms_a or not atoms_b or set(atoms_a) & set(atoms_b):
+            continue
+        out.append(
+            {
+                "term": term,
+                "facet": facet,
+                "member_a_values": [APPEARANCE_LABEL_KO.get(v, v) for v, _ in atoms_a.most_common(3)],
+                "member_b_values": [APPEARANCE_LABEL_KO.get(v, v) for v, _ in atoms_b.most_common(3)],
+                "catalog_specimens_using_term": nudges[0]["specimens_using_term"],
+            }
+        )
+        if len(out) >= max_terms:
+            break
+    return out
+
+
 def _save_outside_repo_json(path: Path, payload: Mapping[str, Any]) -> Path:
     expanded = path.expanduser()
     if expanded.is_symlink():
