@@ -16,7 +16,7 @@
 <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0.8 L10 5 L0 9.2 Z" fill="#3c434b"/></marker><marker id="ah-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0.8 L10 5 L0 9.2 Z" fill="#1b4965"/></marker><marker id="ah-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0.8 L10 5 L0 9.2 Z" fill="#9aa1a9"/></marker></defs>
 <rect x="0" y="0" width="1000" height="420" fill="#ffffff"/>
 <text class="t-h" x="24.0" y="34.0" style="font-weight:700;font-size:16px">What we know so far (offline, no people yet)</text>
-<text class="t-s" x="24.0" y="53.0" style="font-size:11.5px">Out of 36 samples never used in training: how often is the correct photo ranked first from its description?</text>
+<text class="t-s" x="24.0" y="53.0" style="font-size:11.5px">5-fold test (36–38 unseen samples each time): how often is the correct photo ranked first from its description?</text>
 <rect x="24.0" y="74.0" width="640.0" height="306.0" rx="9" fill="#ffffff" stroke="#c3c9d0" stroke-width="1"/>
 <line x1="210.0" y1="90.0" x2="210.0" y2="330.0" class="grid"/>
 <text class="t-tick" x="210.0" y="346.0" text-anchor="middle">0%</text>
@@ -31,45 +31,45 @@
 <text class="t-h" x="40.0" y="110.0" style="fill:#1b4965;font-size:12.5px">EmbeddingGemma 2</text>
 <text class="t-xs" x="40.0" y="126.0">Google · text 270M + vision 170M</text>
 <text class="t-xs" x="40.0" y="141.0" style="fill:#235c44;font-weight:650">reads the whole text</text>
-<line x1="501.5" y1="114.0" x2="590.5" y2="114.0" stroke="#1b4965" stroke-width="4"/>
-<circle cx="501.5" cy="114.0" r="6.5" fill="#ffffff" stroke="#a9b0b8" stroke-width="2.2"/>
-<circle cx="590.5" cy="114.0" r="7" fill="#1b4965"/>
-<text class="t-v" x="487.5" y="111.0" text-anchor="end" style="font-size:11px">69.4 → 90.6%</text>
-<text class="t-s" x="487.5" y="126.0" text-anchor="end" style="fill:#235c44;font-size:10px">+21.2%p  (p=.002)</text>
+<line x1="496.0" y1="114.0" x2="559.4" y2="114.0" stroke="#1b4965" stroke-width="4"/>
+<circle cx="496.0" cy="114.0" r="6.5" fill="#ffffff" stroke="#a9b0b8" stroke-width="2.2"/>
+<circle cx="559.4" cy="114.0" r="7" fill="#1b4965"/>
+<text class="t-v" x="482.0" y="111.0" text-anchor="end" style="font-size:11px">68.1 → 83.2%</text>
+<text class="t-s" x="482.0" y="126.0" text-anchor="end" style="fill:#235c44;font-size:10px">+15.1%p  (p&lt;.001)</text>
 <text class="t-h" x="40.0" y="172.0" style="fill:#1d2125;font-size:12.5px">Korean CLIP</text>
 <text class="t-xs" x="40.0" y="188.0">clip-vit-large-patch14-ko</text>
 <text class="t-xs" x="40.0" y="203.0" style="fill:#a63d24;font-weight:650">cut after 64–77 tokens</text>
-<line x1="326.8" y1="176.0" x2="431.8" y2="176.0" stroke="#1b4965" stroke-width="4"/>
-<circle cx="326.8" cy="176.0" r="6.5" fill="#ffffff" stroke="#a9b0b8" stroke-width="2.2"/>
-<circle cx="431.8" cy="176.0" r="7" fill="#1b4965"/>
-<text class="t-v" x="445.8" y="173.0" style="font-size:11px">27.8 → 52.8%</text>
-<text class="t-s" x="445.8" y="188.0" style="fill:#235c44;font-size:10px">+25.0%p  (p=.0004)</text>
+<line x1="380.9" y1="176.0" x2="452.3" y2="176.0" stroke="#1b4965" stroke-width="4"/>
+<circle cx="380.9" cy="176.0" r="6.5" fill="#ffffff" stroke="#a9b0b8" stroke-width="2.2"/>
+<circle cx="452.3" cy="176.0" r="7" fill="#1b4965"/>
+<text class="t-v" x="466.3" y="173.0" style="font-size:11px">40.7 → 57.7%</text>
+<text class="t-s" x="466.3" y="188.0" style="fill:#235c44;font-size:10px">+17.0%p  (p&lt;.001)</text>
 <text class="t-h" x="40.0" y="234.0" style="fill:#1d2125;font-size:12.5px">SigLIP 2 so400m</text>
 <text class="t-xs" x="40.0" y="250.0">Google · 400M vision</text>
 <text class="t-xs" x="40.0" y="265.0" style="fill:#a63d24;font-weight:650">cut after 64–77 tokens</text>
-<line x1="303.2" y1="238.0" x2="340.6" y2="238.0" stroke="#1b4965" stroke-width="4"/>
-<circle cx="303.2" cy="238.0" r="6.5" fill="#ffffff" stroke="#a9b0b8" stroke-width="2.2"/>
-<circle cx="340.6" cy="238.0" r="7" fill="#1b4965"/>
-<text class="t-v" x="354.6" y="235.0" style="font-size:11px">22.2 → 31.1%</text>
-<text class="t-s" x="354.6" y="250.0" style="fill:#6b737c;font-size:10px">+8.9%p  (p=.05)</text>
+<line x1="320.9" y1="238.0" x2="370.9" y2="238.0" stroke="#1b4965" stroke-width="4"/>
+<circle cx="320.9" cy="238.0" r="6.5" fill="#ffffff" stroke="#a9b0b8" stroke-width="2.2"/>
+<circle cx="370.9" cy="238.0" r="7" fill="#1b4965"/>
+<text class="t-v" x="384.9" y="235.0" style="font-size:11px">26.4 → 38.3%</text>
+<text class="t-s" x="384.9" y="250.0" style="fill:#235c44;font-size:10px">+11.9%p  (p&lt;.001)</text>
 <text class="t-h" x="40.0" y="296.0" style="fill:#1d2125;font-size:12.5px">SigLIP 2 base</text>
 <text class="t-xs" x="40.0" y="312.0">Google · base</text>
 <text class="t-xs" x="40.0" y="327.0" style="fill:#a63d24;font-weight:650">cut after 64–77 tokens</text>
-<line x1="291.5" y1="300.0" x2="280.1" y2="300.0" stroke="#9aa1a9" stroke-width="4"/>
-<circle cx="291.5" cy="300.0" r="6.5" fill="#ffffff" stroke="#a9b0b8" stroke-width="2.2"/>
-<circle cx="280.1" cy="300.0" r="7" fill="#9aa1a9"/>
-<text class="t-v" x="305.5" y="297.0" style="font-size:11px">19.4 → 16.7%</text>
-<text class="t-s" x="305.5" y="312.0" style="fill:#6b737c;font-size:10px">−2.7%p  (p=.96)</text>
+<line x1="276.8" y1="300.0" x2="294.8" y2="300.0" stroke="#1b4965" stroke-width="4"/>
+<circle cx="276.8" cy="300.0" r="6.5" fill="#ffffff" stroke="#a9b0b8" stroke-width="2.2"/>
+<circle cx="294.8" cy="300.0" r="7" fill="#1b4965"/>
+<text class="t-v" x="308.8" y="297.0" style="font-size:11px">15.9 → 20.2%</text>
+<text class="t-s" x="308.8" y="312.0" style="fill:#235c44;font-size:10px">+4.3%p  (p=.016)</text>
 <circle cx="46" cy="362" r="5.5" fill="#ffffff" stroke="#a9b0b8" stroke-width="2"/>
 <text class="t-s" x="58.0" y="366.0" style="fill:#3c434b">as downloaded</text>
 <circle cx="160" cy="362" r="6" fill="#1b4965"/>
-<text class="t-s" x="172.0" y="366.0" style="fill:#3c434b">after fine-tuning (5-run mean)</text>
-<text class="t-xs" x="652.0" y="366.0" text-anchor="end">2025 catalog · 36 unseen samples</text>
+<text class="t-s" x="172.0" y="366.0" style="fill:#3c434b">after fine-tuning (5 folds × 3 runs)</text>
+<text class="t-xs" x="652.0" y="366.0" text-anchor="end">2025 catalog · 182 samples, 5-fold</text>
 <rect x="684.0" y="74.0" width="292.0" height="102.0" rx="9" fill="#edf2f6" stroke="#7f9db3" stroke-width="1"/>
 <circle cx="706.0" cy="98.0" r="11" fill="#1b4965"/>
 <text class="t-h" x="706.0" y="102.2" text-anchor="middle" style="fill:#ffffff;font-size:12px">1</text>
 <text class="t-h" x="726.0" y="103.0" style="font-size:12.5px">The engine is already strong</text>
-<text class="t-s" x="700.0" y="132.0" style="fill:#3c434b;font-size:10.8px">9 in 10 correct at rank 1 after tuning.</text>
+<text class="t-s" x="700.0" y="132.0" style="fill:#3c434b;font-size:10.8px">~8 in 10 correct at rank 1 after tuning.</text>
 <text class="t-s" x="700.0" y="149.0" style="fill:#3c434b;font-size:10.8px">So the paper&#x27;s value is the scaffolding.</text>
 <rect x="684.0" y="188.0" width="292.0" height="102.0" rx="9" fill="#ecf3ee" stroke="#9fbfac" stroke-width="1"/>
 <circle cx="706.0" cy="212.0" r="11" fill="#235c44"/>

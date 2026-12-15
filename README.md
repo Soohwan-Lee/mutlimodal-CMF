@@ -193,19 +193,21 @@ Equal-weighted 5-set mean on Apple M3 Pro (MPS, frozen zero-shot, `k_rrf = 60`).
 <p align="center">
   <img src="docs/assets/explain/explain-05-results-en.svg" alt="R@1 before and after fine-tuning for EmbeddingGemma 2, Korean CLIP and SigLIP 2 so400m/base" width="100%" />
 </p>
-<p align="center"><sub><b>Model comparison.</b> 2025 catalog, 36 unseen clusters, full affective text → photo. Hollow = as downloaded; filled = mean of 5 seeds with one shared recipe (attention LoRA on the top 25% of each layer stack, symmetric InfoNCE). p-values are paired-bootstrap MRR.</sub></p>
+<p align="center"><sub><b>Model comparison.</b> 2025 catalog, 182 clusters in a category-stratified group 5-fold (each test fold holds 36–38 unseen samples; 3 seeds per fold), full affective text → photo. Hollow = as downloaded; filled = mean with one shared recipe (attention LoRA on the top 25% of each layer stack, symmetric InfoNCE). p-values are cluster × seed hierarchical-bootstrap MRR with Holm correction.</sub></p>
 
-| Model (same LoRA recipe) | Text token limit | Frozen R@1 / MRR | LoRA R@1 / MRR (5 seeds) | p (MRR) |
-|---|---:|---:|---:|---:|
-| **`google/embeddinggemma-2`** | 512 | 69.4% / .793 | **90.6±1.4% / .944±.008** | .002 |
-| `Bingsu/clip-vit-large-patch14-ko` | 77 | 27.8% / .472 | 52.8% / .687 | .0004 |
-| `google/siglip2-so400m-patch14-384` | 64 | 22.2% / .395 | 31.1% / .463 | .05 |
-| `google/siglip2-base-patch16-256` | 64 | 19.4% / .310 | 16.7% / .308 | .96 |
+| Model (same LoRA recipe) | Text token limit | Frozen R@1 / MRR | LoRA R@1 / MRR | 182-photo pool MRR frozen → LoRA | Holm p |
+|---|---:|---:|---:|---:|---:|
+| **`google/embeddinggemma-2`** | 512 | 68.1% / .763 | **83.2% / .896** | **.574 → .740** | <.001 |
+| `Bingsu/clip-vit-large-patch14-ko` | 77 | 40.7% / .561 | 57.7% / .712 | .296 → .471 | <.001 |
+| `google/siglip2-so400m-patch14-384` | 64 | 26.4% / .407 | 38.3% / .528 | .211 → .300 | <.001 |
+| `google/siglip2-base-patch16-256` | 64 | 15.9% / .310 | 20.2% / .356 | .119 → .161 | .016 |
 
 - All non-EG2 models **truncate 100%** of the affective texts (median 287–346 tokens), which caps them before and after tuning.
 - Photo-only k-NN purity is similar across all four (69–71%); the gap is on the **text side**.
 - `jina-clip-v2` (CC-BY-NC) was excluded: it is incompatible with transformers 5.
-- Exploratory offline result (36 clusters).
+- **Shortcut probe:** with colour and material words removed from the descriptions, EG2 LoRA keeps a 182-pool MRR of `.583`. For the other three models, a query of only those words beats the full text, so they are close to word matching. Chunk-and-average encoding lifts Korean CLIP from `.295` to `.443`, so much of the gap comes from token limits.
+- The earlier single split (one 36-sample test, `69.4→90.6%`) was on the lucky side, and SigLIP2-base, which looked flat there, shows a small but significant gain under 5-fold. Cite the 5-fold numbers.
+- Queries are catalog descriptions, not independent human queries; read these as offline results.
 
 ### 6. `261213-v2` Deep Verification: Length, Tier-C Properties, Multi-View, 5-Fold / LOCO & Live Web Studio
 

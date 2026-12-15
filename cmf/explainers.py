@@ -438,14 +438,14 @@ def render_engine_svg(*, lang: str = "ko") -> str:
 # 5. What has been verified
 # ---------------------------------------------------------------------------
 
-# Scope 7 model comparison (2025 catalog, 36 unseen clusters, full query, 5 seeds). Source of truth:
-# Obsidian "CMF - Verified Results Ledger" §2; raw JSON in CMF-private/results/261215-model-zoo/.
+# Scope 7-b model comparison (2025 catalog, group 5-fold x 3 seeds, fold pool, full query). Source of truth:
+# Obsidian "CMF - Verified Results Ledger" §4; raw JSON in CMF-private/results/261215-model-zoo-kfold/.
 MODEL_ZOO_R1 = [
-    # (name, sub, frozen R@1 %, LoRA R@1 % (5-seed mean), bootstrap p, reads full text)
-    ("EmbeddingGemma 2", "Google · text 270M + vision 170M", 69.4, 90.6, ".002", True),
-    ("Korean CLIP", "clip-vit-large-patch14-ko", 27.8, 52.8, ".0004", False),
-    ("SigLIP 2 so400m", "Google · 400M vision", 22.2, 31.1, ".05", False),
-    ("SigLIP 2 base", "Google · base", 19.4, 16.7, ".96", False),
+    # (name, sub, frozen R@1 %, LoRA R@1 % (fold x seed mean), Holm-adjusted hierarchical-bootstrap p, reads full text)
+    ("EmbeddingGemma 2", "Google · text 270M + vision 170M", 68.1, 83.2, "<.001", True),
+    ("Korean CLIP", "clip-vit-large-patch14-ko", 40.7, 57.7, "<.001", False),
+    ("SigLIP 2 so400m", "Google · 400M vision", 26.4, 38.3, "<.001", False),
+    ("SigLIP 2 base", "Google · base", 15.9, 20.2, ".016", False),
 ]
 
 
@@ -454,8 +454,8 @@ def render_results_svg(*, lang: str = "ko") -> str:
     W, H = 1000, 420
     parts = open_svg(W, H, _t(en, "What has been verified so far", "지금까지 확인된 것"))
     _heading(parts, 24, 34, _t(en, "What we know so far (offline, no people yet)", "지금까지 확인된 것 (오프라인 · 아직 사람 실험 전)"),
-             _t(en, "Out of 36 samples never used in training: how often is the correct photo ranked first from its description?",
-                "학습에 쓰지 않은 시편 36개에서, 설명 문장만으로 정답 사진을 1등으로 찾은 비율"))
+             _t(en, "5-fold test (36–38 unseen samples each time): how often is the correct photo ranked first from its description?",
+                "5번 나눠 시험(매번 처음 보는 시편 36–38개): 설명 문장만으로 정답 사진을 1등으로 찾은 비율"))
     # chart
     cx0, cw, cy0 = 210.0, 420.0, 96.0
     rh = 62.0
@@ -483,18 +483,18 @@ def render_results_svg(*, lang: str = "ko") -> str:
         if right + 110 > 650:
             right, anchor = min(xf, xl) - 14, "end"
         text(parts, right, y + 1, lab, "t-v", size=11, anchor=anchor)
-        text(parts, right, y + 16, (f"+{d:.1f}%p" if d >= 0 else f"−{abs(d):.1f}%p") + f"  (p={p})", "t-s", size=10, anchor=anchor, fill=K["green"] if good and p != ".05" else K["muted"])
+        text(parts, right, y + 16, (f"+{d:.1f}%p" if d >= 0 else f"−{abs(d):.1f}%p") + (f"  (p{p})" if p.startswith("<") else f"  (p={p})"), "t-s", size=10, anchor=anchor, fill=K["green"] if good and p != ".05" else K["muted"])
     ly = 366
     parts.append(f'<circle cx="46" cy="{ly - 4}" r="5.5" fill="{K["white"]}" stroke="{K["base2"]}" stroke-width="2"/>')
     text(parts, 58, ly, _t(en, "as downloaded", "원래 모델"), "t-s", fill=K["ink2"])
     parts.append(f'<circle cx="160" cy="{ly - 4}" r="6" fill="{K["accent"]}"/>')
-    text(parts, 172, ly, _t(en, "after fine-tuning (5-run mean)", "파인튜닝 후 (5회 평균)"), "t-s", fill=K["ink2"])
-    text(parts, 652, ly, _t(en, "2025 catalog · 36 unseen samples", "2025 카탈로그 · 미지 36개"), "t-xs", anchor="end")
+    text(parts, 172, ly, _t(en, "after fine-tuning (5 folds × 3 runs)", "파인튜닝 후 (5묶음 × 3회 평균)"), "t-s", fill=K["ink2"])
+    text(parts, 652, ly, _t(en, "2025 catalog · 182 samples, 5-fold", "2025 카탈로그 · 182개, 5-fold"), "t-xs", anchor="end")
 
     # take-aways
     msgs = [
         ("accent", _t(en, "The engine is already strong", "검색 엔진은 이미 충분히 강함"),
-         [_t(en, "9 in 10 correct at rank 1 after tuning.", "튜닝 후 10번 중 9번 1등에 정답."), _t(en, "So the paper's value is the scaffolding.", "논문의 가치는 '생각 돕기'에 있음.")]),
+         [_t(en, "~8 in 10 correct at rank 1 after tuning.", "튜닝 후 10번 중 약 8번 1등에 정답."), _t(en, "So the paper's value is the scaffolding.", "논문의 가치는 '생각 돕기'에 있음.")]),
         ("green", _t(en, "Reading the full text matters", "긴 설명을 끝까지 읽는 게 중요"),
          [_t(en, "Other models cut long Korean texts;", "다른 모델은 긴 한국어 설명을"), _t(en, "tuning cannot fix what they never read.", "잘라 읽어 튜닝 효과가 작음.")]),
         ("amber", _t(en, "Weak spot: photo + edit request", "약한 곳: 사진 + 수정 요청"),

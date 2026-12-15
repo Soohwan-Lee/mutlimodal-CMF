@@ -49,11 +49,12 @@ This page explains the whole project in six pictures, without jargon. Detailed n
 
 <p align="center"><img src="assets/explain/explain-05-results-en.svg" alt="Four similar-size models before and after fine-tuning" width="100%" /></p>
 
-- We tested on 36 samples never used in training. Ranking the correct photo first from its description, **EmbeddingGemma 2 rose from 69.4% to 90.6%** (mean of five fine-tuning runs).
+- We split the samples into five groups and tested five times, each time on 36–38 samples never used in training (5-fold cross-validation). Ranking the correct photo first from its description, **EmbeddingGemma 2 rose from 68.1% to 83.2%**.
+- It still works when colour and material words are removed from the description, so it reads the feel words too, not just a few keywords.
 - Similar-size alternatives (Korean CLIP, SigLIP 2) **read only the beginning** of long Korean descriptions. They score lower and gain less from tuning.
 - **Takeaway:** The search engine is already strong. The research value is therefore in **supporting human judgment**, not in the engine.
 
-> ⚠️ These are **offline results, measured by computer without people**. Scope: 2025 catalog, 36 unseen samples. The sample is small, so treat the results as exploratory. Citable numbers live only in the research notes' "Verified Results Ledger".
+> ⚠️ These are **offline results, measured by computer without people**. Scope: 2025 catalog, 182 samples (5-fold). The queries are catalog descriptions rather than newly written human queries, which is a limitation. Citable numbers live only in the research notes' "Verified Results Ledger".
 
 ## 6. Where we are and what comes next
 
