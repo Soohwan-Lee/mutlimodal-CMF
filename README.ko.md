@@ -13,9 +13,32 @@
 [![Privacy](https://img.shields.io/badge/Raw%20Data%20%26%20Logs-Outside%20Repo%200o600-8f5d14?style=flat-square)](#시스템-아키텍처-및-프라이버시-경계)
 [![Tracks](https://img.shields.io/badge/Tracks-Ind%20%26%20Grp%20Studio-a63d24?style=flat-square)](#두-연구-트랙-한눈에-보기)
 
-[왜 필요한가](#왜-필요한가) · [전체 파이프라인](#전체-파이프라인) · [두 연구 트랙](#두-연구-트랙-한눈에-보기) · [검증된 정량 근거](#검증된-정량-근거) · [논문 피규어](docs/assets/paper/) · [빠른 실행](#빠른-실행) · [상세 안내 (`STUDIO.md`)](STUDIO.md)
+**[처음이라면: 5분 안내 (`docs/guide.ko.md`)](docs/guide.ko.md)** · [5분 만에 이해하기](#5분-만에-이해하기) · [왜 필요한가](#왜-필요한가) · [전체 파이프라인](#전체-파이프라인) · [두 연구 트랙](#두-연구-트랙-한눈에-보기) · [검증된 정량 근거](#검증된-정량-근거) · [논문 피규어](docs/assets/paper/) · [빠른 실행](#빠른-실행) · [상세 안내 (`STUDIO.md`)](STUDIO.md)
 
 </div>
+
+---
+
+## 5분 만에 이해하기
+
+> **한 줄 요약:** 디자이너가 "차분하고 고급스럽게" 같은 **느낌 단어**로 소재를 고를 때, AI가 대신 골라 주는 것이 아니라 **사람과 팀이 스스로 쓸 수 있는 판단 기준**을 만들도록 돕습니다. 그 기준이 **도구를 끈 뒤에도 남는지** 확인하는 연구입니다.
+
+<p align="center">
+  <img src="docs/assets/explain/explain-01-problem.svg" alt="문제: 말과 실제 소재가 맞아떨어지지 않는다" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/assets/explain/explain-02-how.svg" alt="사용 흐름 5단계: 검색 엔진(기반) → 스캐폴딩(핵심 기여) → 전이(측정 대상)" width="100%" />
+</p>
+
+| 질문 | 짧은 답 |
+|---|---|
+| 무엇을 만드나? | 소재 시편 182개를 글과 사진으로 찾아 주고, 비교·되묻기·반론으로 **판단 기준을 다듬게 돕는** 로컬 웹 스튜디오 |
+| 누구를 위한 것인가? | 혼자 쓰는 디자이너(**Track A**)와 함께 결정하는 디자인 팀(**Track B**) |
+| 무엇이 새로운가? | 검색 정확도가 아니라, 도구를 끈 뒤에도 **사람에게 남는 기준(전이)** 을 목표로 설계하고 측정함 |
+| 지금 어디까지 왔나? | 검색 엔진과 두 스튜디오는 완성됐고, 오프라인 검증도 끝났습니다. **사람 대상 파일럿**이 다음 단계입니다 |
+
+두 트랙, 검색 엔진 안쪽, 지금까지의 결과, 로드맵은 **[5분 안내 문서 (`docs/guide.ko.md`)](docs/guide.ko.md)** 에 그림과 용어 사전으로 정리돼 있습니다. 아래부터는 연구자용 상세 내용입니다.
 
 ---
 
@@ -48,8 +71,9 @@
 ## 두 연구 트랙 한눈에 보기
 
 <p align="center">
-  <img src="docs/assets/scaffolding-tracks.jpg" alt="Track A 개인 의도 스캐폴딩 vs Track B 팀 공동 기준 정렬" width="100%" />
+  <img src="docs/assets/explain/explain-03-tracks.svg" alt="Track A 개인 의도 스캐폴딩 vs Track B 팀 공동 기준 정렬, 2×2 차이 진단" width="100%" />
 </p>
+<p align="center"><sub><b>두 트랙.</b> Track A는 먼저 직접 고른 뒤 AI 추측을 공개하고, Track B는 각자 몰래 고른 뒤 동시에 공개해 2×2 표로 "같은 말, 다른 시편"을 찾습니다.</sub></p>
 
 | 구분 | Track A · 개인 의도 스튜디오 (`Ind`) | Track B · 팀 공동 기준 스튜디오 (`Grp`) |
 |---|---|---|
@@ -163,6 +187,27 @@ Apple M3 Pro (MPS, 동결 영샷, `k_rrf = 60`, 5세트 동일 가중 평균). �
 | **영샷 크로스모달** (`감성→사진`) | `182` 클러스터 (`128–768d` MRL) | 무작위 `0.55%` R@1 (`Med Rank 91.5`) | **EG2 768d `45.60%` R@1 · `73.63%` R@5 · `80.22%` R@10** | 무작위 **`83배`** (`중앙순위 2.0위`) · 256d `41.76% / 70.33%` |
 | **크로스모달 백본 LoRA** | 미지 `36`종 (`110/36/36`, `299,008`개 `0.068%`, `341.5초`) | 동결 `768d`: `55.56%` R@1 · `86.11%` R@5 · MRR `.6719` | **LoRA `768d`: `75.00%` R@1 · `94.44%` R@5 · `100.0%` R@10 · MRR `.8454`** | 부트스트랩 MRR `p=.0004`, Wilcoxon `p=.0090`; `512d` **`77.78%` R@1 / `.8630` MRR** |
 
+> **정정 (2026-12-15):** 위 표의 크로스모달 동결 기준선(`55.56%` R@1)은 질의를 **128토큰에서 자른** 조건입니다. 질의를 자르지 않은(512토큰) 동결 기준선은 아래 모델 비교의 `69.4%`이며, LoRA 효과는 이 기준선과 비교해 읽어야 합니다.
+
+### 5-b. 비슷한 크기 멀티모달 임베딩 모델 4종 · 파인튜닝 전후 비교 (`261215-model-zoo`)
+
+<p align="center">
+  <img src="docs/assets/explain/explain-05-results.svg" alt="EmbeddingGemma 2, 한국어 CLIP, SigLIP 2 so400m/base의 파인튜닝 전후 R@1" width="100%" />
+</p>
+<p align="center"><sub><b>모델 비교.</b> 2025 카탈로그 미지 36 클러스터, 전체 감성 원문 질의 → 사진. 빈 원은 원래 모델, 채운 원은 같은 레시피(각 층 묶음의 상위 25% attention LoRA, 대칭 InfoNCE)로 5시드 학습한 평균입니다. p값은 짝지은 부트스트랩 MRR입니다.</sub></p>
+
+| 모델 (같은 LoRA 레시피) | 텍스트 길이 한도 | 동결 R@1 / MRR | LoRA R@1 / MRR (5시드) | p (MRR) |
+|---|---:|---:|---:|---:|
+| **`google/embeddinggemma-2`** | 512 | 69.4% / .793 | **90.6±1.4% / .944±.008** | .002 |
+| `Bingsu/clip-vit-large-patch14-ko` | 77 | 27.8% / .472 | 52.8% / .687 | .0004 |
+| `google/siglip2-so400m-patch14-384` | 64 | 22.2% / .395 | 31.1% / .463 | .05 |
+| `google/siglip2-base-patch16-256` | 64 | 19.4% / .310 | 16.7% / .308 | .96 |
+
+- EG2 이외 모델은 감성 원문(중앙 287–346토큰)을 **100% 절단**해 읽습니다. 그래서 학습 전후 모두 성능이 낮습니다.
+- 사진만 쓰는 k-NN 순도는 네 모델이 비슷합니다(69–71%). 차이는 **텍스트 쪽**에서 납니다.
+- `jina-clip-v2`(CC-BY-NC)는 transformers 5와 호환되지 않아 제외했습니다.
+- 위 수치는 오프라인 탐색적 결과입니다(36 클러스터).
+
 ### 6. `261213-v2` 심층 재검증: 입력 길이·Tier-C 물성·멀티뷰·5-Fold / LOCO & 실시간 Web E2E
 
 <p align="center">
@@ -215,6 +260,21 @@ Apple M3 Pro (MPS, 동결 영샷, `k_rrf = 60`, 5세트 동일 가중 평균). �
 </p>
 <p align="center"><sub><b>설계 아틀라스.</b> 왼쪽은 측정된 발견, 오른쪽은 그 발견으로 내린 설계 결정입니다.</sub></p>
 
+### 9. 새 스캐폴딩 기능과 다음 단계
+
+- **Track A · 모호어 되묻기 (`detect_query_ambiguity`):**
+  - 질의 단어가 카탈로그에서 여러 외관·소재로 흩어지면, 검색 결과 위에 확인 질문을 띄웁니다.
+    - 예: `질감` → 유광·광택 34 / 거친 표면 28 / 고무 같은 20 / 석재 같은 11.
+  - 질문의 보기는 클릭 한 번으로 필터에 반영됩니다.
+  - 카탈로그 근거로만 동작하며 지연은 약 1–3 ms입니다.
+- **Track B · 같은 단어, 다른 시편 (`find_shared_term_referent_splits`):**
+  - 두 구성원이 같은 단어를 썼는데 고른 시편의 외관·소재가 겹치지 않으면, 2×2 진단 카드에 따로 표시합니다.
+
+<p align="center">
+  <img src="docs/assets/explain/explain-06-roadmap.svg" alt="로드맵: 완료 · 사람 없이 다음 · 사람이 필요" width="100%" />
+</p>
+<p align="center"><sub><b>로드맵.</b> 오프라인 작업은 설계 근거를 채우고, 핵심 주장(전이)은 사람 대상 파일럿으로만 확인합니다.</sub></p>
+
 
 ---
 
@@ -264,6 +324,8 @@ python3 -m cmf.webapp --study-lock --open
 | **NLP & QBC 시뮬** | `python3 -m cmf.nlp_alignment ambiguity-audit`<br>`python3 -m cmf.committee simulate` · `robustness` | 4,032응답 어휘 모호성 감사(`BGE-M3`) 및 182클러스터 QBC·6-체제 견고성 시뮬레이션 실행 |
 | **물성 출처 감사** | `python3 -m cmf.properties audit --catalog-dir "$HOME/Desktop/CMF-private/raw/2025"` | Tier-C 서술 물성 수치 추출 및 교차 모달 상충 경보 집계 |
 | **MRL / LoRA 학습** | `python -m cmf.adapters.finetune adapt-cached --split-mode double_unseen --seeds 2025,2026,2027,2028,2029`<br>`python -m cmf.adapters.finetune lora-backbone --last-n-layers 8`<br>`python -m cmf.adapters.finetune lora-embeddinggemma2 --epochs 3` | 5시드 MRL v2(`5,000`회 부트스트랩) 및 상위층 `float32`-over-`bfloat16` 트랜스포머 백본 LoRA 학습(텍스트·크로스모달) |
+| **모델 비교** | `python -m cmf.adapters.model_zoo --models eg2,clip-ko,siglip2-so400m,siglip2-base --seeds 2025,2026,2027,2028,2029 --out "$HOME/Desktop/CMF-private/results/261215-model-zoo/model-zoo-main.json"` | 비슷한 크기 멀티모달 임베딩 모델을 같은 LoRA 레시피로 학습 전후 비교 (ML venv) |
+| **쉬운 설명 그림** | `python3 -m cmf.explainers --svg-dir docs/assets/explain` | 처음 보는 사람용 설명 그림 6종 × 국/영문 생성 |
 | **파일럿 집계** | `python3 -m cmf.analyze_sessions --csv-out "$HOME/Desktop/CMF-private/results/261212/pilot-summary.csv"` | Track A/B 조건별 익명 통계(`latency_ms`, 포커스 핀, Jaccard/Brier, 전이) |
 | **시각화 보고서** | `python3 -m cmf.report --svg-dir docs/assets --lang both --html "$HOME/Desktop/CMF-private/results/261213-v2/cmf-visual-report-v2.html"` | 국/영문 SVG 46종(종합 9쌍 + 논문용 단독 14쌍) + CSP 적용 `0o600` 오프라인 HTML 보고서 생성 |
 | **터미널 데모** | `python3 -m cmf.studio individual` · `python3 -m cmf.studio group` | CLI 검색·비교 및 오프라인 HTML 비교표 ([`STUDIO.md`](STUDIO.md)) |
@@ -305,17 +367,19 @@ mutlimodal-CMF/
 │   ├── analyze_sessions.py # M3 파일럿 익명 통계 집계기
 │   ├── sessions.py         # Track A/B 세션 상태, M2 JSONL 로그, 토큰 격리, 전이·자동 감사
 │   ├── webapp.py           # 127.0.0.1 stdlib HTTP 서버, REST API, 임베딩·시각 진단 자동 연동
-│   ├── adapters/           # 선택적 visual_cmf / Transformers / Ollama / EmbeddingGemma 2 / 순수 PyTorch LoRA+MRL
+│   ├── adapters/           # 선택적 visual_cmf / Transformers / Ollama / EmbeddingGemma 2 / 순수 PyTorch LoRA+MRL / model_zoo 모델 비교
 │   ├── studio.py           # CLI 검색·비교 데모 & 오프라인 HTML 비교표
 │   ├── gallery.py          # CSP 적용 오프라인 HTML 접촉 시트 생성기
 │   ├── report.py           # 재현 가능한 국/영문 SVG 대시보드 & 오프라인 HTML 종합 보고서
 │   ├── paper_figures.py    # Fig01-14 논문용 단독 피규어 (이미지 내 제목 없음)
 │   ├── diagrams.py         # 파이프라인·아키텍처·검색 스택·파인튜닝·아틀라스·스코어카드 도식
+│   ├── explainers.py       # 처음 보는 사람용 설명 그림 6종 (문제·흐름·트랙·엔진·결과·로드맵)
 │   ├── figkit.py           # 공용 미니멀 SVG 드로잉 키트
 │   └── static/             # Zero-JS-dep 웹 스튜디오 UI (index.html, styles.css, app.js)
 ├── docs/
+│   ├── guide.ko.md / guide.md  # 처음 보는 사람을 위한 5분 안내 (그림 6장 + 용어 사전 + FAQ)
 │   ├── pilot-protocol.md   # Track A/B 6-순서 윌리엄스 라틴 방격·홀드아웃 격리·3종 질의 안내
-│   └── assets/             # 공개 일러스트 (JPG), 9종 대시보드 SVG 쌍 & paper/ Fig01-14 SVG 쌍 (46 SVGs)
+│   └── assets/             # 공개 일러스트 (JPG), 대시보드 SVG 쌍, paper/ Fig01-14 SVG 쌍, explain/ 설명 그림 6쌍
 ├── tests/                  # 단위·로컬 HTTP 통합 테스트 스위트
 ├── README.md               # English README (메인)
 ├── README.ko.md            # 한국어 README

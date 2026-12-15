@@ -13,9 +13,32 @@
 [![Privacy](https://img.shields.io/badge/Raw%20Data%20%26%20Logs-Outside%20Repo%200o600-8f5d14?style=flat-square)](#system-architecture--privacy-boundary)
 [![Tracks](https://img.shields.io/badge/Tracks-Ind%20%26%20Grp%20Studio-a63d24?style=flat-square)](#two-complementary-research-tracks)
 
-[Why It Matters](#why-it-matters) · [Pipeline](#end-to-end-pipeline) · [Two Tracks](#two-complementary-research-tracks) · [Empirical Results](#verified-empirical-results) · [Paper Figures](docs/assets/paper/) · [Quick Start](#quick-start) · [Studio Guide (`STUDIO.md`, KO)](STUDIO.md)
+**[New here? 5-minute guide (`docs/guide.md`)](docs/guide.md)** · [In Five Minutes](#in-five-minutes) · [Why It Matters](#why-it-matters) · [Pipeline](#end-to-end-pipeline) · [Two Tracks](#two-complementary-research-tracks) · [Empirical Results](#verified-empirical-results) · [Paper Figures](docs/assets/paper/) · [Quick Start](#quick-start) · [Studio Guide (`STUDIO.md`, KO)](STUDIO.md)
 
 </div>
+
+---
+
+## In Five Minutes
+
+> **In one sentence:** Designers choose materials with *feeling words* ("calm and premium"). Instead of letting an AI pick for them, this tool helps people and teams **build judgment criteria they can use themselves**. The research checks whether those criteria **persist after the tool is turned off**.
+
+<p align="center">
+  <img src="docs/assets/explain/explain-01-problem-en.svg" alt="The problem: words and materials do not line up" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/assets/explain/explain-02-how-en.svg" alt="Five steps: search engine (foundation) → scaffolding (main contribution) → transfer (what we measure)" width="100%" />
+</p>
+
+| Question | Short answer |
+|---|---|
+| What is it? | A local web studio that finds material samples (182) from text and photos, then helps people **refine their criteria** through contrasts, clarifying questions and counter-arguments |
+| Who is it for? | A designer working alone (**Track A**) and a design team deciding together (**Track B**) |
+| What is new? | It is designed and measured for **criteria that stay with people (transfer)**, not for search accuracy |
+| Where are we? | The engine and both studios are built and verified offline. **Human pilots** come next |
+
+The two tracks, the engine in pictures, results so far and the roadmap are explained with a glossary in the **[5-minute guide (`docs/guide.md`)](docs/guide.md)**. Everything below is the researcher-level detail.
 
 ---
 
@@ -48,8 +71,9 @@ When a design brief asks for a handle finish that feels ***"calm and refined, no
 ## Two Complementary Research Tracks
 
 <p align="center">
-  <img src="docs/assets/scaffolding-tracks.jpg" alt="Track A Individual Intent Scaffolding vs Track B Team Shared Criteria Alignment" width="100%" />
+  <img src="docs/assets/explain/explain-03-tracks-en.svg" alt="Track A individual intent scaffolding vs Track B team shared criteria, with the 2×2 diagnosis" width="100%" />
 </p>
+<p align="center"><sub><b>Two tracks.</b> Track A: pick first, then see the AI's guess. Track B: pick privately, reveal at once, and let a 2×2 table surface "same word, different samples".</sub></p>
 
 | Dimension | Track A · Individual Intent Studio (`Ind`) | Track B · Team Shared Criteria Studio (`Grp`) |
 |---|---|---|
@@ -162,6 +186,27 @@ Equal-weighted 5-set mean on Apple M3 Pro (MPS, frozen zero-shot, `k_rrf = 60`).
 | **Zero-Shot Cross-Modal** (`Text → Photo`) | `182` clusters (MRL `128–768d`) | Random `0.55%` R@1 (`Med Rank 91.5`) | **EG2 768d `45.60%` R@1 · `73.63%` R@5 · `80.22%` R@10** | **`83×`** random R@1 (`Med Rank 2.0`); 256d holds `41.76% / 70.33%` |
 | **Cross-Modal Backbone LoRA** | `110 / 36 / 36` unseen clusters (`299,008` params `0.068%`, `341.5s`) | Frozen `768d`: `55.56%` R@1 · `86.11%` R@5 · MRR `.6719` | **LoRA `768d`: `75.00%` R@1 · `94.44%` R@5 · `100.0%` R@10 · MRR `.8454`** | Bootstrap MRR `p=.0004`, Wilcoxon `p=.0090`; `512d` **`77.78%` R@1 / `.8630` MRR** |
 
+> **Correction (2026-12-15):** The frozen cross-modal baseline above (`55.56%` R@1) **truncated queries at 128 tokens**. The untruncated (512-token) frozen baseline is `69.4%` (model comparison below); read the LoRA gain against that baseline.
+
+### 5-b. Four Similar-Size Multimodal Embedding Models · Before vs. After Fine-Tuning (`261215-model-zoo`)
+
+<p align="center">
+  <img src="docs/assets/explain/explain-05-results-en.svg" alt="R@1 before and after fine-tuning for EmbeddingGemma 2, Korean CLIP and SigLIP 2 so400m/base" width="100%" />
+</p>
+<p align="center"><sub><b>Model comparison.</b> 2025 catalog, 36 unseen clusters, full affective text → photo. Hollow = as downloaded; filled = mean of 5 seeds with one shared recipe (attention LoRA on the top 25% of each layer stack, symmetric InfoNCE). p-values are paired-bootstrap MRR.</sub></p>
+
+| Model (same LoRA recipe) | Text token limit | Frozen R@1 / MRR | LoRA R@1 / MRR (5 seeds) | p (MRR) |
+|---|---:|---:|---:|---:|
+| **`google/embeddinggemma-2`** | 512 | 69.4% / .793 | **90.6±1.4% / .944±.008** | .002 |
+| `Bingsu/clip-vit-large-patch14-ko` | 77 | 27.8% / .472 | 52.8% / .687 | .0004 |
+| `google/siglip2-so400m-patch14-384` | 64 | 22.2% / .395 | 31.1% / .463 | .05 |
+| `google/siglip2-base-patch16-256` | 64 | 19.4% / .310 | 16.7% / .308 | .96 |
+
+- All non-EG2 models **truncate 100%** of the affective texts (median 287–346 tokens), which caps them before and after tuning.
+- Photo-only k-NN purity is similar across all four (69–71%); the gap is on the **text side**.
+- `jina-clip-v2` (CC-BY-NC) was excluded: it is incompatible with transformers 5.
+- Exploratory offline result (36 clusters).
+
 ### 6. `261213-v2` Deep Verification: Length, Tier-C Properties, Multi-View, 5-Fold / LOCO & Live Web Studio
 
 <p align="center">
@@ -214,6 +259,21 @@ Equal-weighted 5-set mean on Apple M3 Pro (MPS, frozen zero-shot, `k_rrf = 60`).
 </p>
 <p align="center"><sub><b>Design atlas.</b> Each measured finding (left) and the design decision it motivated (right).</sub></p>
 
+### 9. New Scaffolding Features & Next Steps
+
+- **Track A · clarifying vague words (`detect_query_ambiguity`):**
+  - When a query word spreads across many appearances or materials in the catalog, a clarifying question appears above the results.
+    - Example: `질감` ("texture") → glossy 34 / rough 28 / rubber-like 20 / stone-like 11.
+  - Each option applies as a filter in one click.
+  - It is catalog-grounded and takes about 1–3 ms.
+- **Track B · same word, different samples (`find_shared_term_referent_splits`):**
+  - When two members use the same word but their picks share no appearance or material, the 2×2 diagnosis card flags it.
+
+<p align="center">
+  <img src="docs/assets/explain/explain-06-roadmap-en.svg" alt="Roadmap: done, next without people, needs people" width="100%" />
+</p>
+<p align="center"><sub><b>Roadmap.</b> Offline work fills in the design rationale; the main claim (transfer) can only be confirmed with human pilots.</sub></p>
+
 
 ---
 
@@ -263,6 +323,8 @@ Prevents mid-session switching of experimental conditions or retrieval modes and
 | **NLP & QBC Sim** | `python3 -m cmf.nlp_alignment ambiguity-audit`<br>`python3 -m cmf.committee simulate` · `robustness` | Run 4,032-response ambiguity audit (`BGE-M3`) and 182-cluster QBC & 6-regime robustness simulations |
 | **Properties Audit** | `python3 -m cmf.properties audit --catalog-dir "$HOME/Desktop/CMF-private/raw/2025"` | Audit Tier-C physical measurements & cross-modal conflicts |
 | **MRL / LoRA Train** | `python -m cmf.adapters.finetune adapt-cached --split-mode double_unseen --seeds 2025,2026,2027,2028,2029`<br>`python -m cmf.adapters.finetune lora-backbone --last-n-layers 8`<br>`python -m cmf.adapters.finetune lora-embeddinggemma2 --epochs 3` | Multi-seed MRL v2 (`5,000`-resample bootstrap) & real upper-layer `float32`-over-`bfloat16` Transformer LoRA (text + 2025 cross-modal) |
+| **Model Comparison** | `python -m cmf.adapters.model_zoo --models eg2,clip-ko,siglip2-so400m,siglip2-base --seeds 2025,2026,2027,2028,2029 --out "$HOME/Desktop/CMF-private/results/261215-model-zoo/model-zoo-main.json"` | Similar-size multimodal embedding models, before vs. after one shared LoRA recipe (ML venv) |
+| **Explainer Figures** | `python3 -m cmf.explainers --svg-dir docs/assets/explain` | Six plain-language figures for first-time readers, Korean + English |
 | **Pilot Analyzer** | `python3 -m cmf.analyze_sessions --csv-out "$HOME/Desktop/CMF-private/results/261212/pilot-summary.csv"` | Privacy-safe Track A/B condition summary (`latency_ms`, focus pins, Jaccard/Brier, transfer) |
 | **Visual Report** | `python3 -m cmf.report --svg-dir docs/assets --lang both --html "$HOME/Desktop/CMF-private/results/261213-v2/cmf-visual-report-v2.html"` | Regenerate all 46 bilingual SVGs (9 dashboards + 14 standalone paper pairs) + `0o600` offline HTML report |
 | **CLI Demo** | `python3 -m cmf.studio individual` · `python3 -m cmf.studio group` | Terminal retrieval/contrast demo & offline HTML sheets ([`STUDIO.md`](STUDIO.md)) |
@@ -304,17 +366,19 @@ mutlimodal-CMF/
 │   ├── analyze_sessions.py # Privacy-safe Track A/B pilot aggregator (M3)
 │   ├── sessions.py         # Track A/B state, M2 JSONL logs, token blind lock, transfer, audit
 │   ├── webapp.py           # 127.0.0.1 stdlib HTTP server, REST APIs, auto semantic/visual wiring
-│   ├── adapters/           # Optional visual_cmf / Transformers / Ollama / EmbeddingGemma 2 / pure-PyTorch LoRA+MRL
+│   ├── adapters/           # Optional visual_cmf / Transformers / Ollama / EmbeddingGemma 2 / pure-PyTorch LoRA+MRL / model_zoo comparison
 │   ├── studio.py           # CLI search/contrast demo & offline HTML comparison sheets
 │   ├── gallery.py          # CSP-restricted offline HTML contact-sheet generator
 │   ├── report.py           # Reproducible bilingual SVGs & offline HTML visual report
 │   ├── paper_figures.py    # Standalone Fig01-14 paper figures (no in-image titles)
 │   ├── diagrams.py         # Pipeline, architecture, retrieval-stack, fine-tuning, atlas & scorecard diagrams
+│   ├── explainers.py       # Six plain-language explainer figures (problem, flow, tracks, engine, results, roadmap)
 │   ├── figkit.py           # Shared minimal SVG drawing kit
 │   └── static/             # Zero-JS-dep editorial web studio UI (index.html, styles.css, app.js)
 ├── docs/
+│   ├── guide.md / guide.ko.md  # Five-minute guide for first-time readers (6 figures, glossary, FAQ)
 │   ├── pilot-protocol.md   # Track A/B 6-sequence Latin square, holdout isolation & 3 query types
-│   └── assets/             # Editorial JPGs, 9 dashboard SVG pairs & paper/ Fig01-14 SVG pairs (46 SVGs)
+│   └── assets/             # Editorial JPGs, dashboard SVG pairs, paper/ Fig01-14 SVG pairs, explain/ 6 explainer pairs
 ├── tests/                  # Unit & local HTTP integration test suite
 ├── README.md               # English README (Primary)
 ├── README.ko.md            # Korean README

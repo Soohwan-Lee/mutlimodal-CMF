@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 420" width="1000" height="420" role="img" aria-label="지금까지 확인된 것">
+<title>지금까지 확인된 것</title>
+<style>
+  text { font-family: 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #3c434b; font-variant-numeric: tabular-nums; }
+  .t-h { font-size: 12.5px; font-weight: 650; fill: #1d2125; letter-spacing: -0.005em; }
+  .t-b { font-size: 11px; font-weight: 500; fill: #3c434b; }
+  .t-s { font-size: 10px; font-weight: 500; fill: #6b737c; }
+  .t-xs { font-size: 9.5px; font-weight: 500; fill: #9aa1a9; }
+  .t-v { font-size: 10.5px; font-weight: 600; fill: #1d2125; }
+  .t-panel { font-size: 12px; font-weight: 650; fill: #1d2125; }
+  .t-tick { font-size: 10px; font-weight: 500; fill: #6b737c; }
+  .t-axis { font-size: 10.5px; font-weight: 500; fill: #6b737c; }
+  .grid { stroke: #eceef1; stroke-width: 1; }
+  .axis { stroke: #c3c9d0; stroke-width: 1; }
+</style>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0.8 L10 5 L0 9.2 Z" fill="#3c434b"/></marker><marker id="ah-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0.8 L10 5 L0 9.2 Z" fill="#1b4965"/></marker><marker id="ah-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0.8 L10 5 L0 9.2 Z" fill="#9aa1a9"/></marker></defs>
+<rect x="0" y="0" width="1000" height="420" fill="#ffffff"/>
+<text class="t-h" x="24.0" y="34.0" style="font-weight:700;font-size:16px">지금까지 확인된 것 (오프라인 · 아직 사람 실험 전)</text>
+<text class="t-s" x="24.0" y="53.0" style="font-size:11.5px">학습에 쓰지 않은 시편 36개에서, 설명 문장만으로 정답 사진을 1등으로 찾은 비율</text>
+<rect x="24.0" y="74.0" width="640.0" height="306.0" rx="9" fill="#ffffff" stroke="#c3c9d0" stroke-width="1"/>
+<line x1="210.0" y1="90.0" x2="210.0" y2="330.0" class="grid"/>
+<text class="t-tick" x="210.0" y="346.0" text-anchor="middle">0%</text>
+<line x1="315.0" y1="90.0" x2="315.0" y2="330.0" class="grid"/>
+<text class="t-tick" x="315.0" y="346.0" text-anchor="middle">25%</text>
+<line x1="420.0" y1="90.0" x2="420.0" y2="330.0" class="grid"/>
+<text class="t-tick" x="420.0" y="346.0" text-anchor="middle">50%</text>
+<line x1="525.0" y1="90.0" x2="525.0" y2="330.0" class="grid"/>
+<text class="t-tick" x="525.0" y="346.0" text-anchor="middle">75%</text>
+<line x1="630.0" y1="90.0" x2="630.0" y2="330.0" class="grid"/>
+<text class="t-tick" x="630.0" y="346.0" text-anchor="middle">100%</text>
+<text class="t-h" x="40.0" y="110.0" style="fill:#1b4965;font-size:12.5px">EmbeddingGemma 2</text>
+<text class="t-xs" x="40.0" y="126.0">Google · text 270M + vision 170M</text>
+<text class="t-xs" x="40.0" y="141.0" style="fill:#235c44;font-weight:650">문장 전체를 읽음</text>
+<line x1="501.5" y1="114.0" x2="590.5" y2="114.0" stroke="#1b4965" stroke-width="4"/>
+<circle cx="501.5" cy="114.0" r="6.5" fill="#ffffff" stroke="#a9b0b8" stroke-width="2.2"/>
+<circle cx="590.5" cy="114.0" r="7" fill="#1b4965"/>
+<text class="t-v" x="487.5" y="111.0" text-anchor="end" style="font-size:11px">69.4 → 90.6%</text>
+<text class="t-s" x="487.5" y="126.0" text-anchor="end" style="fill:#235c44;font-size:10px">+21.2%p  (p=.002)</text>
+<text class="t-h" x="40.0" y="172.0" style="fill:#1d2125;font-size:12.5px">Korean CLIP</text>
+<text class="t-xs" x="40.0" y="188.0">clip-vit-large-patch14-ko</text>
+<text class="t-xs" x="40.0" y="203.0" style="fill:#a63d24;font-weight:650">앞부분만 읽음(64–77토큰)</text>
+<line x1="326.8" y1="176.0" x2="431.8" y2="176.0" stroke="#1b4965" stroke-width="4"/>
+<circle cx="326.8" cy="176.0" r="6.5" fill="#ffffff" stroke="#a9b0b8" stroke-width="2.2"/>
+<circle cx="431.8" cy="176.0" r="7" fill="#1b4965"/>
+<text class="t-v" x="445.8" y="173.0" style="font-size:11px">27.8 → 52.8%</text>
+<text class="t-s" x="445.8" y="188.0" style="fill:#235c44;font-size:10px">+25.0%p  (p=.0004)</text>
+<text class="t-h" x="40.0" y="234.0" style="fill:#1d2125;font-size:12.5px">SigLIP 2 so400m</text>
+<text class="t-xs" x="40.0" y="250.0">Google · 400M vision</text>
+<text class="t-xs" x="40.0" y="265.0" style="fill:#a63d24;font-weight:650">앞부분만 읽음(64–77토큰)</text>
+<line x1="303.2" y1="238.0" x2="340.6" y2="238.0" stroke="#1b4965" stroke-width="4"/>
+<circle cx="303.2" cy="238.0" r="6.5" fill="#ffffff" stroke="#a9b0b8" stroke-width="2.2"/>
+<circle cx="340.6" cy="238.0" r="7" fill="#1b4965"/>
+<text class="t-v" x="354.6" y="235.0" style="font-size:11px">22.2 → 31.1%</text>
+<text class="t-s" x="354.6" y="250.0" style="fill:#6b737c;font-size:10px">+8.9%p  (p=.05)</text>
+<text class="t-h" x="40.0" y="296.0" style="fill:#1d2125;font-size:12.5px">SigLIP 2 base</text>
+<text class="t-xs" x="40.0" y="312.0">Google · base</text>
+<text class="t-xs" x="40.0" y="327.0" style="fill:#a63d24;font-weight:650">앞부분만 읽음(64–77토큰)</text>
+<line x1="291.5" y1="300.0" x2="280.1" y2="300.0" stroke="#9aa1a9" stroke-width="4"/>
+<circle cx="291.5" cy="300.0" r="6.5" fill="#ffffff" stroke="#a9b0b8" stroke-width="2.2"/>
+<circle cx="280.1" cy="300.0" r="7" fill="#9aa1a9"/>
+<text class="t-v" x="305.5" y="297.0" style="font-size:11px">19.4 → 16.7%</text>
+<text class="t-s" x="305.5" y="312.0" style="fill:#6b737c;font-size:10px">−2.7%p  (p=.96)</text>
+<circle cx="46" cy="362" r="5.5" fill="#ffffff" stroke="#a9b0b8" stroke-width="2"/>
+<text class="t-s" x="58.0" y="366.0" style="fill:#3c434b">원래 모델</text>
+<circle cx="160" cy="362" r="6" fill="#1b4965"/>
+<text class="t-s" x="172.0" y="366.0" style="fill:#3c434b">파인튜닝 후 (5회 평균)</text>
+<text class="t-xs" x="652.0" y="366.0" text-anchor="end">2025 카탈로그 · 미지 36개</text>
+<rect x="684.0" y="74.0" width="292.0" height="102.0" rx="9" fill="#edf2f6" stroke="#7f9db3" stroke-width="1"/>
+<circle cx="706.0" cy="98.0" r="11" fill="#1b4965"/>
+<text class="t-h" x="706.0" y="102.2" text-anchor="middle" style="fill:#ffffff;font-size:12px">1</text>
+<text class="t-h" x="726.0" y="103.0" style="font-size:12.5px">검색 엔진은 이미 충분히 강함</text>
+<text class="t-s" x="700.0" y="132.0" style="fill:#3c434b;font-size:10.8px">튜닝 후 10번 중 9번 1등에 정답.</text>
+<text class="t-s" x="700.0" y="149.0" style="fill:#3c434b;font-size:10.8px">논문의 가치는 &#x27;생각 돕기&#x27;에 있음.</text>
+<rect x="684.0" y="188.0" width="292.0" height="102.0" rx="9" fill="#ecf3ee" stroke="#9fbfac" stroke-width="1"/>
+<circle cx="706.0" cy="212.0" r="11" fill="#235c44"/>
+<text class="t-h" x="706.0" y="216.2" text-anchor="middle" style="fill:#ffffff;font-size:12px">2</text>
+<text class="t-h" x="726.0" y="217.0" style="font-size:12.5px">긴 설명을 끝까지 읽는 게 중요</text>
+<text class="t-s" x="700.0" y="246.0" style="fill:#3c434b;font-size:10.8px">다른 모델은 긴 한국어 설명을</text>
+<text class="t-s" x="700.0" y="263.0" style="fill:#3c434b;font-size:10.8px">잘라 읽어 튜닝 효과가 작음.</text>
+<rect x="684.0" y="302.0" width="292.0" height="102.0" rx="9" fill="#f7f0e2" stroke="#d6b98a" stroke-width="1"/>
+<circle cx="706.0" cy="326.0" r="11" fill="#8f5d14"/>
+<text class="t-h" x="706.0" y="330.2" text-anchor="middle" style="fill:#ffffff;font-size:12px">3</text>
+<text class="t-h" x="726.0" y="331.0" style="font-size:12.5px">약한 곳: 사진 + 수정 요청</text>
+<text class="t-s" x="700.0" y="360.0" style="fill:#3c434b;font-size:10.8px">“이 사진에서 더 무광으로”는</text>
+<text class="t-s" x="700.0" y="377.0" style="fill:#3c434b;font-size:10.8px">아직 어려움 (학습 전 MRR .04).</text>
+</svg>

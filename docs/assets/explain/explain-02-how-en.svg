@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 396" width="1000" height="396" role="img" aria-label="How the studio works in five steps">
+<title>How the studio works in five steps</title>
+<style>
+  text { font-family: 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; fill: #3c434b; font-variant-numeric: tabular-nums; }
+  .t-h { font-size: 12.5px; font-weight: 650; fill: #1d2125; letter-spacing: -0.005em; }
+  .t-b { font-size: 11px; font-weight: 500; fill: #3c434b; }
+  .t-s { font-size: 10px; font-weight: 500; fill: #6b737c; }
+  .t-xs { font-size: 9.5px; font-weight: 500; fill: #9aa1a9; }
+  .t-v { font-size: 10.5px; font-weight: 600; fill: #1d2125; }
+  .t-panel { font-size: 12px; font-weight: 650; fill: #1d2125; }
+  .t-tick { font-size: 10px; font-weight: 500; fill: #6b737c; }
+  .t-axis { font-size: 10.5px; font-weight: 500; fill: #6b737c; }
+  .grid { stroke: #eceef1; stroke-width: 1; }
+  .axis { stroke: #c3c9d0; stroke-width: 1; }
+</style>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0.8 L10 5 L0 9.2 Z" fill="#3c434b"/></marker><marker id="ah-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0.8 L10 5 L0 9.2 Z" fill="#1b4965"/></marker><marker id="ah-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0.8 L10 5 L0 9.2 Z" fill="#9aa1a9"/></marker></defs>
+<rect x="0" y="0" width="1000" height="396" fill="#ffffff"/>
+<text class="t-h" x="24.0" y="34.0" style="font-weight:700;font-size:16px">How it works: five steps</text>
+<text class="t-s" x="24.0" y="53.0" style="font-size:11.5px">Steps 1–2 are the search engine; steps 3–4 are the scaffolding (the main contribution); step 5 is what the paper measures.</text>
+<rect x="24.0" y="100.0" width="172.0" height="196.0" rx="9" fill="#edf2f6" stroke="#7f9db3" stroke-width="1"/>
+<circle cx="48.0" cy="126.0" r="13" fill="#1b4965"/>
+<text class="t-h" x="48.0" y="130.2" text-anchor="middle" style="fill:#ffffff;font-size:12px">1</text>
+<text class="t-h" x="68.0" y="131.0" style="font-size:13.5px">Say and show</text>
+<text class="t-b" x="38.0" y="166.0" style="font-size:11.2px">Write the feeling you want</text>
+<text class="t-b" x="38.0" y="183.0" style="font-size:11.2px">and add a reference photo.</text>
+<rect x="34.0" y="220.0" width="152.0" height="60.0" rx="6" fill="#ffffff" stroke="#d5d9de" stroke-width="1"/>
+<text class="t-xs" x="44.0" y="240.0" style="font-weight:650">Example</text>
+<text class="t-s" x="44.0" y="262.0" style="fill:#1d2125;font-size:10.5px">“warm matte, no metal look”</text>
+<path d="M 199.0 198.0 L 217.0 198.0" fill="none" stroke="#3c434b" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#ah)"/>
+<rect x="220.0" y="100.0" width="172.0" height="196.0" rx="9" fill="#edf2f6" stroke="#7f9db3" stroke-width="1"/>
+<circle cx="244.0" cy="126.0" r="13" fill="#1b4965"/>
+<text class="t-h" x="244.0" y="130.2" text-anchor="middle" style="fill:#ffffff;font-size:12px">2</text>
+<text class="t-h" x="264.0" y="131.0" style="font-size:13.5px">AI finds options</text>
+<text class="t-b" x="234.0" y="166.0" style="font-size:11.2px">Out of 182 real samples,</text>
+<text class="t-b" x="234.0" y="183.0" style="font-size:11.2px">the closest ones by meaning.</text>
+<rect x="230.0" y="220.0" width="152.0" height="60.0" rx="6" fill="#ffffff" stroke="#d5d9de" stroke-width="1"/>
+<text class="t-xs" x="240.0" y="240.0" style="font-weight:650">Example</text>
+<text class="t-s" x="240.0" y="262.0" style="fill:#1d2125;font-size:10.5px">12 candidates + sample IDs</text>
+<path d="M 395.0 198.0 L 413.0 198.0" fill="none" stroke="#3c434b" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#ah)"/>
+<rect x="416.0" y="100.0" width="172.0" height="196.0" rx="9" fill="#ecf3ee" stroke="#9fbfac" stroke-width="1"/>
+<circle cx="440.0" cy="126.0" r="13" fill="#235c44"/>
+<text class="t-h" x="440.0" y="130.2" text-anchor="middle" style="fill:#ffffff;font-size:12px">3</text>
+<text class="t-h" x="460.0" y="131.0" style="font-size:13.5px">Compare, refine</text>
+<text class="t-b" x="430.0" y="166.0" style="font-size:11.2px">Pick one of two; the AI asks</text>
+<text class="t-b" x="430.0" y="183.0" style="font-size:11.2px">back when a word is vague.</text>
+<rect x="426.0" y="220.0" width="152.0" height="60.0" rx="6" fill="#ffffff" stroke="#d5d9de" stroke-width="1"/>
+<text class="t-xs" x="436.0" y="240.0" style="font-weight:650">Example</text>
+<text class="t-s" x="436.0" y="262.0" style="fill:#1d2125;font-size:10.5px">“texture = glossy or rough?”</text>
+<path d="M 591.0 198.0 L 609.0 198.0" fill="none" stroke="#3c434b" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#ah)"/>
+<rect x="612.0" y="100.0" width="172.0" height="196.0" rx="9" fill="#ecf3ee" stroke="#9fbfac" stroke-width="1"/>
+<circle cx="636.0" cy="126.0" r="13" fill="#235c44"/>
+<text class="t-h" x="636.0" y="130.2" text-anchor="middle" style="fill:#ffffff;font-size:12px">4</text>
+<text class="t-h" x="656.0" y="131.0" style="font-size:13.5px">Keep it as criteria</text>
+<text class="t-b" x="626.0" y="166.0" style="font-size:11.2px">Save a personal brief or</text>
+<text class="t-b" x="626.0" y="183.0" style="font-size:11.2px">team rules with exceptions.</text>
+<rect x="622.0" y="220.0" width="152.0" height="60.0" rx="6" fill="#ffffff" stroke="#d5d9de" stroke-width="1"/>
+<text class="t-xs" x="632.0" y="240.0" style="font-weight:650">Example</text>
+<text class="t-s" x="632.0" y="262.0" style="fill:#1d2125;font-size:10.5px">matte · wood tone · no metal</text>
+<path d="M 787.0 198.0 L 805.0 198.0" fill="none" stroke="#3c434b" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#ah)"/>
+<rect x="808.0" y="100.0" width="172.0" height="196.0" rx="9" fill="#f7f0e2" stroke="#d6b98a" stroke-width="1"/>
+<circle cx="832.0" cy="126.0" r="13" fill="#8f5d14"/>
+<text class="t-h" x="832.0" y="130.2" text-anchor="middle" style="fill:#ffffff;font-size:12px">5</text>
+<text class="t-h" x="852.0" y="131.0" style="font-size:13.5px">Test on new ones</text>
+<text class="t-b" x="822.0" y="166.0" style="font-size:11.2px">Judge unseen samples the</text>
+<text class="t-b" x="822.0" y="183.0" style="font-size:11.2px">same way, tool turned off?</text>
+<rect x="818.0" y="220.0" width="152.0" height="60.0" rx="6" fill="#ffffff" stroke="#d5d9de" stroke-width="1"/>
+<text class="t-xs" x="828.0" y="240.0" style="font-weight:650">Example</text>
+<text class="t-s" x="828.0" y="262.0" style="fill:#1d2125;font-size:10.5px">hidden-score pair test</text>
+<path d="M 24.0 310.0 L 24.0 318.0 L 392.0 318.0 L 392.0 310.0" fill="none" stroke="#1b4965" stroke-width="1.6"/>
+<text class="t-h" x="208.0" y="338.0" text-anchor="middle" style="fill:#1b4965;font-size:12px">Search engine (foundation)</text>
+<path d="M 416.0 310.0 L 416.0 318.0 L 784.0 318.0 L 784.0 310.0" fill="none" stroke="#235c44" stroke-width="1.6"/>
+<text class="t-h" x="600.0" y="338.0" text-anchor="middle" style="fill:#235c44;font-size:12px">Scaffolding (main contribution)</text>
+<path d="M 808.0 310.0 L 808.0 318.0 L 980.0 318.0 L 980.0 310.0" fill="none" stroke="#8f5d14" stroke-width="1.6"/>
+<text class="t-h" x="894.0" y="338.0" text-anchor="middle" style="fill:#8f5d14;font-size:12px">Transfer (what we measure)</text>
+<path d="M 894.0 96.0 L 894.0 86.0 L 502.0 86.0 L 502.0 96.0" fill="none" stroke="#9aa1a9" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="4 3" marker-end="url(#ah-m)"/>
+<text class="t-xs" x="698.0" y="81.0" text-anchor="middle">if the criteria fail, refine again</text>
+</svg>

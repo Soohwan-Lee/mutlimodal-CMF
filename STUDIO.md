@@ -1,5 +1,7 @@
 # CMF 스튜디오 사용 안내
 
+> 처음이라면 먼저 **[5분 안내 (`docs/guide.ko.md`)](docs/guide.ko.md)** 에서 그림으로 전체 흐름을 보세요. 이 문서는 실행 명령과 화면 기능을 다룹니다.
+
 저장소 루트에서 Python 3.10 이상으로 실행합니다(Windows는 `python3` 대신 `py -3` 또는 `python`). 기본 카탈로그는 `~/Desktop/CMF-private/raw/2025`, 모든 세션 상태·로그는 저장소 밖 `~/Desktop/CMF-private/sessions`에 `0o600` 권한으로 저장됩니다.
 
 ---
