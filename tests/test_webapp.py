@@ -106,6 +106,16 @@ class WebAppTests(unittest.TestCase):
         self.assertIn("default-src 'self'", headers["Content-Security-Policy"])
         self.assertIn(b"CMF", html)
 
+        # Participant editions share the studio page; the bundled font is served locally.
+        for edition in ("/personal", "/team"):
+            status, _, page = self._request(edition)
+            self.assertEqual(status, 200)
+            self.assertEqual(page, html)
+        status, headers, font = self._request("/static/fonts/PretendardVariable.woff2")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Type"], "font/woff2")
+        self.assertEqual(font[:4], b"wOF2")
+
         with self.assertRaises(HTTPError) as ctx:
             self._request("/static/../webapp.py")
         self.assertEqual(ctx.exception.code, 404)

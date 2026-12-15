@@ -3842,3 +3842,144 @@ kbd {
 [data-edition] #ind-pair-panel .surface-card__head .hint { display: none; }
 [data-edition] .cmd-capsule .badge,
 [data-edition] .pill-btn .badge { background: transparent; color: var(--muted); font-family: inherit; padding: 0; border: 0; }
+
+/* --- Bundled type (OFL, served locally; see static/fonts/LICENSE-Pretendard.txt) --- */
+@font-face {
+  font-family: "Pretendard Variable";
+  font-weight: 45 920;
+  font-style: normal;
+  font-display: swap;
+  src: url("fonts/PretendardVariable.woff2") format("woff2-variations");
+}
+
+/* --- Pass 3: no side rules, labelled rows, a stricter type scale ------------------------------
+   Scale (px): 12 · 13 · 15 · 17 · 22 · 34. Labels are words, set in the same face. */
+[data-edition] body { font-size: 15px; line-height: 1.6; letter-spacing: -0.006em; word-break: keep-all; }
+[data-edition] .hero-stage__title { font-size: 34px; font-weight: 700; letter-spacing: -0.035em; line-height: 1.2; }
+[data-edition] .hero-stage:not(.is-zero) .hero-stage__title { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+[data-edition] .hero-stage__sub { font-size: 17px; }
+[data-edition] .cmd-capsule__textarea { font-size: 17px; letter-spacing: -0.01em; }
+[data-edition] .grp-header__title,
+[data-edition] .surface-card__title { font-size: 22px; font-weight: 700; letter-spacing: -0.03em; }
+[data-edition] .spec--clean .spec__name { font-size: 15px; font-weight: 600; }
+[data-edition] .spec__facts { font-size: 13px; }
+[data-edition] .spec__tag,
+[data-edition] .thumb__code { font-size: 12px; }
+
+/* Next step: a bar, not a quote. */
+[data-edition] .next-ribbon {
+  border: 0;
+  border-radius: 3px;
+  background: var(--surface);
+  padding: 10px 12px 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+[data-edition] .next-ribbon__text { margin: 0; font-size: 15px; color: var(--ink); display: flex; align-items: baseline; gap: 12px; }
+.next-ribbon__label { font-size: 12px; font-weight: 700; color: var(--cobalt); }
+
+/* Data-sheet rows: a word on the left, the content on the right. */
+[data-edition] .signals { display: block; margin: 18px 0 8px; border-top: 1px solid var(--line-strong); }
+.sheet-row {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 16px;
+  align-items: baseline;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.sheet-row__k { font-size: 13px; font-weight: 600; color: var(--stone); }
+.sheet-row__v { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.sheet-row--ask .sheet-row__k { color: var(--ink); }
+.tag-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: 13px;
+  padding: 3px 8px 3px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  text-decoration: line-through;
+  text-decoration-color: var(--muted);
+}
+.tag-btn__x { color: var(--muted); text-decoration: none; }
+.tag-btn:hover { border-color: var(--ink); }
+[data-edition] .clarify__opt { border-radius: 2px; font-size: 13px; padding: 5px 12px; background: transparent; }
+[data-edition] .clarify__opt:hover { border-color: var(--cobalt); color: var(--cobalt); }
+[data-edition] .clarify__skip { font-size: 12px; }
+
+[data-edition] .evidence-note {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  column-gap: 16px;
+  margin: 0;
+  padding: 12px 0 14px;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  max-width: none;
+}
+[data-edition] .evidence-note > :not(.sheet-row__k) { grid-column: 2; }
+[data-edition] .evidence-note > .sheet-row__k { grid-row: 1 / span 6; }
+[data-edition] .evidence-note__list li { grid-template-columns: minmax(12em, max-content) 1fr; font-size: 15px; }
+[data-edition] .evidence-note__why { font-size: 13px; }
+[data-edition] .evidence-note__text { font-size: 13px; color: var(--stone); margin-top: 6px; }
+[data-edition] .evidence-note__text b { color: var(--ink); font-weight: 600; margin-right: 6px; }
+[data-edition] .evidence-note__text--caution b { color: var(--clay); }
+[data-edition] .evidence-note__foot { font-size: 12px; }
+
+/* Section headings with a plain count. */
+[data-edition] .gallery-bar { margin-top: 28px; }
+.reveal-section { display: flex; align-items: baseline; gap: 8px; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; padding-bottom: 10px; border-bottom: 1px solid var(--line-strong); }
+.reveal-section--first { margin-top: 4px; }
+.reveal-section__n { font-size: 13px; font-weight: 500; color: var(--muted); }
+[data-edition] .reveal-col { border-top: 0; padding-top: 0; }
+[data-edition] .reveal-cols { margin-top: 16px; gap: 28px; }
+
+/* Team diagnosis card */
+[data-edition] .diag-list { display: grid; gap: 14px; margin-top: 14px; }
+[data-edition] .diag-clean { padding: 18px 20px 20px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); }
+[data-edition] .diag-clean__head { gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+[data-edition] .diag-clean__type { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+[data-edition] .diag-clean--clay .diag-clean__type { color: var(--clay); }
+[data-edition] .diag-clean--ochre .diag-clean__type { color: var(--ochre); }
+[data-edition] .diag-clean--sage .diag-clean__type { color: var(--sage); }
+.diag-clean__sub { font-size: 13px; color: var(--stone); }
+[data-edition] .diag-clean__pair { margin-left: auto; font-size: 13px; }
+[data-edition] .diag-clean__split { grid-template-columns: 120px 1fr; gap: 0 16px; margin: 0 0 14px; }
+[data-edition] .diag-clean__split dt,
+[data-edition] .diag-clean__split dd { padding: 9px 0; border-bottom: 1px solid var(--line); }
+[data-edition] .diag-clean__split dt { font-size: 13px; font-weight: 600; color: var(--stone); }
+[data-edition] .diag-clean__split dd { font-size: 15px; }
+[data-edition] .diag-clean__split dd b { font-weight: 700; }
+[data-edition] .diag-clean__who { font-size: 12px; font-weight: 600; color: var(--stone); }
+[data-edition] .diag-clean__boundary { border: 0; padding: 14px 0 0; margin-top: 16px; border-top: 1px dashed var(--line-strong); }
+[data-edition] .diag-clean__label { font-size: 12px; font-weight: 600; color: var(--stone); }
+[data-edition] .diag-clean__boundary .link-btn { font-size: 13px; }
+
+@media (max-width: 720px) {
+  .sheet-row,
+  [data-edition] .evidence-note,
+  [data-edition] .diag-clean__split { grid-template-columns: 1fr; }
+  [data-edition] .evidence-note > .sheet-row__k { grid-row: auto; }
+  [data-edition] .evidence-note > :not(.sheet-row__k) { grid-column: 1; }
+  [data-edition] .hero-stage__title { font-size: 26px; }
+}
+.tag-btn__x { display: inline-block; }
+
+/* Diagnosis: evidence on the left, the boundary pair to check on the right. */
+@media (min-width: 980px) {
+  [data-edition] .diag-clean { display: grid; grid-template-columns: minmax(0, 1fr) 300px; column-gap: 32px; }
+  [data-edition] .diag-clean > * { grid-column: 1 / -1; }
+  [data-edition] .diag-clean > .diag-clean__split,
+  [data-edition] .diag-clean > .diag-clean__grid { grid-column: 1; }
+  [data-edition] .diag-clean > .diag-clean__boundary { grid-column: 2; grid-row: 2 / span 2; align-self: start; margin-top: 14px; }
+}
+[data-edition] .diag-clean__boundary { border-top: 0; background: var(--canvas); padding: 14px 16px 16px; border-radius: 3px; }
+[data-edition] .diag-clean__head { margin-bottom: 4px; }
