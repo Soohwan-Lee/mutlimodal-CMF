@@ -584,6 +584,11 @@ def score_property_compatibility(
     }
 
 
+# Only directly comparable constructs (gloss words vs gloss value) count as a "conflict";
+# cross-construct pairs (warmth vs metal, soft look vs rigid substrate) are "check" prompts.
+CONFLICT_KIND_LABELS: dict[str, str] = {"conflict": "충돌", "check": "확인 필요", "note": "참고"}
+
+
 def detect_cross_modal_conflicts(
     card: EvidenceCard,
     profile: SpecimenPropertyProfile,
@@ -598,6 +603,7 @@ def detect_cross_modal_conflicts(
             {
                 "code": "warm_affective_vs_metal_substrate",
                 "severity": "caution",
+                "kind": "check",
                 "title": "온감 감성 vs 금속 기재",
                 "detail": "감성 서술은 따뜻함을 언급하나 기재는 금속(Metals)임 — 실제 접촉 시 냉감 확인 필요.",
             }
@@ -610,6 +616,7 @@ def detect_cross_modal_conflicts(
                 {
                     "code": "matte_label_vs_high_gloss_narrative",
                     "severity": "caution",
+                    "kind": "conflict",
                     "title": "무광 인상 vs 고광택 서술",
                     "detail": f"외관/감성은 저광 인상이지만 서술 광택도는 {gloss_m.value_min:g} GU 이상임 ({gloss_m.tier}).",
                 }
@@ -619,6 +626,7 @@ def detect_cross_modal_conflicts(
                 {
                     "code": "glossy_label_vs_low_gloss_narrative",
                     "severity": "caution",
+                    "kind": "conflict",
                     "title": "유광 인상 vs 저광택 서술",
                     "detail": f"외관은 Glossy지만 서술 광택 수치는 {gloss_m.value_max:g} GU 이하로 낮음.",
                 }
@@ -632,21 +640,39 @@ def detect_cross_modal_conflicts(
             {
                 "code": "soft_visual_vs_rigid_substrate",
                 "severity": "info",
+                "kind": "check",
                 "title": f"시각({profile.appearance}) vs 실제 기재({profile.material_family})",
                 "detail": "사진·외관은 연질/패브릭/고무처럼 보이나 실제 기재는 경질 수지 또는 금속 계열임 — 실물 촉감 대조 권장.",
             }
         )
+
+    if profile.input_verified:
+        prose = classify_gloss_prose(card.affective_text)
+        reg = classify_gloss_registry(profile.appearance)
+        if (prose, reg) in (("gloss_only", "matte_like"), ("matte_only", "glossy")):
+            conflicts.append(
+                {
+                    "code": "gloss_prose_vs_registry_appearance",
+                    "severity": "info",
+                    "kind": "check",
+                    "title": "광택 서술 vs 등록 외관",
+                    "detail": f"감성 서술은 {'유광' if prose == 'gloss_only' else '무광'} 표현이지만 등록 외관느낌은 '{profile.appearance}'임 — 등록 태그는 광택과 질감을 섞어 기록하므로 실물 확인 권장.",
+                }
+            )
 
     if any(k in profile.measurements for k in ("gloss_gu", "roughness_ra_um", "pencil_hardness", "friction_coeff")) and profile.highest_provenance_tier != "A_LAB_MEASURED":
         conflicts.append(
             {
                 "code": "narrative_c_no_lab_tier_a",
                 "severity": "info",
+                "kind": "note",
                 "title": "Tier C 서술 수치 (계측 시험성적서 미첨부)",
                 "detail": "포함된 광택·조도·경도 수치는 카탈로그 서술/추정(Tier C)이며 공인 계측 실측값(Tier A)이 아님.",
             }
         )
 
+    for c in conflicts:
+        c["label_ko"] = CONFLICT_KIND_LABELS[c["kind"]]
     return conflicts
 
 
@@ -698,6 +724,7 @@ def run_property_audit(
     meas_counts: Counter[str] = Counter()
     tier_counts: Counter[str] = Counter()
     conflict_counts: Counter[str] = Counter()
+    kind_specimens: Counter[str] = Counter()
     with_any_numeric = 0
     with_conflicts = 0
 
@@ -713,6 +740,8 @@ def run_property_audit(
             with_conflicts += 1
         for c in confs:
             conflict_counts[c["code"]] += 1
+        for kind in {c["kind"] for c in confs}:
+            kind_specimens[kind] += 1
 
     # Sanity check across 182 physical clusters
     cluster_reps = {}
@@ -731,6 +760,10 @@ def run_property_audit(
         "provenance_tier_distribution": dict(sorted(tier_counts.items())),
         "specimens_with_conflicts": with_conflicts,
         "conflict_type_counts": dict(sorted(conflict_counts.items())),
+        "specimens_by_alert_kind": {k: kind_specimens.get(k, 0) for k in CONFLICT_KIND_LABELS},
+        "specimens_with_conflict_or_check": sum(
+            1 for sid in cards if any(c["kind"] != "note" for c in detect_cross_modal_conflicts(cards[sid], profiles[sid]))
+        ),
         "tier_a_lab_count": sum(
             1
             for p in profiles.values()
@@ -757,22 +790,186 @@ def run_property_audit(
     return summary
 
 
+# --- Gloss consistency: affective prose (감성 언어) vs registry 외관느낌 ------------------------
+
+_GLOSS_WORDS = ("고광택", "하이글로시", "글로시", "유광", "윤기", "번들")
+_MATTE_WORDS = ("무광택", "저광택", "무광", "매트", "저광")
+_SEMI_WORDS = ("반광택", "반광", "세미글로스", "새틴")
+_MATTE_TAGS_STRICT = frozenset({"rubber-like", "fabric-like", "leather-like", "foam"})
+_MATTE_TAGS_BROAD = _MATTE_TAGS_STRICT | {"rough", "stone-like", "wood-like"}
+
+
+def classify_gloss_prose(text: str, *, include_bare_gloss: bool = False) -> str:
+    """Classify affective prose as gloss_only / matte_only / both / none, ignoring negated clauses."""
+    positive = parse_negated_clauses(text).positive_query.casefold()
+    matte = any(w in positive for w in _MATTE_WORDS)
+    stripped = positive
+    for w in _MATTE_WORDS + _SEMI_WORDS:
+        stripped = stripped.replace(w, " ")
+    gloss = any(w in stripped for w in _GLOSS_WORDS) or (include_bare_gloss and "광택" in stripped)
+    if gloss and matte:
+        return "both"
+    if gloss:
+        return "gloss_only"
+    if matte:
+        return "matte_only"
+    return "none"
+
+
+def classify_gloss_registry(appearance: str, *, broad: bool = False) -> str:
+    """Classify INPUT 외관느낌 tags as glossy / matte_like / mixed / unlabeled / missing."""
+    tags = {t.strip().casefold() for t in appearance.split(",") if t.strip()}
+    if not tags:
+        return "missing"
+    glossy = "glossy" in tags
+    matte = bool(tags & (_MATTE_TAGS_BROAD if broad else _MATTE_TAGS_STRICT))
+    if glossy and matte:
+        return "mixed"
+    if glossy:
+        return "glossy"
+    if matte:
+        return "matte_like"
+    return "unlabeled"
+
+
+def _wilson(k: int, n: int, z: float = 1.959964) -> tuple[float, float]:
+    if n == 0:
+        return (0.0, 0.0)
+    p = k / n
+    den = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / den
+    half = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / den
+    return (round(max(0.0, centre - half), 4), round(min(1.0, centre + half), 4))
+
+
+def _kappa(pairs: Sequence[tuple[str, str]]) -> float | None:
+    n = len(pairs)
+    if n == 0:
+        return None
+    po = sum(1 for a, b in pairs if a == b) / n
+    left, right = Counter(a for a, _ in pairs), Counter(b for _, b in pairs)
+    pe = sum(left[c] * right[c] for c in set(left) | set(right)) / (n * n)
+    return None if pe >= 1.0 else round((po - pe) / (1 - pe), 4)
+
+
+def _gloss_agreement(pairs: Sequence[tuple[str, str]], *, seed: int, boots: int) -> dict[str, Any]:
+    import random
+
+    agree = sum(1 for a, b in pairs if a == b)
+    kappa = _kappa(pairs)
+    rng = random.Random(seed)
+    samples = []
+    for _ in range(boots if pairs else 0):
+        k = _kappa([pairs[rng.randrange(len(pairs))] for _ in pairs])
+        if k is not None:
+            samples.append(k)
+    samples.sort()
+    ci = (
+        (round(samples[int(0.025 * len(samples))], 4), round(samples[int(0.975 * len(samples)) - 1], 4))
+        if samples
+        else None
+    )
+    return {
+        "n_comparable": len(pairs),
+        "agree": agree,
+        "agreement": round(agree / len(pairs), 4) if pairs else None,
+        "agreement_wilson95": _wilson(agree, len(pairs)),
+        "cohen_kappa": kappa,
+        "kappa_bootstrap95": ci,
+    }
+
+
+def run_gloss_consistency_audit(
+    *,
+    catalog_dir: Path = DEFAULT_CATALOG,
+    workbook_path: Path | None = None,
+    out_path: Path | None = None,
+    seed: int = 0,
+    boots: int = 2000,
+) -> dict[str, Any]:
+    """Exploratory check: do gloss/matte words in 감성 언어 agree with the registry 외관느낌? (cluster unit)"""
+    resolved_cat = catalog_dir.expanduser()
+    resolved_wb = workbook_path.expanduser() if workbook_path else discover_default_workbook(resolved_cat)
+    cards = load_evidence_cards(resolved_cat, workbook_path=resolved_wb)
+    reps: dict[str, EvidenceCard] = {}
+    for sid in sorted(cards):
+        reps.setdefault(cards[sid].physical_cluster_id or sid, cards[sid])
+
+    variants: dict[str, dict[str, Any]] = {}
+    for name, bare, broad in (("primary", False, False), ("bare_gloss_word", True, False), ("broad_matte_tags", False, True)):
+        table: Counter[tuple[str, str]] = Counter()
+        pairs: list[tuple[str, str]] = []
+        disagreements: list[dict[str, str]] = []
+        for cid, card in sorted(reps.items()):
+            prof = extract_specimen_properties(card)
+            prose = classify_gloss_prose(card.affective_text, include_bare_gloss=bare)
+            reg = classify_gloss_registry(prof.appearance if prof.input_verified else "", broad=broad)
+            table[(prose, reg)] += 1
+            if prose in ("gloss_only", "matte_only") and reg in ("glossy", "matte_like"):
+                p, r = ("gloss" if prose == "gloss_only" else "matte"), ("gloss" if reg == "glossy" else "matte")
+                pairs.append((p, r))
+                if p != r:
+                    disagreements.append({"cluster": cid, "specimen_id": card.specimen_id, "prose": prose, "registry": reg})
+        variants[name] = {
+            "crosstab": {f"{p}|{r}": n for (p, r), n in sorted(table.items())},
+            **_gloss_agreement(pairs, seed=seed, boots=boots),
+            "disagreements": disagreements,
+        }
+
+    summary = {
+        "mode": "gloss_consistency_exploratory",
+        "scope": "2025 catalog, physical-cluster representatives",
+        "clusters": len(reps),
+        "prose_field": "감성 언어",
+        "registry_field": "INPUT 외관느낌 (verified joins only)",
+        "lexicon": {"gloss": list(_GLOSS_WORDS), "matte": list(_MATTE_WORDS), "semi_ignored": list(_SEMI_WORDS)},
+        "registry_matte_tags": {"strict": sorted(_MATTE_TAGS_STRICT), "broad": sorted(_MATTE_TAGS_BROAD)},
+        "variants": variants,
+        "caveats": [
+            "Exploratory; registry has no explicit Matte tag, so matte_like is a proxy.",
+            "Independence of prose and registry authorship is unverified.",
+            "Disagreement is a review flag, not proof that either source is wrong.",
+        ],
+    }
+    if out_path is not None:
+        _write_private_json(out_path, summary)
+    return summary
+
+
+def _write_private_json(out_path: Path, payload: Mapping[str, Any]) -> None:
+    expanded = out_path.expanduser()
+    if expanded.is_symlink():
+        raise ValueError("Audit output cannot be a symlink.")
+    dest = expanded.resolve()
+    if dest.is_relative_to(Path(__file__).resolve().parents[1]):
+        raise ValueError("Audit results must be saved outside the repository.")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_suffix(".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        json.dump(payload, handle, ensure_ascii=False, indent=2)
+    os.replace(tmp, dest)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     audit_p = sub.add_parser("audit", help="Run physical property extraction and conflict audit on 2025 catalog")
-    audit_p.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG)
-    audit_p.add_argument("--workbook", type=Path)
-    audit_p.add_argument("--no-workbook", action="store_true")
-    audit_p.add_argument("--out", type=Path)
+    gloss_p = sub.add_parser("gloss-check", help="Exploratory 감성 언어 vs 외관느낌 gloss/matte consistency check")
+    for p in (audit_p, gloss_p):
+        p.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG)
+        p.add_argument("--workbook", type=Path)
+        p.add_argument("--no-workbook", action="store_true")
+        p.add_argument("--out", type=Path)
 
     args = parser.parse_args(argv)
+    wb = None if args.no_workbook else args.workbook
     if args.command == "audit":
-        wb = None if args.no_workbook else args.workbook
         summary = run_property_audit(catalog_dir=args.catalog, workbook_path=wb, out_path=args.out)
-        print(json.dumps(summary, ensure_ascii=False, indent=2))
-        return 0
-    return 1
+    else:
+        summary = run_gloss_consistency_audit(catalog_dir=args.catalog, workbook_path=wb, out_path=args.out)
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0
 
 
 if __name__ == "__main__":

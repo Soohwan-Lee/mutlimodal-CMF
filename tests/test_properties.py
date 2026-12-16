@@ -4,6 +4,9 @@ import unittest
 
 from cmf.evidence import EvidenceCard
 from cmf.properties import (
+    _gloss_agreement,
+    classify_gloss_prose,
+    classify_gloss_registry,
     compute_property_similarity,
     detect_cross_modal_conflicts,
     extract_specimen_properties,
@@ -117,6 +120,57 @@ class PropertiesEngineTests(unittest.TestCase):
         self.assertEqual(q["desired_materials"], [])
         self.assertNotIn("천연재료(Naturals)", q["desired_materials"])
         self.assertNotIn("금속(Metals)", q["desired_materials"])
+
+    def test_gloss_prose_classification_respects_negation_and_matte_compounds(self) -> None:
+        self.assertEqual(classify_gloss_prose("고광택 표면이 선명함"), "gloss_only")
+        self.assertEqual(classify_gloss_prose("번들거리지 않는 매트한 표면"), "matte_only")
+        self.assertEqual(classify_gloss_prose("무광택의 부드러운 촉감"), "matte_only")
+        self.assertEqual(classify_gloss_prose("유광이 아닌 차분한 느낌"), "none")
+        self.assertEqual(classify_gloss_prose("글로시하면서도 일부 매트한 부분"), "both")
+        self.assertEqual(classify_gloss_prose("은은한 광택"), "none")
+        self.assertEqual(classify_gloss_prose("은은한 광택", include_bare_gloss=True), "gloss_only")
+
+    def test_gloss_registry_classification_treats_rough_as_texture_by_default(self) -> None:
+        self.assertEqual(classify_gloss_registry("Glossy,Colorful"), "glossy")
+        self.assertEqual(classify_gloss_registry("Glossy,Rough"), "glossy")
+        self.assertEqual(classify_gloss_registry("Glossy,Rough", broad=True), "mixed")
+        self.assertEqual(classify_gloss_registry("Rubber-like"), "matte_like")
+        self.assertEqual(classify_gloss_registry("Bio"), "unlabeled")
+        self.assertEqual(classify_gloss_registry(""), "missing")
+
+    def test_gloss_agreement_reports_wilson_and_kappa(self) -> None:
+        pairs = [("gloss", "gloss")] * 6 + [("matte", "matte")] * 4 + [("gloss", "matte")] * 2
+        res = _gloss_agreement(pairs, seed=0, boots=200)
+        self.assertEqual(res["n_comparable"], 12)
+        self.assertAlmostEqual(res["agreement"], 10 / 12, places=4)
+        lo, hi = res["agreement_wilson95"]
+        self.assertLess(lo, res["agreement"])
+        self.assertGreater(hi, res["agreement"])
+        self.assertGreater(res["cohen_kappa"], 0.0)
+        self.assertIsNone(_gloss_agreement([], seed=0, boots=10)["cohen_kappa"])
+
+    def test_alerts_separate_direct_conflicts_from_review_prompts(self) -> None:
+        metal = _card(
+            "가전:003",
+            aff="따뜻하고 부드러운 무광 인상",
+            mat="금속(Metals) > 알루미늄",
+            app="Rubber-like",
+            tech="광택도는 60° 기준 85 이상 수준임.",
+        )
+        kinds = {c["code"]: (c["kind"], c["label_ko"]) for c in detect_cross_modal_conflicts(metal, extract_specimen_properties(metal))}
+        self.assertEqual(kinds["matte_label_vs_high_gloss_narrative"], ("conflict", "충돌"))
+        self.assertEqual(kinds["warm_affective_vs_metal_substrate"], ("check", "확인 필요"))
+        self.assertEqual(kinds["soft_visual_vs_rigid_substrate"], ("check", "확인 필요"))
+        self.assertEqual(kinds["narrative_c_no_lab_tier_a"], ("note", "참고"))
+
+        glossy_prose = _card("가전:004", aff="선명한 오렌지 고광택 표면", app="Rubber-like")
+        codes = {c["code"]: c["kind"] for c in detect_cross_modal_conflicts(glossy_prose, extract_specimen_properties(glossy_prose))}
+        self.assertEqual(codes.get("gloss_prose_vs_registry_appearance"), "check")
+        unverified = _card("가전:005", aff="선명한 오렌지 고광택 표면", app="Rubber-like", verified=False)
+        self.assertNotIn(
+            "gloss_prose_vs_registry_appearance",
+            {c["code"] for c in detect_cross_modal_conflicts(unverified, extract_specimen_properties(unverified))},
+        )
 
 
 if __name__ == "__main__":

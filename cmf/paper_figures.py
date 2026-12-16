@@ -768,7 +768,7 @@ def render_fig14_committee_tierc_svg(stats: Mapping[str, Any] = DEFAULT_REPORT_S
     v2 = stats["v2_audit"]
     regimes = v2["committee_robustness"]
     tc = v2["tier_c_props"]
-    H = 352
+    H = 376
     parts = open_svg(
         W,
         H,
@@ -806,7 +806,7 @@ def render_fig14_committee_tierc_svg(stats: Mapping[str, Any] = DEFAULT_REPORT_S
     # (b) Tier-C physical coverage & conflict counts
     line(parts, 356, 14, 356, H - 14, stroke=K["grid"])
     bx = 372.0
-    panel_label(parts, bx, 24, "b", _t(en, "Tier-C properties & conflicts (190)", "Tier-C 물성 서술 & 상충 경보 (190종)"))
+    panel_label(parts, bx, 24, "b", _t(en, "Tier-C properties & review alerts (190)", "Tier-C 물성 서술 & 검토 경보 (190종)"))
     text(parts, bx + 14, 44, _t(en, "111/190 extracted (328 values) · Tier-A lab = 0", "111종 328건 서술 수치 · 실측 Tier-A = 0건"), "t-s", fill=K["red"])
 
     x1, full2 = bx + 98.0, 152.0
@@ -817,14 +817,51 @@ def render_fig14_committee_tierc_svg(stats: Mapping[str, Any] = DEFAULT_REPORT_S
         _hbar(parts, x1, y, full2, m["count"], 120.0, K["accent_mid"], 13, str(m["count"]), label_fill=K["ink2"])
         y += 20.0
     line(parts, bx, y + 4, W - 24, y + 4, stroke=K["rule"])
-    text(parts, bx, y + 20, _t(en, "Cross-modal conflict alerts (126/190 specimens)", "교차 모달 상충 경보 (126/190종)"), "t-s", weight=650, fill=K["ink"])
+    al = tc["alert_specimens"]
+    text(
+        parts,
+        bx,
+        y + 20,
+        _t(
+            en,
+            f"Review alerts: {al['conflict_or_check']}/190 (conflict {al['conflict']} · check {al['check']})",
+            f"검토 경보 {al['conflict_or_check']}/190종 (충돌 {al['conflict']} · 확인 필요 {al['check']})",
+        ),
+        "t-s",
+        weight=650,
+        fill=K["ink"],
+    )
     y += 28.0
+    kind_color = {"conflict": K["red"], "check": K["amber"], "note": K["base2"]}
+    kind_label = {"conflict": _t(en, "conflict", "충돌"), "check": _t(en, "check", "확인"), "note": _t(en, "note", "참고")}
     for c_item in tc["conflicts"]:
         lbl = c_item["en"] if en else c_item["ko"]
-        text(parts, x1 - 8, y + 10, lbl, "t-s", anchor="end")
-        _hbar(parts, x1, y, full2, c_item["count"], 120.0, K["red"], 13, str(c_item["count"]), label_fill=K["red"])
+        col = kind_color[c_item["kind"]]
+        text(parts, x1 - 8, y + 10, lbl, "t-s", anchor="end", fill=K["ink2"] if c_item["kind"] != "note" else K["muted"])
+        _hbar(parts, x1, y, full2, c_item["count"], 120.0, col, 13, f"{c_item['count']} {kind_label[c_item['kind']]}", label_fill=col)
         y += 20.0
-    text(parts, bx, 336, _t(en, "All catalog numbers keep [C] unverified badge.", "실측 전 모든 물성 수치는 [추정·C] 배지로 표시."), "t-s")
+    gc = tc["gloss_consistency"]
+    text(
+        parts,
+        bx,
+        y + 12,
+        _t(
+            en,
+            f"Gloss word vs tag: {gc['agreement']:.0%} agree [{gc['lo']:.0%}–{gc['hi']:.0%}], κ {gc['kappa']:.2f}",
+            f"광택어 vs 등록 외관 일치 {gc['agreement']:.0%} [{gc['lo']:.0%}–{gc['hi']:.0%}], κ {gc['kappa']:.2f}",
+        ),
+        "t-s",
+        weight=650,
+        fill=K["ink2"],
+    )
+    text(
+        parts,
+        bx,
+        y + 28,
+        _t(en, f"{gc['clusters']} comparable clusters · exploratory", f"비교 가능 {gc['clusters']}클러스터 · 탐색적 결과"),
+        "t-s",
+    )
+    text(parts, bx, H - 14, _t(en, "Only same-construct pairs count as conflict; all values keep [C].", "같은 개념끼리만 '충돌', 나머지는 '확인 필요'. 수치는 모두 [추정·C]."), "t-s")
     return close(parts)
 
 

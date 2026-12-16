@@ -416,6 +416,14 @@
     return h(`div.empty${inline ? ".empty--inline" : ""}`, text);
   }
 
+  /** Direct conflicts (same construct, e.g. gloss words vs gloss value) vs cross-construct "check" prompts. */
+  function alertBadge(conflicts) {
+    const active = conflicts.filter((c) => c.kind !== "note");
+    if (!active.length) return null;
+    const hard = active.filter((c) => c.kind === "conflict").length;
+    return hard ? badge(`충돌 ${hard}`, "clay", true) : badge(`확인 필요 ${active.length}`, "ochre", true);
+  }
+
   function callout(tone, ...content) {
     return h(`div.callout${tone ? `.callout--${tone}` : ""}`, ...content);
   }
@@ -1481,7 +1489,7 @@
           hasComposed ? badge("복합 매칭", "sage", true) : null,
           hasVisualUnion ? badge("시각 합집합", "slate", true) : null,
           propBadgeText ? badge(propBadgeText, "amber", true) : null,
-          conflicts.length ? badge(`교차모달 주의 ${conflicts.length}`, "ochre", true) : null,
+          conflicts.length ? alertBadge(conflicts) : null,
           (candidate.matched_terms || []).length ? badge(`일치 ${candidate.matched_terms.slice(0, 2).join(", ")}`, "slate", true) : null
         ),
         h("p.spec__text", { title: card.affective_text || "" }, card.affective_text || ""),
@@ -1545,7 +1553,7 @@
       const vals = top.map((c) => facetShort((c.card.observed_facets || {})[k])).filter(Boolean);
       if (vals.length === top.length && new Set(vals).size === 1) shared.push(`${FACET_KO[k]}${josa(FACET_KO[k], "은", "는")} 모두 ‘${vals[0]}’`);
     }
-    const conflicts = top.filter((c) => (c.cross_modal_conflicts || []).length).length;
+    const conflicts = top.filter((c) => (c.cross_modal_conflicts || []).some((cf) => cf.kind !== "note")).length;
     return h(
       "aside.evidence-note",
       h("div.sheet-row__k", "근거"),
@@ -1560,7 +1568,7 @@
         )
       ),
       shared.length ? h("p.evidence-note__text", h("b", "공통 "), shared.join(", ")) : null,
-      conflicts ? h("p.evidence-note__text.evidence-note__text--caution", h("b", "실물 확인 "), `${conflicts}개 (사진과 설명이 다름)`) : null,
+      conflicts ? h("p.evidence-note__text.evidence-note__text--caution", h("b", "실물 확인 "), `${conflicts}개 (설명과 등록 정보가 엇갈림)`) : null,
       h("p.evidence-note__foot", "출처: 카탈로그 사진·설명. 물성은 실측값 아님.")
     );
   }
@@ -3802,12 +3810,16 @@
             );
           })(),
           (() => {
-            const cfs = (card.cross_modal_conflicts || []).filter((c) => c.code !== "narrative_c_no_lab_tier_a");
+            const cfs = (card.cross_modal_conflicts || []).filter((c) => c.kind !== "note" && c.code !== "narrative_c_no_lab_tier_a");
             if (!cfs.length) return null;
+            const hard = cfs.some((c) => c.kind === "conflict");
             return callout(
-              "clay",
+              hard ? "clay" : "",
               icon("alert"),
-              h("div.stack.stack--tight", cfs.map((cf) => h("span", h("b", `${cf.title}: `), cf.detail)))
+              h(
+                "div.stack.stack--tight",
+                cfs.map((cf) => h("span", badge(cf.label_ko || "확인 필요", cf.kind === "conflict" ? "clay" : "ochre", true), " ", h("b", `${cf.title}: `), cf.detail))
+              )
             );
           })(),
           missing.length || unverified.length

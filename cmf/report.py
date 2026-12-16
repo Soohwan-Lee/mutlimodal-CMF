@@ -345,7 +345,10 @@ DEFAULT_REPORT_STATS: dict[str, Any] = {
             "composed_r20": 30.00, "composed_mrr20": 0.1492, "union_added": 25.45,
         },
         "tier_c_props": {
-            "specimens_with_props": 111, "measurements": 328, "tier_a_lab": 0, "conflicts_specimens": 126,
+            "specimens_with_props": 111, "measurements": 328, "tier_a_lab": 0,
+            # Alerts split by comparability (261216): only same-construct gloss pairs are "conflict".
+            "alert_specimens": {"conflict": 4, "check": 47, "note": 105, "conflict_or_check": 51},
+            "gloss_consistency": {"clusters": 60, "agreement": 0.80, "lo": 0.68, "hi": 0.88, "kappa": 0.59, "k_lo": 0.37, "k_hi": 0.79},
             "metrics": [
                 {"en": "Hardness (H)", "ko": "연필 경도", "count": 92},
                 {"en": "Roughness (Ra)", "ko": "거칠기 Ra", "count": 78},
@@ -355,10 +358,11 @@ DEFAULT_REPORT_STATS: dict[str, Any] = {
                 {"en": "Gloss (GU)", "ko": "광택 (GU)", "count": 20},
             ],
             "conflicts": [
-                {"en": "No Lab Tier-A", "ko": "실측 A등급 없음", "count": 105},
-                {"en": "Soft vs Rigid", "ko": "소프트표현-경질", "count": 32},
-                {"en": "Warm vs Metal", "ko": "따뜻함-금속 충돌", "count": 12},
-                {"en": "Gloss mismatch", "ko": "광택 수치 불일치", "count": 4},
+                {"en": "Gloss word vs GU", "ko": "광택어-GU 수치", "count": 4, "kind": "conflict"},
+                {"en": "Soft look vs rigid", "ko": "소프트 외관-경질", "count": 32, "kind": "check"},
+                {"en": "Gloss word vs tag", "ko": "광택어-등록 외관", "count": 13, "kind": "check"},
+                {"en": "Warm vs metal", "ko": "따뜻함-금속", "count": 12, "kind": "check"},
+                {"en": "No lab value", "ko": "실측값 없음", "count": 105, "kind": "note"},
             ],
         },
         "committee_robustness": [
@@ -1489,7 +1493,7 @@ def write_visual_html_report(
       <thead><tr><th>단계 / 검증 범위</th><th>핵심 수치 (261213-v2 실측)</th><th>솔직한 한계 &amp; 설계 시사점</th></tr></thead>
       <tbody>
         <tr><td><strong>Stage 1 · 길이·후보군 민감도</strong></td><td>전체 182종 <strong>182/182건 128토큰 초과</strong>(중앙 294.5). 512토큰 확장 시 182풀 MRR <strong>.6298 → .7579</strong>(미지36 MRR .9106)</td><td>짧은 첫 문장만 입력 시 R@1 25%·MRR .382로 급락 → Stage 4 다중 길이 학습으로 해결</td></tr>
-        <tr><td><strong>Stage 2 · Tier-C 물성 출처 &amp; 제약</strong></td><td><strong>111/190종 · 328건</strong> 수치(경도 92·Ra 78·광택 20) 추출, <strong>126/190종</strong> 상충 경보. 명시 제약 만족도 <strong>52.5% → 100.0%</strong>(위반 47.5%→0.0%)</td><td><strong>실측 Tier-A 0건</strong>(모두 카탈로그 서술 Tier-C) → UI <code>[추정·C]</code> 배지 및 실측 대기열 필수화</td></tr>
+        <tr><td><strong>Stage 2 · Tier-C 물성 출처 &amp; 제약</strong></td><td><strong>111/190종 · 328건</strong> 수치(경도 92·Ra 78·광택 20) 추출, 검토 경보 <strong>51/190종</strong>(충돌 4 · 확인 필요 47). 명시 제약 만족도 <strong>52.5% → 100.0%</strong>(위반 47.5%→0.0%, 같은 추출값 기준의 규칙 준수이며 실물 검증 아님)</td><td><strong>실측 Tier-A 0건</strong>(모두 카탈로그 서술 Tier-C) → UI <code>[추정·C]</code> 배지 및 실측 대기열 필수화</td></tr>
         <tr><td><strong>Stage 3 · 6종 이미지 표현 비교</strong></td><td>전체 182 풀 크로스모달 MRR: <strong>명도 .334</strong> &lt; 전체 .580 &lt; 전경 .599 &lt; <strong>질감패치 .615</strong> &lt; <strong>멀티뷰 .642</strong>(256d .646)</td><td>복제쌍 동일사진 100% vs 타사진 50%, <code>소재유형</code> 82.4% &lt; 최빈 84.2% — 형태·배경 의존 정직 보고</td></tr>
         <tr><td><strong>Stage 4 · M0–M7 · 5-Fold · LOCO · CIR</strong></td><td><code>M2</code> R@1 <strong>69.4%</strong>·MRR .790(vs <code>M0</code> .110), <strong>5-Fold MRR .580→.719</strong>(p=.0002), 5시드 <strong>.782±.014</strong>. LOCO 가전·생활 개선</td><td><strong>뷰티</strong> LOCO .636→.543(p=.097, 도메인 이동), 비학습 네이티브 CIR .042 &lt; 텍스트 .156 → LoRA 결합 과제 도출</td></tr>
         <tr><td><strong>Stage 5 · Live Web Studio E2E</strong></td><td>LoRA+멀티뷰 직접 탑재: full query <strong>R@5 63.89%</strong>(p50 228ms), union 비전 추가 <strong>+25.5종</strong>, 참조사진·필터 4/4 통과</td><td>웹엔진 <code>parse_negated_clauses</code>가 300토큰 장문 10/36건을 자가 감점해 오프라인(.762) 대비 R@5 낮음 확인</td></tr>

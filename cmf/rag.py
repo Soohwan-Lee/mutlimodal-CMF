@@ -72,7 +72,7 @@ def build_multimodal_rag_grounding(
             if ev_card is not None:
                 conflicts = [c for c in detect_cross_modal_conflicts(ev_card, prof) if c.get("code") != "narrative_c_no_lab_tier_a"]
                 for cf in conflicts[:2]:
-                    conflict_alerts.append(f"[{sid}] {cf['title']}: {cf['detail']}")
+                    conflict_alerts.append(f"[{sid}] [{cf.get('label_ko', '확인 필요')}] {cf['title']}: {cf['detail']}")
 
         cited.append(
             {
