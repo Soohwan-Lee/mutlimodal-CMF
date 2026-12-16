@@ -483,7 +483,7 @@
       setKids(
         grpSel,
         h("option", { value: "" }, "이전 팀 세션 이어하기…"),
-        (grpList.sessions || []).map((s) => h("option", { value: s.session_id }, `${s.session_id.slice(0, 6)} · ${s.preview}`))
+        (grpList.sessions || []).map((s) => h("option", { value: s.session_id }, CLEAN ? s.preview : `${s.session_id.slice(0, 6)} · ${s.preview}`))
       );
       grpSel.value = B.sessionId || "";
     } catch (_) {
@@ -928,7 +928,9 @@
     const total =
       cfg.keep_terms.length + cfg.avoid_terms.length + cfg.unsure_notes.length +
       Object.keys(cfg.keep_facets).length + Object.keys(cfg.avoid_facets).length;
-    setKids($("#ind-advanced-count"), `조건 ${total}`);
+    const cnt = $("#ind-advanced-count");
+    setKids(cnt, CLEAN ? String(total) : `조건 ${total}`);
+    if (CLEAN) cnt.hidden = !total;
   }
 
   function signal(tone, iconName, title, body, aside) {
@@ -2266,7 +2268,7 @@
     const isMemberLocked = v.auth_role === "member";
     setKids(
       bar,
-      h("span.eyebrow", { style: { "margin-right": "6px" } }, isMemberLocked ? "참가자 고정 뷰" : v.revealed ? "검토자" : "현재 화면 사용자"),
+      h("span.eyebrow", { style: { "margin-right": "6px" } }, isMemberLocked ? (CLEAN ? "내 화면" : "참가자 고정 뷰") : CLEAN ? "지금 보는 사람" : v.revealed ? "검토자" : "현재 화면 사용자"),
       v.members.map((m) => {
         const cls = ["button.member", m.member_id === B.viewer && "is-active", submitted.has(m.member_id) && "is-submitted"].filter(Boolean).join(".");
         return h(
@@ -2323,7 +2325,133 @@
   }
 
   // ---- Step 2 · submission ----------------------------------------------------
+  /** Team edition step 2: read the brief, write your reading, pick specimens alone. */
+  function renderSubmitClean() {
+    const v = B.view;
+    const box = $("#grp-submit");
+    const me = memberOf(B.viewer);
+    if (!me) {
+      setKids(box, h("p.quiet-empty.quiet-empty--block", "위에서 이름을 고르세요."));
+      return;
+    }
+    const d = getDraft(B.viewer);
+    const submitted = v.submitted_members.includes(B.viewer);
+    setKids($("#grp-submit-sub"), `${me.display_name}${me.role ? ` (${me.role})` : ""}`);
+    setKids($("#grp-privacy"), h(`span.state-word${submitted ? ".is-done" : ""}`, submitted ? "제출함" : "아직 제출 전"));
+
+    const pickRow = (label, kind, ids) =>
+      h(
+        "div.sheet-row",
+        h("div.sheet-row__k", label, h("span.sheet-row__n", String(ids.length))),
+        h(
+          "div.sheet-row__v",
+          ids.length
+            ? ids.map((sid) => {
+                const c = cardCache.get(sid) || {};
+                return h(
+                  "span.pick-tag",
+                  h("span", cleanName(c.name) || tagCode(sid)),
+                  h("span.pick-tag__code", tagCode(sid)),
+                  h("button.pick-tag__x", { type: "button", "aria-label": `${tagCode(sid)} 빼기`, data: { action: "pick-remove", kind, sid } }, "×")
+                );
+              })
+            : h("span.form-row__help", "오른쪽 목록에서 고르세요.")
+        )
+      );
+
+    const allPicks = unique([...d.project, ...d.personal]);
+    const peers = v.members.filter((m) => m.member_id !== B.viewer);
+    const tokens = v.auth_role === "facilitator" ? v.member_tokens || null : null;
+    const invite =
+      tokens && !v.revealed
+        ? h(
+            "details.invite-clean",
+            h("summary", "각자 기기로 참여할 링크"),
+            h("p.section-note", "각자 자기 링크로 열면 다른 사람의 응답은 서버에서부터 보이지 않습니다."),
+            v.members.map((m) => {
+              const url = `${window.location.origin}/team?session=${enc(v.session_id)}&member=${enc(m.member_id)}&token=${enc(tokens[m.member_id])}${isGrpLocked() ? "&study_lock=1" : ""}`;
+              return h("div.invite-clean__row", h("span", m.display_name), h("button.btn.btn--sm", { type: "button", data: { action: "copy-invite", url, name: m.display_name } }, "링크 복사"));
+            })
+          )
+        : null;
+
+    const left = h(
+      "div.submit-clean__form",
+      v.revealed ? h("p.section-note.section-note--warn", "이미 함께 열어본 뒤입니다. 여기서 고치면 3단계에서 ‘다시 비교’를 눌러야 반영됩니다.") : null,
+      invite,
+      h("h3.reveal-section.reveal-section--first", "프로젝트"),
+      h("div.sheet-row", h("div.sheet-row__k", "브리프"), h("div.sheet-row__v.submit-clean__brief", v.project_brief || "없음")),
+      (v.required_constraints || []).length ? h("div.sheet-row", h("div.sheet-row__k", "필수 조건"), h("div.sheet-row__v", v.required_constraints.join(", "))) : null,
+      h("h3.reveal-section", "내 생각"),
+      h(
+        "div.form-row",
+        h("label.form-row__k", { for: "grp-brief-input" }, "내 해석", h("span.form-row__req", "필수")),
+        h("div.form-row__v", h("textarea.textarea", { id: "grp-brief-input", rows: "3", placeholder: "예: 차분하고 따뜻한 질감, 은은한 유광. 병원 기구 같은 차가움은 피함", data: { role: "grp-brief" }, value: d.brief }))
+      ),
+      h(
+        "div.form-row",
+        h("label.form-row__k", { for: "grp-must-input" }, "더할 조건"),
+        h("div.form-row__v", h("input.input", { id: "grp-must-input", type: "text", placeholder: "예: 반사 적게, 금속 냉기 완화", data: { role: "grp-constraints" }, value: d.constraints }), h("span.form-row__help", "선택 사항, 쉼표로 구분"))
+      ),
+      h("h3.reveal-section", "고른 시편", h("span.reveal-section__n", String(allPicks.length))),
+      pickRow("프로젝트에 맞음", "project", d.project),
+      pickRow("내 취향", "personal", d.personal),
+      allPicks.length
+        ? h(
+            "div.reason-clean",
+            allPicks.map((sid) => {
+              const c = cardCache.get(sid) || {};
+              return h(
+                "div.form-row",
+                h("label.form-row__k", { for: `grp-reason-${sid}` }, cleanName(c.name) || tagCode(sid)),
+                h("div.form-row__v", h("input.input", { id: `grp-reason-${sid}`, type: "text", value: d.reasons[sid] || "", placeholder: "고른 이유", data: { role: "grp-reason", sid } }))
+              );
+            })
+          )
+        : null,
+      peers.length
+        ? h(
+            "details.predict-clean",
+            h("summary", "다른 사람이 고를 시편 예측 (선택)"),
+            peers.map((p) => {
+              const pred = d.preds[p.member_id] || { picks: "", conf: 60 };
+              return h(
+                "div.form-row",
+                h("label.form-row__k", { for: `pred-${p.member_id}` }, p.display_name),
+                h(
+                  "div.form-row__v",
+                  h("input.input", { id: `pred-${p.member_id}`, type: "text", value: pred.picks, placeholder: "예: 가전:011, 뷰티:005", data: { role: "pred-picks", target: p.member_id } }),
+                  h(
+                    "div.predict-clean__conf",
+                    h("span.form-row__help", "확신"),
+                    h("input", { type: "range", min: "0", max: "100", value: String(pred.conf), "aria-label": `${p.display_name} 예측 확신`, data: { role: "pred-conf", target: p.member_id } }),
+                    h("span", { data: { confLabel: p.member_id } }, `${pred.conf}%`)
+                  )
+                )
+              );
+            })
+          )
+        : null,
+      h(
+        "div.rule-form__actions",
+        h("button.btn.btn--primary.btn--lg", { type: "button", data: { action: "grp-submit" } }, submitted ? "고친 내용 제출" : "제출"),
+        h("span.form-row__help", "제출해도 다른 사람에게는 함께 열기 전까지 보이지 않습니다.")
+      )
+    );
+
+    const right = h(
+      "aside.picker.picker--clean",
+      h("div.picker-clean__head", h("h3.reveal-section.reveal-section--first", "시편", h("span.reveal-section__n", { id: "grp-picker-count" }, ""))),
+      h("div.picker__search", icon("search"), h("input.input", { type: "search", value: B.pickerQuery, placeholder: "이름이나 느낌으로 찾기", "aria-label": "시편 찾기", data: { role: "picker-q" } })),
+      h("div.picker-grid", { id: "grp-picker-grid" })
+    );
+
+    setKids(box, h("div.submit-clean", left, right));
+    renderPickerGrid();
+  }
+
   function renderSubmit() {
+    if (CLEAN) return renderSubmitClean();
     const v = B.view;
     const box = $("#grp-submit");
     const me = memberOf(B.viewer);
@@ -2472,6 +2600,26 @@
     if (count) count.textContent = `${B.picker.length}개`;
     if (!B.picker.length) {
       setKids(grid, emptyState("일치하는 시편이 없습니다.", true));
+      return;
+    }
+    if (CLEAN) {
+      setKids(
+        grid,
+        B.picker.map((item) => {
+          const sid = item.specimen_id;
+          const picked = pSet.has(sid) || fSet.has(sid);
+          return h(
+            `div.pick-clean${picked ? ".is-picked" : ""}`,
+            h("button.pick-clean__media", { type: "button", data: { action: "inspect", sid, ctx: "grp" }, title: "자세히 보기" }, frame(item, { small: true })),
+            h("div.pick-clean__meta", h("span.pick-clean__name", cleanName(item.name) || tagCode(sid)), h("span.thumb__code", tagCode(sid)), h("span.pick-clean__text", item.affective_text || "")),
+            h(
+              "div.pick-clean__toggles",
+              h(`button.choice-btn${fSet.has(sid) ? ".is-on" : ""}`, { type: "button", "aria-pressed": String(fSet.has(sid)), data: { action: "pick-toggle", kind: "project", sid } }, "프로젝트"),
+              h(`button.choice-btn${pSet.has(sid) ? ".is-on" : ""}`, { type: "button", "aria-pressed": String(pSet.has(sid)), data: { action: "pick-toggle", kind: "personal", sid } }, "내 취향")
+            )
+          );
+        })
+      );
       return;
     }
     setKids(
@@ -2926,7 +3074,266 @@
     return `${id} · v${max} → v${max + 1} 새 버전 (이전 버전은 보관)`;
   }
 
+  /** "가전 011" or "가전:011" -> "가전:011" so participants can type the code printed on the tag. */
+  function normSid(x) {
+    return String(x || "").trim().replace(/^(\S+?)\s*[:\s]\s*(\d+)$/, "$1:$2");
+  }
+
+  /** Remember catalog cards that arrive inside server payloads so thumbnails can show photo and name. */
+  function rememberCard(card) {
+    if (card && card.specimen_id && !cardCache.has(card.specimen_id)) cardCache.set(card.specimen_id, card);
+  }
+
+  const RULE_WORD = { ai_draft: "초안", team_approved: "팀 승인", superseded: "이전 버전" };
+
+  /** Team edition step 4: write a rule, keep the team's rules, see which specimens they let through. */
+  function renderRulesClean() {
+    const v = B.view;
+    const f = B.ruleForm;
+    const rules = v.rules || [];
+    const groups = ruleGroups(rules);
+    const nextId = `R-${String(new Set(rules.map((r) => r.rule_id)).size + 1).padStart(2, "0")}`;
+    const editing = f.rule_id.trim();
+    const row = (key, label, opts = {}) =>
+      h(
+        "div.form-row",
+        h("label.form-row__k", { for: `rule-${key}` }, label, opts.req ? h("span.form-row__req", "필수") : null),
+        h(
+          "div.form-row__v",
+          opts.textarea
+            ? h("textarea.textarea", { id: `rule-${key}`, rows: "3", placeholder: opts.placeholder || "", value: f[key], data: { role: "rule-field", field: key } })
+            : h("input.input", { id: `rule-${key}`, type: "text", placeholder: opts.placeholder || "", value: f[key], data: { role: "rule-field", field: key } }),
+          opts.help ? h("span.form-row__help", opts.help) : null
+        )
+      );
+
+    const editor = h(
+      "section.rule-form",
+      h(
+        "div.rule-form__head",
+        h("h3.reveal-section.reveal-section--first", editing ? `${editing} 고치기` : "새 규칙", h("span.reveal-section__n", editing ? "저장하면 새 버전" : nextId))
+      ),
+      row("statement", "규칙", { req: true, textarea: true, placeholder: "예: 넓은 전면은 강한 광택을 피하고, 손잡이는 은은한 유광까지 허용" }),
+      row("scope", "적용 부위", { placeholder: "예: 손잡이" }),
+      row("include", "맞는 느낌", { placeholder: "예: 은은한, 무광", help: "쉼표로 구분" }),
+      row("exclude", "피할 느낌", { placeholder: "예: 번쩍임, 병원", help: "쉼표로 구분" }),
+      row("pos", "맞는 예", { placeholder: "예: 가전 011", help: "시편 번호" }),
+      row("ce", "안 맞는 예", { placeholder: "예: 가전 047", help: "시편 번호" }),
+      row("deferred", "보류할 때", { placeholder: "예: 실물 촉감 확인 전" }),
+      h(
+        "div.rule-form__actions",
+        h("button.btn.btn--primary", { type: "button", data: { action: "rule-save", status: "team_approved" } }, "팀 규칙으로 승인"),
+        h("button.btn", { type: "button", data: { action: "rule-save", status: "ai_draft" } }, "초안 저장"),
+        h("button.link-btn", { type: "button", data: { action: "rule-clear" } }, editing ? "새로 쓰기" : "비우기")
+      )
+    );
+
+    const ruleCard = (versions) => {
+      const r = versions[0];
+      const word = RULE_WORD[r.status] || r.status;
+      const facts = [
+        ["적용 부위", r.scope],
+        ["맞는 느낌", (r.include_keywords || []).join(", ")],
+        ["피할 느낌", (r.exclude_keywords || []).join(", ")],
+        ["맞는 예", (r.positive_ids || []).map(tagCode).join(", ")],
+        ["안 맞는 예", (r.counterexample_ids || []).map(tagCode).join(", ")],
+        ["보류할 때", r.deferred_reason],
+      ].filter(([, x]) => x);
+      return h(
+        `article.rule-clean.rule-clean--${r.status}`,
+        h(
+          "div.rule-clean__head",
+          h("span.rule-clean__id", r.rule_id),
+          h("span.rule-clean__status", word),
+          h("span.rule-clean__by", `${r.author === "ai_draft" ? "AI 제안" : memberName(r.author)}, ${r.version}번째 버전`)
+        ),
+        h("p.rule-clean__text", r.statement),
+        facts.length ? h("dl.rule-clean__facts", facts.map(([k, x]) => [h("dt", k), h("dd", x)])) : null,
+        h(
+          "div.rule-clean__actions",
+          r.status === "ai_draft" ? h("button.btn.btn--sm.btn--primary", { type: "button", data: { action: "rule-approve", uid: r.version_uid } }, "승인") : null,
+          h("button.btn.btn--sm", { type: "button", data: { action: "rule-load", uid: r.version_uid } }, "고치기")
+        )
+      );
+    };
+
+    const list = h(
+      "section.rule-list",
+      h("h3.reveal-section.reveal-section--first", "팀 규칙", h("span.reveal-section__n", String(groups.length))),
+      groups.length
+        ? groups.map(ruleCard)
+        : h("p.quiet-empty", "아직 없습니다. 왼쪽에 직접 쓰거나, 함께 열어보기의 차이 카드에서 ‘규칙 초안’을 누르세요.")
+    );
+
+    const re = v.rule_evaluation || {};
+    const ra = v.rule_alignment_audit || {};
+    const ranked = re.rule_ranked_candidates || [];
+    const breakers = re.rule_breakers || [];
+    const missed = ra.unaddressed_member_claims || [];
+    const clashes = ra.rule_contradictions || [];
+    const approvedN = re.approved_rule_count || 0;
+    const hit = (item, breaker) => {
+      rememberCard(item.card);
+      const ok = item.matched_rules || [];
+      const bad = item.violated_rules || [];
+      return h(
+        "div.rule-hit",
+        cleanThumb(item.specimen_id),
+        h(
+          "p.rule-hit__why",
+          ok.length ? h("span", `맞음 ${ok.join(", ")}`) : null,
+          bad.length ? h("span.rule-hit__bad", `${breaker ? "걸림" : "어긋남"} ${bad.join(", ")}`) : null
+        )
+      );
+    };
+
+    const check = approvedN
+      ? h(
+          "section.rule-check",
+          h("h3.reveal-section", "규칙에 맞는 시편", h("span.reveal-section__n", String(ranked.length))),
+          ranked.length ? h("div.rule-hits", ranked.slice(0, 8).map((it) => hit(it, false))) : h("p.quiet-empty", "승인한 규칙에 맞는 시편이 없습니다."),
+          h("h3.reveal-section", "경계 시편", h("span.reveal-section__n", String(breakers.length))),
+          h("p.section-note", "맞는 조건과 피할 조건에 함께 걸리는 시편입니다. 규칙을 다듬을 때 먼저 보세요."),
+          breakers.length ? h("div.rule-hits", breakers.slice(0, 8).map((it) => hit(it, true))) : h("p.quiet-empty", "없습니다."),
+          missed.length || clashes.length
+            ? [
+                h("h3.reveal-section", "놓친 의견", h("span.reveal-section__n", String(missed.length + clashes.length))),
+                h(
+                  "ul.missed-list",
+                  missed.slice(0, 6).map((u) =>
+                    h("li", h("span.missed-list__who", memberName(u.member_id)), h("span", `‘${u.clause_text}’`), u.scope ? h("span.missed-list__where", u.scope) : null)
+                  ),
+                  clashes.map((c) => h("li", h("span.missed-list__who", "충돌"), h("span", `${c.rule_a}, ${c.rule_b}: ${(c.conflict_terms || []).join(", ")}`)))
+                ),
+              ]
+            : null
+        )
+      : h("section.rule-check", h("p.quiet-empty", "규칙을 하나 이상 승인하면, 그 규칙에 맞는 시편과 경계 시편이 여기에 나옵니다."));
+
+    setKids($("#grp-rules"), h("div.rules-clean", editor, list), check);
+  }
+
+  /** Team edition step 5: each member judges unseen specimens alone; results open together. */
+  function renderTransferClean() {
+    const v = B.view;
+    const tm = v.transfer_metrics || {};
+    const trials = v.transfer_trials || [];
+    const isMemberLocked = v.auth_role === "member";
+    const revealed = Boolean(v.transfer_revealed);
+    const genBtn = $('[data-action="gt-gen"]');
+    if (genBtn) {
+      genBtn.hidden = isMemberLocked;
+      genBtn.textContent = trials.length ? "시편 더 뽑기" : "시편 뽑기";
+    }
+    const revealBtn = $("#gt-reveal-btn");
+    revealBtn.hidden = isMemberLocked;
+    revealBtn.disabled = isMemberLocked || revealed || !trials.length;
+    revealBtn.textContent = revealed ? "공개됨" : "결과 공개";
+
+    const approvedRules = [];
+    for (const versions of ruleGroups(v.rules || [])) if (versions[0].status === "team_approved") approvedRules.push(versions[0]);
+    const perSpecimen = new Map((tm.per_specimen || []).map((p) => [p.trial_id, p]));
+    const mine = trials.filter((t) => (t.judgments || {})[B.viewer]).length;
+    const constraints = v.required_constraints || [];
+
+    const status = h(
+      "dl.transfer-status",
+      h("dt", "시편"),
+      h("dd", `${trials.length}개`),
+      h("dt", `${memberName(B.viewer)} 판단`),
+      h("dd", `${mine}/${trials.length}`),
+      revealed
+        ? [h("dt", "판단 일치"), h("dd", fmtPct(tm.pairwise_agreement_rate) || "계산 전"), h("dt", "필수 조건 충족"), h("dd", fmtPct(tm.constraint_satisfaction_rate) || "계산 전")]
+        : [h("dt", "공개"), h("dd", "공개 전에는 서로의 판단이 보이지 않습니다")]
+    );
+
+    const trialCard = (t) => {
+      rememberCard(t.card);
+      const card = cardCache.get(t.specimen_id) || { specimen_id: t.specimen_id };
+      const own = (t.judgments || {})[B.viewer];
+      const d = gtDraft(t.trial_id);
+      const stat = perSpecimen.get(t.trial_id);
+      const media = h(
+        "button.gt-clean__media",
+        { type: "button", data: { action: "inspect", sid: t.specimen_id, ctx: "grp" }, title: "자세히 보기" },
+        frame(card),
+        h("span.gt-clean__name", cleanName(card.name) || t.specimen_id),
+        h("span.thumb__code", tagCode(t.specimen_id))
+      );
+      if (revealed) {
+        return h(
+          "article.gt-clean",
+          media,
+          h(
+            "dl.gt-clean__rows",
+            Object.entries(t.judgments || {}).map(([mid, j]) => [
+              h("dt", memberName(mid)),
+              h("dd", h(`span.gt-verdict.gt-verdict--${j.decision}`, DECISION_LABEL[j.decision] || j.decision), j.constraints_met ? null : h("span.gt-clean__warn", "필수 조건 미충족"), j.reason ? h("span.gt-clean__reason", j.reason) : null),
+            ]),
+            h("dt", "일치"),
+            h("dd", stat ? `${fmtPct(stat.pairwise_agreement)} (${stat.judgments_count}명)` : "2명 이상 판단하면 계산됩니다")
+          )
+        );
+      }
+      return h(
+        `article.gt-clean${own ? ".is-done" : ""}`,
+        media,
+        h(
+          "div.gt-clean__rows",
+          approvedRules.length
+            ? h(
+                "div.sheet-row",
+                h("div.sheet-row__k", "적용한 규칙"),
+                h(
+                  "div.sheet-row__v",
+                  approvedRules.map((r) =>
+                    h("label.check", { title: r.statement }, h("input", { type: "checkbox", checked: d.rules.includes(r.rule_id), data: { role: "gt-rule", trial: t.trial_id, rule: r.rule_id } }), h("span", r.rule_id))
+                  )
+                )
+              )
+            : null,
+          h(
+            "div.sheet-row",
+            h("div.sheet-row__k", "필수 조건"),
+            h(
+              "div.sheet-row__v",
+              h("label.check", h("input", { type: "checkbox", checked: d.met, data: { role: "gt-met", trial: t.trial_id } }), h("span", constraints.length ? `충족 (${constraints.join(", ")})` : "충족"))
+            )
+          ),
+          h(
+            "div.sheet-row",
+            h("label.sheet-row__k", { for: `gt-r-${t.trial_id}` }, "이유"),
+            h("div.sheet-row__v", h("input.input", { id: `gt-r-${t.trial_id}`, type: "text", value: d.reason, placeholder: "선택 사항", data: { role: "gt-reason", trial: t.trial_id } }))
+          ),
+          h(
+            "div.sheet-row",
+            h("div.sheet-row__k", "판단"),
+            h(
+              "div.sheet-row__v.gt-clean__choices",
+              DECISIONS.map(([value, label]) =>
+                h(`button.choice-btn${own && own.decision === value ? ".is-on" : ""}`, { type: "button", "aria-pressed": String(Boolean(own && own.decision === value)), data: { action: "gt-judge", trial: t.trial_id, decision: value } }, label)
+              )
+            )
+          )
+        )
+      );
+    };
+
+    setKids(
+      $("#grp-transfer"),
+      status,
+      trials.length ? h("div.gt-clean-list", trials.map(trialCard)) : h("p.quiet-empty.quiet-empty--block", "‘시편 뽑기’를 누르면 팀이 아직 보지 않은 시편 4개가 나옵니다."),
+      h(
+        "div.record-clean",
+        h("span", "결정 기록"),
+        h("span.record-clean__hint", "규칙, 차이, 판단을 한 문서로 저장합니다."),
+        h("button.btn.btn--sm", { type: "button", data: { action: "grp-export", format: "md" } }, icon("download"), "내려받기")
+      )
+    );
+  }
+
   function renderRules() {
+    if (CLEAN) return renderRulesClean();
     const v = B.view;
     const f = B.ruleForm;
     const rules = v.rules || [];
@@ -3081,8 +3488,8 @@
         statement: f.statement.trim(),
         include_keywords: splitList(f.include),
         exclude_keywords: splitList(f.exclude),
-        positive_ids: splitList(f.pos),
-        counterexample_ids: splitList(f.ce),
+        positive_ids: splitList(f.pos).map(normSid),
+        counterexample_ids: splitList(f.ce).map(normSid),
         deferred_reason: f.deferred.trim(),
         status,
         author: B.viewer || "team",
@@ -3102,6 +3509,7 @@
   }
 
   function renderTransferGrp() {
+    if (CLEAN) return renderTransferClean();
     const v = B.view;
     const tm = v.transfer_metrics || {};
     const traj = v.alignment_trajectory || {};
@@ -4192,6 +4600,19 @@
           const hh = $(".surface-card__head .hint", rh);
           if (hh) hh.textContent = "아래 해석은 제안입니다. 맞는지는 팀이 정합니다.";
         }
+        const retitle = (panel, title, hint) => {
+          const card = $(`[data-step-panel="${panel}"]`);
+          if (!card) return;
+          const t = $(".surface-card__title", card);
+          if (t) t.textContent = title;
+          const hh = $(".surface-card__head .hint", card);
+          if (hh) hh.textContent = hint;
+        };
+        retitle(2, "각자 고르기", "");
+        retitle(4, "팀 규칙", "합의한 내용을 규칙으로 적습니다. 승인한 규칙만 다음 단계에서 씁니다.");
+        retitle(5, "새 시편으로 확인", "팀이 아직 안 본 시편에 각자 규칙을 적용합니다. 결과는 함께 공개합니다.");
+        const mb = $("#grp-members-bar");
+        if (mb) mb.setAttribute("aria-label", "지금 보는 사람");
       }
       if (EDITION === "personal") {
         const sub = $(".hero-stage__sub");
@@ -4217,6 +4638,8 @@
         if (ph) ph.textContent = "한 가지만 다른 두 시편을 보여 드립니다. 여러 번 고르면 내가 무엇을 기준으로 보는지 드러납니다.";
         const pl = $(".prop-pills__label");
         if (pl) pl.textContent = "마감";
+        const cp = $("#ind-cat-pills");
+        if (cp && !$(".prop-pills__label", cp)) cp.prepend(h("span.prop-pills__label", "분야"));
         const strat = $('#ind-tray-tabs [data-tray="stratified"]');
         if (strat && strat.firstChild) strat.firstChild.textContent = "대표와 경계";
         const all = $('#ind-tray-tabs [data-tray="all"]');
