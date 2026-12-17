@@ -2,11 +2,12 @@
 
 ## 1. Communication & Hard Constraints
 
+- **Resuming work:** first read the newest `CMF - Handoff (Ver.x.y.z · YYMMDD).md` in the vault's `00_핵심_보고서_및_가이드/` (status, settled decisions, next-task queue). Do not start queued tasks the user has not confirmed.
 - Talk to the user in **Korean**, concisely and plainly (a first-time reader should follow). Repo docs, commit messages, and specs stay concise and claim-hygienic.
 - Never hardcode user-specific OS paths in scripts, tests, or CLI defaults; write shared paths as `<HOME>/Desktop/...`.
 - **Stdlib-only core:** importing `cmf` (`webapp`, `retrieval`, `sessions`, `committee`, `nlp_alignment`, `rag`, `evaluation`, `report`, …) must stay Python 3.10+ stdlib-only. ML libraries (`torch`, `transformers`, `sentence-transformers`, `numpy`, `scipy`, `PIL`, `openpyxl`) are lazy-imported inside `cmf/adapters/` or optional reader paths only.
 - **Frontend CSP (`cmf/static/*`):** no external `http(s)://` requests, no inline `on*` handlers, no `eval()`.
-- **Privacy:** raw data, weights (`.pt`), caches, sessions, results JSON, PII, and Obsidian note bodies never enter this repo. Writers of private artifacts must reject symlinks and paths inside the repo (`not resolved.is_relative_to(repo)`).
+- **Privacy:** raw data, weights (`.pt`), caches, sessions, results JSON, PII, and Obsidian note bodies never enter this repo. Partner-institution documents stay in `CMF-private/partners/` and are for direction comparison only; never record their contents or numbers in this repo or the vault. Writers of private artifacts must reject symlinks and paths inside the repo (`not resolved.is_relative_to(repo)`).
 
 ## 2. Runtimes
 
