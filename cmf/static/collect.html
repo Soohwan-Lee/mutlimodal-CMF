@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>블라인드 독립 질의 수집 · Multimodal CMF</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <style>
+    .collect-shell {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 20px 24px 64px;
+      display: grid;
+      grid-template-columns: 380px minmax(0, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+    @media (max-width: 980px) {
+      .collect-shell {
+        grid-template-columns: 1fr;
+      }
+    }
+    .collect-panel {
+      position: sticky;
+      top: 76px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .collect-types {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .type-pill {
+      padding: 8px 6px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--line-strong);
+      background: var(--subtle);
+      color: var(--ink-2);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+    .type-pill.is-active {
+      background: var(--ink);
+      color: #fff;
+      border-color: var(--ink);
+    }
+    .collect-stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 0.78rem;
+      color: var(--stone);
+    }
+    .stat-chip {
+      padding: 3px 9px;
+      border-radius: var(--r-pill);
+      background: var(--subtle);
+      border: 1px solid var(--line);
+      font-variant-numeric: tabular-nums;
+    }
+    .collect-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .cat-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .cat-btn {
+      padding: 6px 12px;
+      border-radius: var(--r-pill);
+      border: 1px solid var(--line-strong);
+      background: var(--surface);
+      color: var(--ink-2);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .cat-btn.is-active {
+      background: var(--ink);
+      color: #fff;
+      border-color: var(--ink);
+    }
+    .blind-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
+      gap: 14px;
+    }
+    .blind-card {
+      background: var(--surface);
+      border: 1.5px solid var(--line);
+      border-radius: var(--r-md);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
+    }
+    .blind-card.is-rel {
+      border-color: var(--sage);
+      box-shadow: 0 0 0 2px var(--sage-tint);
+    }
+    .blind-card.is-avoid {
+      border-color: var(--clay);
+      box-shadow: 0 0 0 2px var(--clay-tint);
+    }
+    .blind-card.is-anchor {
+      border-color: var(--slate);
+      box-shadow: 0 0 0 2px var(--slate-tint);
+    }
+    .blind-thumb-btn {
+      border: 0;
+      padding: 0;
+      margin: 0;
+      background: var(--subtle);
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      cursor: zoom-in;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .blind-thumb-btn img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    .blind-meta {
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .blind-id-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .blind-id {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.9rem;
+      color: var(--ink);
+    }
+    .blind-twin {
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+    .blind-actions {
+      display: flex;
+      gap: 5px;
+    }
+    .pick-btn {
+      flex: 1;
+      padding: 5px 6px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--line-strong);
+      background: var(--canvas);
+      color: var(--ink-2);
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .pick-btn.is-rel {
+      background: var(--sage);
+      color: #fff;
+      border-color: var(--sage);
+    }
+    .pick-btn.is-avoid {
+      background: var(--clay);
+      color: #fff;
+      border-color: var(--clay);
+    }
+    .pick-btn.is-anchor {
+      background: var(--slate);
+      color: #fff;
+      border-color: var(--slate);
+    }
+    .blind-shield {
+      background: var(--surface);
+      border: 1.5px dashed var(--line-strong);
+      border-radius: var(--r-lg);
+      padding: 40px 24px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .zoom-img {
+      max-width: min(86vw, 920px);
+      max-height: 76vh;
+      object-fit: contain;
+      background: var(--subtle);
+      border-radius: var(--r-md);
+      display: block;
+      margin: 0 auto;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar__inner">
+      <div class="brand">
+        <span class="brand__mark" aria-hidden="true"></span>
+        <span class="brand__name">CMF 블라인드 질의 수집</span>
+        <span class="session-tag">카탈로그 원문·소재명 완전 비노출</span>
+      </div>
+      <div class="topbar__actions">
+        <div class="collect-stats" id="collect-stats" aria-live="polite">
+          <span class="stat-chip">누적 0건</span>
+        </div>
+        <a class="btn btn--sm" href="/">메인 스튜디오로 돌아가기</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="collect-shell">
+    <aside class="collect-panel" aria-label="독립 질의 작성 패널">
+      <div>
+        <p class="eyebrow">평가·CIR 벤치마크 수집</p>
+        <h1 style="margin: 2px 0 6px; font-size: 1.15rem;">사진만 보고 직접 질의 기록</h1>
+        <p style="margin: 0; font-size: 0.82rem; color: var(--stone);">
+          카탈로그 설명글은 서버 응답 단계에서 제거되어 있습니다. 오른쪽 시편 사진에서 적합·회피(또는 기준) 시편을 클릭하면 ID가 자동 입력됩니다.
+        </p>
+      </div>
+
+      <div class="collect-types" role="tablist" aria-label="질의 유형">
+        <button type="button" class="type-pill is-active" data-qtype="photo">① 사진 묘사</button>
+        <button type="button" class="type-pill" data-qtype="brief">② 블라인드 브리프</button>
+        <button type="button" class="type-pill" data-qtype="cir">③ 사진+수정(CIR)</button>
+      </div>
+
+      <p class="callout callout--slate" id="type-hint" style="margin: 0; font-size: 0.8rem;">
+        시편 사진 1~2장만 보고 떠오르는 시각·촉감·마감 인상을 본인 말로 적어주세요.
+      </p>
+
+      <form id="collect-form" class="stack" style="gap: 11px;">
+        <div class="field" id="anchor-field" hidden>
+          <label class="field__label" for="c-anchor">기준 시편 ID (Anchor · 카드에서 '기준' 클릭) *</label>
+          <input id="c-anchor" class="input mono" type="text" placeholder="예: 생활:015">
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="c-query" id="c-query-label">독립 질의 문장 *</label>
+          <textarea id="c-query" class="textarea" rows="3" required placeholder="예: 결이 곱게 샌드블라스트된 차분한 웜그레이 무광 금속 표면"></textarea>
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="c-relevant">적합(목표) 시편 ID * · 쉼표 구분</label>
+          <input id="c-relevant" class="input mono" type="text" required placeholder="오른쪽 카드에서 '적합' 클릭">
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="c-avoid">회피·오답 시편 ID · 선택</label>
+          <input id="c-avoid" class="input mono" type="text" placeholder="헷갈리기 쉬운 반대 시편 '회피' 클릭">
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+          <div class="field">
+            <label class="field__label" for="c-actor">작성자 ID</label>
+            <input id="c-actor" class="input" type="text" value="designer-1">
+          </div>
+          <div class="field">
+            <label class="field__label" for="c-memo">추가 메모 (선택)</label>
+            <input id="c-memo" class="input" type="text" placeholder="용도·맥락 메모">
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 8px; margin-top: 4px;">
+          <button type="button" class="btn" id="c-reset" style="flex: 0 0 auto;">선택 초기화</button>
+          <button type="submit" class="btn btn--primary" id="c-submit" style="flex: 1;">독립 질의 저장</button>
+        </div>
+      </form>
+    </aside>
+
+    <section aria-label="블라인드 시편 사진 격자">
+      <div class="collect-toolbar">
+        <div class="cat-pills" id="cat-pills">
+          <button type="button" class="cat-btn is-active" data-cat="">전체</button>
+          <button type="button" class="cat-btn" data-cat="가전">가전</button>
+          <button type="button" class="cat-btn" data-cat="뷰티">뷰티</button>
+          <button type="button" class="cat-btn" data-cat="생활">생활</button>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <input id="id-filter" class="input mono" type="search" placeholder="ID 검색 (예: 026)" style="width: 150px; padding: 6px 10px;">
+          <button type="button" class="btn btn--sm" id="shuffle-btn">순서 섞기</button>
+        </div>
+      </div>
+
+      <div id="blind-shield" class="blind-shield" hidden>
+        <h2 style="margin: 0; font-size: 1.08rem;">블라인드 브리프 모드: 사진을 보기 전 브리프를 먼저 작성해 주세요</h2>
+        <p style="margin: 0; max-width: 520px; font-size: 0.86rem; color: var(--stone);">
+          특정 시편 사진에 맞춰 말을 꾸미지 않도록 사진 격자를 잠시 가려 두었습니다. 왼쪽 입력창에 제품 맥락과 원하는 감성·회피 조건을 먼저 적은 뒤 아래 버튼을 눌러 적합·회피 시편을 골라 주세요.
+        </p>
+        <button type="button" class="btn btn--primary" id="reveal-grid-btn">브리프 작성 완료 · 시편 사진 열기</button>
+      </div>
+
+      <div id="blind-grid" class="blind-grid" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <dialog class="dialog" id="zoom-dialog" aria-labelledby="zoom-title">
+    <div class="dialog__head">
+      <div class="grow">
+        <p class="eyebrow">블라인드 사진 확대</p>
+        <h2 class="dialog__title mono" id="zoom-title">시편</h2>
+      </div>
+      <button type="button" class="icon-btn" id="zoom-close" aria-label="닫기">✕</button>
+    </div>
+    <div class="dialog__body stack" style="align-items: center;">
+      <img id="zoom-img" class="zoom-img" alt="시편 확대 사진">
+      <div style="display: flex; gap: 8px; width: 100%; justify-content: center;" id="zoom-actions"></div>
+    </div>
+  </dialog>
+
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+  <script src="/static/collect.js"></script>
+</body>
+</html>

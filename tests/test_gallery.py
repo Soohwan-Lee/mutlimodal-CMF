@@ -5,8 +5,10 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from cmf.gallery import Card, Section, write_gallery
+from cmf.evidence import EvidenceCard, UNVERIFIED_MODALITIES
+from cmf.gallery import Card, Section, build_blind_photo_sections, write_gallery
 from cmf.studio import main
+from cmf.workbook import VerifiedImageRef
 
 
 class GalleryTests(unittest.TestCase):
@@ -58,3 +60,49 @@ class GalleryTests(unittest.TestCase):
             self.assertIn("가전:1", page)
             self.assertIn("뷰티:1", page)
             self.assertNotIn("생활:1", page)
+
+    def test_blind_photo_sections_exclude_catalog_text_and_dedupe_twins(self):
+        def _mk(sid: str, secret_text: str, cid: str) -> EvidenceCard:
+            cat, _, seq = sid.partition(":")
+            return EvidenceCard(
+                specimen_id=sid,
+                category=cat,
+                sequence=seq,
+                name=f"비밀소재명-{sid}",
+                code=f"SECRET-{sid}",
+                affective_text=secret_text,
+                source_file="demo.csv",
+                source_row=2,
+                catalog_facets={"제품 특징": "비밀특징"},
+                input_join_status="verified_code_match",
+                input_facets={"소재유형": "비밀금속"},
+                missing_fields=(),
+                observation_modes=("catalog_text", "verified_workbook_photo"),
+                unverified_modalities=UNVERIFIED_MODALITIES,
+                image_ref=VerifiedImageRef(sid, "xl/media/image1.png", "image/png", "abc", 10, "wb.xlsx"),
+                physical_cluster_id=cid,
+            )
+
+        cards = {
+            "가전:001": _mk("가전:001", "절대노출금지감성문장A", "CL-1"),
+            "뷰티:002": _mk("뷰티:002", "절대노출금지감성문장B", "CL-1"),
+            "생활:003": _mk("생활:003", "절대노출금지감성문장C", "CL-2"),
+        }
+        sections, selected = build_blind_photo_sections(cards, deduplicate_clusters=True)
+        self.assertEqual(selected, {"가전:001", "생활:003"})
+        with TemporaryDirectory() as directory:
+            out = Path(directory) / "blind.html"
+            write_gallery(
+                out,
+                "블라인드 시트",
+                [("모드", "블라인드")],
+                sections,
+                {"가전:001": ("image/png", b"img1"), "생활:003": ("image/png", b"img3")},
+            )
+            html = out.read_text(encoding="utf-8")
+            self.assertIn("가전:001", html)
+            self.assertIn("생활:003", html)
+            self.assertIn("동일 실물 ID: 뷰티:002", html)
+            self.assertNotIn("절대노출금지감성문장", html)
+            self.assertNotIn("비밀소재명", html)
+            self.assertNotIn("비밀금속", html)

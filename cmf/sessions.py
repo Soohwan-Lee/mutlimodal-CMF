@@ -228,6 +228,38 @@ class SessionStore:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
         return record
 
+    def summarize_annotations(self) -> dict[str, object]:
+        """Return privacy-safe counts of collected independent queries without exposing raw text."""
+        path = self.base_dir / "independent_queries.jsonl"
+        counts_by_type: dict[str, int] = {"photo": 0, "brief": 0, "cir": 0, "other": 0}
+        total = 0
+        recent_ids: list[str] = []
+        if path.is_file():
+            with path.open("r", encoding="utf-8") as handle:
+                for raw_line in handle:
+                    stripped = raw_line.strip()
+                    if not stripped:
+                        continue
+                    try:
+                        row = json.loads(stripped)
+                    except json.JSONDecodeError:
+                        continue
+                    total += 1
+                    qid = str(row.get("query_id") or f"Q-{total:03d}")
+                    recent_ids.append(qid)
+                    notes = str(row.get("notes", "")).casefold()
+                    matched = "other"
+                    for candidate in ("photo", "brief", "cir"):
+                        if f"type={candidate}" in notes or f"type = {candidate}" in notes:
+                            matched = candidate
+                            break
+                    counts_by_type[matched] += 1
+        return {
+            "total": total,
+            "by_type": counts_by_type,
+            "recent_query_ids": recent_ids[-8:],
+        }
+
 
 # ---------------------------------------------------------------------------
 # Track A: Individual Intent Studio
