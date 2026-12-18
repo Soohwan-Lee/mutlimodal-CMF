@@ -600,7 +600,15 @@ class EmbeddingGemma2Backend:
             if self.lora_path is not None:
                 from cmf.adapters.finetune import load_lora_checkpoint
 
-                load_lora_checkpoint(auto_model, torch, self.lora_path, dropout=0.0, trainable=False)
+                lora_meta = load_lora_checkpoint(auto_model, torch, self.lora_path, dropout=0.0, trainable=False)
+                inner_meta = lora_meta.get("metadata") if isinstance(lora_meta, Mapping) else None
+                raw_ctw = (
+                    inner_meta.get("composed_text_weight")
+                    if isinstance(inner_meta, Mapping) and "composed_text_weight" in inner_meta
+                    else lora_meta.get("composed_text_weight")
+                )
+                if raw_ctw is not None:
+                    self._composed_text_weight = float(raw_ctw)
             auto_model.to(device)
             auto_model.eval()
         except Exception as exc:
@@ -720,8 +728,70 @@ class EmbeddingGemma2Backend:
     def encode_image_bytes(self, image_bytes: bytes, caption: str = "") -> list[float]:
         return self.encode_images([(image_bytes, caption)], batch_size=1)[0]
 
-    def encode_composed(self, image_bytes: bytes, text: str) -> list[float]:
-        """Encode an interleaved reference image + modification query (<|image|> text) cleanly."""
+    def _pool_composed_output(
+        self,
+        outputs: Any,
+        inputs: Mapping[str, Any],
+        *,
+        text_weight: float | None = None,
+    ) -> list[list[float]]:
+        """Modality-balanced pooling preventing 256 <|image|> tokens from drowning modification text tokens."""
+        torch = self._torch
+        F = torch.nn.functional
+        hidden = outputs.last_hidden_state.float()
+        mask = inputs.get("attention_mask")
+        input_ids = inputs.get("input_ids")
+        img_tok_id = getattr(self._processor, "image_token_id", None)
+        if mask is None or input_ids is None or img_tok_id is None:
+            return self._pool_output(outputs, inputs)
+
+        w = float(
+            text_weight
+            if text_weight is not None
+            else getattr(self, "_composed_text_weight", 0.75)
+        )
+        w = min(1.0, max(0.0, w))
+        bsz, seq_len, _ = hidden.shape
+        pos_idx = torch.arange(seq_len, device=hidden.device).unsqueeze(0).expand(bsz, seq_len)
+        valid = mask.float()
+        is_img = (input_ids == int(img_tok_id)) & (valid > 0.0)
+        has_img = is_img.any(dim=1)
+        last_img_pos = torch.where(
+            is_img,
+            pos_idx,
+            torch.full_like(pos_idx, -1),
+        ).max(dim=1, keepdim=True).values
+        # Modification instruction tokens sit strictly after the <|image|> span and have cross-attended to it.
+        is_post_txt = (pos_idx > last_img_pos) & (valid > 0.0) & (~is_img)
+
+        img_m = is_img.float().unsqueeze(-1)
+        txt_m = is_post_txt.float().unsqueeze(-1)
+        img_cnt = img_m.sum(dim=1)
+        txt_cnt = txt_m.sum(dim=1)
+
+        v_img = F.normalize((hidden * img_m).sum(dim=1) / img_cnt.clamp(min=1.0), p=2, dim=-1)
+        v_txt = F.normalize((hidden * txt_m).sum(dim=1) / txt_cnt.clamp(min=1.0), p=2, dim=-1)
+        all_m = valid.unsqueeze(-1)
+        v_all = F.normalize((hidden * all_m).sum(dim=1) / all_m.sum(dim=1).clamp(min=1e-9), p=2, dim=-1)
+
+        both = has_img.unsqueeze(-1) & (txt_cnt > 0.0)
+        only_img = has_img.unsqueeze(-1) & (txt_cnt <= 0.0)
+        fused = torch.where(
+            both,
+            (1.0 - w) * v_img + w * v_txt,
+            torch.where(only_img, v_img, v_all),
+        )
+        emb = F.normalize(fused, p=2, dim=-1)
+        return [[float(x) for x in row] for row in emb.cpu().tolist()]
+
+    def encode_composed(
+        self,
+        image_bytes: bytes,
+        text: str,
+        *,
+        text_weight: float | None = None,
+    ) -> list[float]:
+        """Encode an interleaved reference image + modification query (<|image|> text) with modality-balanced pooling."""
         if not self.load_vision:
             raise ValueError("Vision encoder was disabled (load_vision=False).")
         self._ensure_loaded()
@@ -749,7 +819,7 @@ class EmbeddingGemma2Backend:
         inputs = {k: v.to(self._device) for k, v in inputs.items()}
         with torch.no_grad():
             outputs = self._model(**inputs)
-        vec = self._pool_output(outputs, inputs)[0]
+        vec = self._pool_composed_output(outputs, inputs, text_weight=text_weight)[0]
         del inputs, outputs
         if self._device == "mps" and hasattr(torch, "mps") and hasattr(torch.mps, "empty_cache"):
             torch.mps.empty_cache()
