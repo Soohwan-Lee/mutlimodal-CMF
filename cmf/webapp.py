@@ -39,6 +39,7 @@ from cmf.properties import (
     score_property_compatibility,
 )
 from cmf.nlp_alignment import detect_query_ambiguity
+from cmf.adapters.verified_rag import OllamaMultimodalVLMClient, synthesize_verified_multimodal_rag
 from cmf.rag import build_multimodal_rag_grounding
 from cmf.retrieval import (
     CMFSearchEngine,
@@ -83,8 +84,10 @@ DEFAULT_CATALOG = Path.home() / "Desktop" / "CMF-private" / "raw" / "2025"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 STATIC_MIME = {
     "index.html": "text/html; charset=utf-8",
+    "collect.html": "text/html; charset=utf-8",
     "styles.css": "text/css; charset=utf-8",
     "app.js": "application/javascript; charset=utf-8",
+    "collect.js": "application/javascript; charset=utf-8",
     "fonts/PretendardVariable.woff2": "font/woff2",
 }
 
@@ -127,6 +130,7 @@ class StudioContext:
     property_profiles: Mapping[str, SpecimenPropertyProfile] = field(default_factory=dict)
     session_ref_images: dict[str, bytes] = field(default_factory=dict)
     composed_backend: Any = None
+    vlm_rag_client: OllamaMultimodalVLMClient | None = None
 
     def ind_view(
         self,
@@ -310,6 +314,8 @@ def build_context(
     matryoshka_dim: int | None = None,
     study_lock: bool = False,
     lora_weights: Path | None = None,
+    composed_lora_weights: Path | None = None,
+    vlm_rag_model: str | None = None,
 ) -> StudioContext:
     cards = load_evidence_cards(catalog_dir.expanduser(), workbook_path=workbook_path)
     property_profiles = {sid: extract_specimen_properties(card) for sid, card in cards.items()}
@@ -317,8 +323,12 @@ def build_context(
     primary_cache_encoder: Any = None
     primary_cache_model = ""
     resolved_lora: Path | None = lora_weights.expanduser() if lora_weights is not None else None
+    resolved_composed_lora: Path | None = (
+        composed_lora_weights.expanduser() if composed_lora_weights is not None else None
+    )
     active_lora_label = ""
     shared_eg2_lora_backend: Any = None
+    dedicated_composed_backend: Any = None
     has_torch = importlib.util.find_spec("torch") is not None
     has_pil = importlib.util.find_spec("PIL") is not None
     has_np = importlib.util.find_spec("numpy") is not None
@@ -336,6 +346,25 @@ def build_context(
                 local_files_only=True,
                 max_length=512,
                 lora_path=resolved_lora,
+            )
+
+    if resolved_composed_lora is not None:
+        if not resolved_composed_lora.is_file():
+            raise FileNotFoundError(f"Composed LoRA checkpoint not found: {resolved_composed_lora}")
+        active_lora_label = (
+            f"{active_lora_label}+{resolved_composed_lora.name}"
+            if active_lora_label
+            else resolved_composed_lora.name
+        )
+        if has_torch and has_pil:
+            dedicated_composed_backend = EmbeddingGemma2Backend(
+                model_id="google/embeddinggemma-2",
+                device=device,
+                load_vision=True,
+                load_audio=False,
+                local_files_only=True,
+                max_length=512,
+                lora_path=resolved_composed_lora,
             )
 
     for spec in embedding_caches:
@@ -480,7 +509,12 @@ def build_context(
         active_lora_label=active_lora_label,
         active_visual_label=active_visual_label,
         property_profiles=property_profiles,
-        composed_backend=shared_eg2_lora_backend,
+        composed_backend=dedicated_composed_backend or shared_eg2_lora_backend,
+        vlm_rag_client=(
+            OllamaMultimodalVLMClient(model=vlm_rag_model.strip())
+            if (vlm_rag_model and vlm_rag_model.strip())
+            else None
+        ),
     )
 
 
@@ -603,6 +637,9 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
         if path in ("/", "/personal", "/team"):
             self._serve_static("index.html")
             return
+        if path == "/collect":
+            self._serve_static("collect.html")
+            return
         if path.startswith("/static/"):
             self._serve_static(path[len("/static/"):])
             return
@@ -610,6 +647,12 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
         try:
             if path == "/api/meta":
                 self._handle_meta()
+                return
+            if path == "/api/blind-specimens":
+                self._handle_blind_specimens_list(query)
+                return
+            if path == "/api/annotations/summary":
+                self._send_json(HTTPStatus.OK, self.context.store.summarize_annotations())
                 return
             if path == "/api/specimens":
                 self._handle_specimens_list(query)
@@ -771,6 +814,46 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
             if len(items) >= limit:
                 break
         self._send_json(HTTPStatus.OK, {"specimens": items, "total": len(items)})
+
+    def _handle_blind_specimens_list(self, query: Mapping[str, list[str]]) -> None:
+        """Return strictly text-blind specimen records (photo URL + ID + category only, zero catalog text)."""
+        category = query.get("category", [""])[0].strip()
+        dedupe = query.get("dedupe", ["1"])[0].strip() not in ("0", "false", "no")
+        cluster_members: dict[str, list[str]] = defaultdict(list)
+        for sid in sorted(self.context.cards):
+            cid = self.context.cards[sid].physical_cluster_id or sid
+            cluster_members[cid].append(sid)
+
+        seen_clusters: set[str] = set()
+        items: list[dict[str, Any]] = []
+        for sid in sorted(self.context.cards):
+            card = self.context.cards[sid]
+            if category and card.category != category:
+                continue
+            cid = card.physical_cluster_id or sid
+            if dedupe:
+                if cid in seen_clusters:
+                    continue
+                seen_clusters.add(cid)
+            pub_img = card.to_public_dict().get("image_url")
+            items.append(
+                {
+                    "specimen_id": card.specimen_id,
+                    "category": card.category,
+                    "physical_cluster_id": cid,
+                    "twin_ids": [m for m in cluster_members[cid] if m != sid],
+                    "has_image": card.image_ref is not None,
+                    "image_url": pub_img,
+                }
+            )
+        self._send_json(
+            HTTPStatus.OK,
+            {
+                "specimens": items,
+                "total": len(items),
+                "deduplicated_clusters": dedupe,
+            },
+        )
 
     def _handle_image(self, sid: str) -> None:
         card = self.context.cards.get(sid)
@@ -1084,14 +1167,36 @@ class CMFRequestHandler(BaseHTTPRequestHandler):
                 {"specimen_id": sid, "composed_similarity": round(score, 4)}
                 for sid, score in composed_hits[:5]
             ]
-        payload["rag_grounding"] = build_multimodal_rag_grounding(
-            raw_brief,
-            payload,
-            visual_summary=visual_summary,
-            visual_hits=visual_hits,
-            cards=self.context.cards,
-            property_profiles=self.context.property_profiles,
-        )
+        if self.context.vlm_rag_client is not None:
+            try:
+                payload["rag_grounding"] = synthesize_verified_multimodal_rag(
+                    raw_brief,
+                    payload,
+                    cards=self.context.cards,
+                    property_profiles=self.context.property_profiles,
+                    workbook_path=self.context.workbook_path,
+                    vlm_client=self.context.vlm_rag_client,
+                    visual_summary=visual_summary,
+                    visual_hits=visual_hits,
+                )
+            except (OSError, URLError, ValueError, RuntimeError):
+                payload["rag_grounding"] = build_multimodal_rag_grounding(
+                    raw_brief,
+                    payload,
+                    visual_summary=visual_summary,
+                    visual_hits=visual_hits,
+                    cards=self.context.cards,
+                    property_profiles=self.context.property_profiles,
+                )
+        else:
+            payload["rag_grounding"] = build_multimodal_rag_grounding(
+                raw_brief,
+                payload,
+                visual_summary=visual_summary,
+                visual_hits=visual_hits,
+                cards=self.context.cards,
+                property_profiles=self.context.property_profiles,
+            )
         # Ambiguity nudge: words used across many different appearances/materials in this catalog get 1-click
         # clarifying facet options. Facets the user already fixed are not asked about again.
         payload["ambiguity_nudges"] = detect_query_ambiguity(
@@ -1822,6 +1927,8 @@ def create_server(
     matryoshka_dim: int | None = None,
     study_lock: bool = False,
     lora_weights: Path | None = None,
+    composed_lora_weights: Path | None = None,
+    vlm_rag_model: str | None = None,
 ) -> tuple[ThreadingHTTPServer, StudioContext]:
     resolved_catalog = catalog_dir.expanduser()
     resolved_wb = (
@@ -1841,6 +1948,8 @@ def create_server(
         matryoshka_dim=matryoshka_dim,
         study_lock=study_lock,
         lora_weights=lora_weights,
+        composed_lora_weights=composed_lora_weights,
+        vlm_rag_model=vlm_rag_model,
     )
     handler = partial(CMFRequestHandler, context=context)
     server = _QuietThreadingHTTPServer((host, port), handler)
@@ -1882,6 +1991,15 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional EG2 LoRA checkpoint (.pt) for live semantic & interleaved composed image+text search",
     )
     parser.add_argument(
+        "--composed-lora-weights",
+        type=Path,
+        help="Optional dedicated EG2-CMF-v3 CIR LoRA checkpoint (.pt) routed exclusively to reference-photo + text edits",
+    )
+    parser.add_argument(
+        "--vlm-rag-model",
+        help="Optional local loopback Ollama VLM (e.g., gemma4:e4b) for Verifier-Gated Multimodal RAG synthesis",
+    )
+    parser.add_argument(
         "--study-lock",
         action="store_true",
         help="Lock experiment condition and retrieval mode across sessions during pilot runs",
@@ -1907,6 +2025,8 @@ def main(argv: list[str] | None = None) -> int:
             matryoshka_dim=args.matryoshka_dim,
             study_lock=args.study_lock,
             lora_weights=args.lora_weights,
+            composed_lora_weights=args.composed_lora_weights,
+            vlm_rag_model=args.vlm_rag_model,
         )
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"{exc}\n")

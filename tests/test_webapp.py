@@ -728,6 +728,41 @@ class Stage6HoldoutWebAppTests(unittest.TestCase):
             self.assertNotIn(spec_id, {"가전:1", "뷰티:4", "생활:1"})
             self.assertNotIn(self.context.cards[spec_id].physical_cluster_id, grp_exposed)
 
+    def test_blind_collect_page_and_text_free_api(self):
+        with self.opener.open(f"{self.base_url}/collect") as resp:
+            html_body = resp.read().decode("utf-8")
+            self.assertEqual(resp.status, 200)
+            self.assertIn("CMF 블라인드 질의 수집", html_body)
+            self.assertIn("Content-Security-Policy", dict(resp.headers.items()))
+
+        status, blind = self._req("/api/blind-specimens?dedupe=1")
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(blind["total"], 1)
+        for item in blind["specimens"]:
+            self.assertNotIn("affective_text", item)
+            self.assertNotIn("name", item)
+            self.assertNotIn("observed_facets", item)
+            self.assertIn("specimen_id", item)
+
+        st_post, saved = self._req(
+            "/api/annotations",
+            method="POST",
+            body={
+                "query": "이 시편보다 광택을 낮추고 결을 곱게",
+                "relevant_ids": ["가전:1"],
+                "avoid_ids": ["생활:1"],
+                "actor_id": "designer-test",
+                "notes": "type=cir; anchor=가전:2",
+            },
+        )
+        self.assertEqual(st_post, 201)
+        st_sum, summary = self._req("/api/annotations/summary")
+        self.assertEqual(st_sum, 200)
+        self.assertEqual(summary["total"], 1)
+        self.assertEqual(summary["by_type"]["cir"], 1)
+        self.assertIn(saved["query_id"], summary["recent_query_ids"])
+        self.assertNotIn("광택을 낮추고", json.dumps(summary, ensure_ascii=False))
+
 
 if __name__ == "__main__":
     unittest.main()
