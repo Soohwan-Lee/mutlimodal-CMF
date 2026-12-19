@@ -3,7 +3,8 @@
 ## 1. Communication & Hard Constraints
 
 - **Resuming work:** first read the newest `CMF - Handoff (Ver.x.y.z · YYMMDD).md` in the vault's `00_핵심_보고서_및_가이드/` (status, settled decisions, next-task queue). Do not start queued tasks the user has not confirmed.
-- Talk to the user in **Korean**, concisely and plainly (a first-time reader should follow). Repo docs, commit messages, and specs stay concise and claim-hygienic.
+- Talk to the user and write **all Obsidian vault notes** in **plain, concise, easy-to-understand Korean** (avoid dense jargon; explain technical terms simply so a first-time reader follows effortlessly). `AGENTS.md`, repo docs, commit messages, and code specs may stay in concise, claim-hygienic English.
+- **Obsidian folder landmarks:** every folder in `multimodal-CMF` (except `99_구버전_보관소/2026-12` to prevent cross-project `2026-12.md` collision) must keep a same-named folder note (`<Folder>/<Folder>.md`) with a Waypoint `%% Begin Landmark %%` … `%% End Landmark %%` block and unique subfolder names (`A1–A3`, `B1–B3`) so Graph View preserves the full parent→child hierarchy.
 - Never hardcode user-specific OS paths in scripts, tests, or CLI defaults; write shared paths as `<HOME>/Desktop/...`.
 - **Stdlib-only core:** importing `cmf` (`webapp`, `retrieval`, `sessions`, `committee`, `nlp_alignment`, `rag`, `evaluation`, `report`, …) must stay Python 3.10+ stdlib-only. ML libraries (`torch`, `transformers`, `sentence-transformers`, `numpy`, `scipy`, `PIL`, `openpyxl`) are lazy-imported inside `cmf/adapters/` or optional reader paths only.
 - **Frontend CSP (`cmf/static/*`):** no external `http(s)://` requests, no inline `on*` handlers, no `eval()`.
@@ -28,7 +29,7 @@
 | Prior 180-specimen authority (read-only) | `github/smartCMF-quantitative` | Cite `final/INDEX.md`, `reports/`, `results/report_tables/`; never `REPORT.md §0`. |
 | Read-only context | `soohwan/10 Project/14 INDUSTRY/Smart CMF Project`; sibling repos `cmf-affectiveExpression`, `CMF-UserReviewCrawling`, `reddit_CMF`; prior CHI 2026 SIMA notes/repos; sibling CHI 2027 projects | Do not merge artifacts; keep decoupled. |
 
-**Module layout (`cmf/`):** ingestion & audit (`ingest`, `workbook`, `evidence`, `splits`, `properties`); retrieval & scaffolding (`retrieval`, `generation`, `committee`, `nlp_alignment`, `rag`, `sessions`); evaluation & reporting (`evaluation`, `benchmark`, `analyze_sessions`, `report`, `paper_figures`, `explainers` → `docs/assets/explain/`, newcomer guide `docs/guide*.md`); studio (`webapp`, `studio`, `gallery`, `static/`, `docs/pilot-protocol.md`); lazy ML adapters (`adapters/multimodal`, `finetune`, `ablation_v2`, `audit_v2`, `vision_repr`, `model_zoo`).
+**Module layout (`cmf/`):** ingestion & audit (`ingest`, `workbook`, `evidence`, `splits`, `properties`); retrieval & scaffolding (`retrieval`, `generation`, `committee`, `nlp_alignment`, `rag`, `sessions`); evaluation & reporting (`evaluation`, `benchmark`, `analyze_sessions`, `report`, `paper_figures`, `explainers` → `docs/assets/explain/`, newcomer guide `docs/guide*.md`); studio (`webapp`, `studio`, `gallery`, `static/`, `docs/pilot-protocol.md`); lazy ML adapters (`adapters/multimodal`, `finetune`, `ablation_v2`, `audit_v2`, `vision_repr`, `model_zoo`, `cir_v3`, `verified_rag`).
 
 ## 4. Research Framing
 
@@ -49,5 +50,5 @@
 ## 6. Git Workflow
 
 - Work in bounded stages; after each, run `python3 -m unittest discover -s tests` (+ optional ML tests in a venv), `python3 -m compileall -q cmf`, `node --check cmf/static/app.js`, `git diff --check`, and a `git ls-files` privacy check.
-- Commit with explicit `git add <files>`; push without `--force`. Commit or push only when the user asks.
-- Obsidian notes: `<PREFIX> - Title (Ver.MAJOR.MINOR.PATCH · YYMMDD)` (`CMF`, `Ind`, `Grp`); archive superseded bytes under `99_구버전_보관소/YYYY-MM/` and log them in `CMF - Archive Index`; keep `CMF00 - Overview.md` filename fixed.
+- Commit in small, logical units as you work (`git add <files>`) and push without `--force` once each major milestone finishes (user standing preference 261218). **Never run git inside the Obsidian vault.**
+- Obsidian notes: `<PREFIX> - Title (Ver.MAJOR.MINOR.PATCH · YYMMDD)` (`CMF`, `Ind`, `Grp`), written in plain Korean; archive superseded bytes under `99_구버전_보관소/YYYY-MM/` and log them in `CMF - Archive Index`; keep `CMF00 - Overview.md` filename fixed and keep each folder's `%% Begin Landmark %%` folder note in sync.
